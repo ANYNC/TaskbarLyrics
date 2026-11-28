@@ -10,6 +10,8 @@ declare global {
   interface Window {
     taskbarLyricsI18n?: TaskbarLyricsI18nApi;
     taskbarLyricsInitialPage?: string;
+    taskbarLyricsInitialUiLanguages?: unknown;
+    taskbarLyricsInitialUiLanguage?: string;
     chrome?: {
       webview?: {
         postMessage(message: string): void;

@@ -19,10 +19,26 @@ import { useSettings } from "@/context/SettingsContext";
 import { t } from "@/lib/i18n";
 import type { ToolWindowTheme } from "@/lib/types";
 
+const AUTO_LANGUAGE_SELECT_VALUE = "__auto__";
+
+function toLanguageSelectValue(value: string): string {
+  return value === "" ? AUTO_LANGUAGE_SELECT_VALUE : value;
+}
+
+function fromLanguageSelectValue(value: string): string {
+  return value === AUTO_LANGUAGE_SELECT_VALUE ? "" : value;
+}
+
 export function GeneralPage() {
   const { settings, uiLanguages, commitSetting } = useSettings();
   const currentTheme: ToolWindowTheme = settings?.toolWindowTheme ?? "System";
-  const currentLanguage = settings?.uiLanguage ?? uiLanguages[0]?.value ?? "";
+  const currentLanguage =
+    settings?.uiLanguage ?? window.taskbarLyricsInitialUiLanguage ?? uiLanguages[0]?.value ?? "";
+  const selectedLanguage =
+    uiLanguages.find((lang) => lang.value === currentLanguage) ?? uiLanguages[0] ?? null;
+  const selectLanguageValue = selectedLanguage
+    ? toLanguageSelectValue(selectedLanguage.value)
+    : undefined;
 
   return (
     <div className="flex flex-col gap-4">
@@ -94,21 +110,26 @@ export function GeneralPage() {
             >
               <strong className="text-[13px] font-semibold">{t("UI_InterfaceLanguage")}</strong>
               <Select
-                value={currentLanguage}
-                onValueChange={(value) => commitSetting("uiLanguage", value)}
+                value={selectLanguageValue}
+                onValueChange={(value) => commitSetting("uiLanguage", fromLanguageSelectValue(value))}
               >
                 <SelectTrigger
                   aria-label={t("UI_InterfaceLanguage")}
                   className="h-9 w-full rounded-lg text-[12px]"
                 >
-                  <SelectValue placeholder={t("UI_Select")} />
+                  <SelectValue placeholder={t("UI_Select")}>
+                    {selectedLanguage?.label}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent align="end">
-                  {uiLanguages.map((lang) => (
-                    <SelectItem key={lang.value} value={lang.value} className="text-[12px]">
-                      {lang.label}
-                    </SelectItem>
-                  ))}
+                  {uiLanguages.map((lang) => {
+                    const optionValue = toLanguageSelectValue(lang.value);
+                    return (
+                      <SelectItem key={optionValue} value={optionValue} className="text-[12px]">
+                        {lang.label}
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
             </div>

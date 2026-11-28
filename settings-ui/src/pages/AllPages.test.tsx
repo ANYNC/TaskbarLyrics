@@ -27,7 +27,8 @@ const TEST_STRINGS: Record<string, string> = {
   UI_FollowSystem: "跟随系统",
   UI_Light: "浅色",
   UI_Dark: "深色",
-  UI_InterfaceLanguage: "界面语言",
+  UI_InterfaceLanguage: "语言",
+  UI_Select: "请选择",
   UI_OpenMonitor: "打开监控",
   UI_OpenTuning: "打开调优",
   UI_ClearCache: "清理缓存",
@@ -143,6 +144,8 @@ describe("shadcn/ui Settings Pages Integration", () => {
     cleanup();
     delete window.settingsApp;
     delete window.taskbarLyricsInitialPage;
+    delete window.taskbarLyricsInitialUiLanguages;
+    delete window.taskbarLyricsInitialUiLanguage;
   });
 
   beforeEach(() => {
@@ -151,8 +154,18 @@ describe("shadcn/ui Settings Pages Integration", () => {
 
   it("handles General, Advanced, and About update state machine", async () => {
     const sent = setupHostMock("general");
+    window.taskbarLyricsInitialUiLanguages = [
+      { value: "", name: "自动检测" },
+      { value: "Zh-CN", name: "简体中文" },
+      { value: "EN", name: "English" },
+    ];
+    window.taskbarLyricsInitialUiLanguage = "EN";
     const user = userEvent.setup();
     render(<App />);
+
+    // Before settingsState arrives (e.g. immediately after language reload), the row stays visible with the selected language
+    const initialLanguageTrigger = screen.getByRole("combobox", { name: "语言" });
+    expect(initialLanguageTrigger).toHaveTextContent("English");
 
     act(() => {
       window.settingsApp?.receive({
@@ -169,13 +182,52 @@ describe("shadcn/ui Settings Pages Integration", () => {
             spectrumDisplayMode: "Disabled",
           },
           uiLanguages: [
-            { value: "", name: "跟随系统" },
+            { value: "", name: "自动检测" },
             { value: "Zh-CN", name: "简体中文" },
             { value: "EN", name: "English" },
           ],
         },
       });
     });
+
+    // Empty-string Auto-detect value renders its localized label instead of placeholder
+    const languageTrigger = screen.getByRole("combobox", { name: "语言" });
+    expect(languageTrigger).toHaveTextContent("自动检测");
+    await user.click(languageTrigger);
+    await user.click(screen.getByRole("option", { name: "English" }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: { key: "uiLanguage", value: "EN" },
+    });
+    expect(languageTrigger).toHaveTextContent("English");
+
+    await user.click(languageTrigger);
+    await user.click(screen.getByRole("option", { name: "自动检测" }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: { key: "uiLanguage", value: "" },
+    });
+    expect(languageTrigger).toHaveTextContent("自动检测");
+
+    // Host omitting uiLanguages hides the language row
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            appVersion: "2.4.0",
+            repositoryUrl: "https://github.com/ANYNC/TaskbarLyrics",
+            startWithWindows: false,
+            toolWindowTheme: "System",
+            uiLanguage: "",
+            spectrumAudioAccessGranted: false,
+            spectrumDisplayMode: "Disabled",
+          },
+        },
+      });
+    });
+    expect(screen.queryByRole("combobox", { name: "语言" })).not.toBeInTheDocument();
 
     // General: toggle startWithWindows & switch theme
     await user.click(screen.getByRole("switch", { name: "开机自启动" }));

@@ -3349,7 +3349,7 @@ describe("settings WebView bridge", () => {
 
     const row = document.querySelector("#uiLanguageRow");
     expect(row.hidden).toBe(false);
-    expect(row.querySelector(".setting-label strong").textContent).toBe("语言\\Language");
+    expect(row.querySelector(".setting-label strong").textContent).toBe("语言");
     const trigger = row.querySelector('[data-setting="uiLanguage"]');
     expect(trigger.querySelector(".select-trigger-value").textContent).toBe("自动检测");
 

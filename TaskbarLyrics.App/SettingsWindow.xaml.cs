@@ -44,6 +44,8 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
     private TrackOffsetQueryPayload _trackOffsetQuery = new();
     private string? _pendingPage;
     private string _currentPage = "sources";
+    private string? _initialBootstrapScriptId;
+    private string? _localeBootstrapScriptId;
     private bool _pendingFocusCurrentTrack;
     private bool _hasPendingPreviewChanges;
     private string? _taskbarEmbeddingStatus;
@@ -254,8 +256,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             AppContext.BaseDirectory,
             CoreWebView2HostResourceAccessKind.Allow);
 
-        await core.AddScriptToExecuteOnDocumentCreatedAsync(CreateInitialPageScript(_pendingPage));
-        await core.AddScriptToExecuteOnDocumentCreatedAsync(Text.CreateWebBootstrap());
+        await RegisterBootstrapScriptsAsync(core, _pendingPage);
         if (_isClosed) return;
 
         var settingsAppIndexPath = Path.Combine(AppContext.BaseDirectory, "Web", "SettingsApp", "index.html");
@@ -286,12 +287,36 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         Title = Text.T("UI_TaskbarLyricsSettings_27");
         // The reload resets the web page to its default tab; render the current tab on first paint and keep it.
         _pendingPage = _currentPage;
-        await SettingsWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(CreateInitialPageScript(_currentPage));
-        await SettingsWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Text.CreateWebBootstrap());
+        await RegisterBootstrapScriptsAsync(SettingsWebView.CoreWebView2, _currentPage);
         if (!_isClosed)
         {
             SettingsWebView.CoreWebView2.Reload();
         }
+    }
+
+    private async Task RegisterBootstrapScriptsAsync(CoreWebView2 core, string? initialPage)
+    {
+        if (!string.IsNullOrEmpty(_initialBootstrapScriptId))
+        {
+            core.RemoveScriptToExecuteOnDocumentCreated(_initialBootstrapScriptId);
+            _initialBootstrapScriptId = null;
+        }
+
+        if (!string.IsNullOrEmpty(_localeBootstrapScriptId))
+        {
+            core.RemoveScriptToExecuteOnDocumentCreated(_localeBootstrapScriptId);
+            _localeBootstrapScriptId = null;
+        }
+
+        _initialBootstrapScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(
+            CreateInitialPageScript(initialPage));
+        if (_isClosed)
+        {
+            return;
+        }
+
+        _localeBootstrapScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(
+            Text.CreateWebBootstrap());
     }
 
     private void SettingsWebView_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -1325,8 +1350,10 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             : JsonSerializer.Deserialize<TrackLyricOffsetRecordKey>(value.Value.GetRawText(), SettingsWebJson.Options);
     }
 
-    private static string CreateInitialPageScript(string? page) =>
-        $"window.taskbarLyricsInitialPage = {JsonSerializer.Serialize(page ?? string.Empty)};";
+    private string CreateInitialPageScript(string? page) =>
+        $"window.taskbarLyricsInitialPage = {JsonSerializer.Serialize(page ?? string.Empty)};\n" +
+        $"window.taskbarLyricsInitialUiLanguages = {JsonSerializer.Serialize(CreateUiLanguageOptions(), SettingsWebJson.Options)};\n" +
+        $"window.taskbarLyricsInitialUiLanguage = {JsonSerializer.Serialize(_settings.UiLanguage ?? string.Empty)};";
 
     private static List<WebLanguageOption> CreateUiLanguageOptions()
     {

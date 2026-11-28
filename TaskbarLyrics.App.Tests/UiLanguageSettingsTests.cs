@@ -21,9 +21,9 @@ public sealed class UiLanguageSettingsTests
     [Fact]
     public void LanguageOptionsComeFromTheCatalog()
     {
-        Assert.Equal("语言\\Language", Text.Translate("UI_InterfaceLanguage", "Zh-CN"));
+        Assert.Equal("语言", Text.Translate("UI_InterfaceLanguage", "Zh-CN"));
         Assert.Equal("Language", Text.Translate("UI_InterfaceLanguage", "EN"));
-        Assert.Equal("語言\\Language", Text.Translate("UI_InterfaceLanguage", "Zh-Hant"));
+        Assert.Equal("語言", Text.Translate("UI_InterfaceLanguage", "Zh-Hant"));
         Assert.Equal("自动检测", Text.Translate("UI_AutoDetect", "Zh-CN"));
         Assert.Equal("Auto-detect", Text.Translate("UI_AutoDetect", "EN"));
         Assert.Equal("自動偵測", Text.Translate("UI_AutoDetect", "Zh-Hant"));
@@ -133,6 +133,12 @@ public sealed class UiLanguageSettingsTests
                     Update("uiLanguage", "Zh-Hant");
                     Assert.Equal("Zh-Hant", settings.UiLanguage);
                     Assert.Equal("Zh-Hant", ReadPayload(window, flags).GetProperty("uiLanguage").GetString());
+
+                    var bootstrapScript = Assert.IsType<string>(
+                        typeof(SettingsWindow).GetMethod("CreateInitialPageScript", flags)!.Invoke(window, ["general"]));
+                    Assert.Contains("window.taskbarLyricsInitialPage = \"general\";", bootstrapScript);
+                    Assert.Contains("window.taskbarLyricsInitialUiLanguages =", bootstrapScript);
+                    Assert.Contains("window.taskbarLyricsInitialUiLanguage = \"Zh-Hant\";", bootstrapScript);
 
                     Update("uiLanguage", "ja-JP");
                     Assert.Equal("", settings.UiLanguage);

@@ -255,7 +255,9 @@ function diagStr(value: unknown, fallback = "--"): string {
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<SettingsState | null>(null);
   const [fonts, setFonts] = useState<FontOption[]>([]);
-  const [uiLanguages, setUiLanguages] = useState<UiLanguageOption[]>([]);
+  const [uiLanguages, setUiLanguages] = useState<UiLanguageOption[]>(() =>
+    normalizeLanguages(window.taskbarLyricsInitialUiLanguages)
+  );
   const [activePage, setActivePageState] = useState<PageId>(resolveInitialPage);
   const [focusCurrentTrackToken, setFocusCurrentTrackToken] = useState(0);
   const [openAddPlayerToken, setOpenAddPlayerToken] = useState(0);
@@ -591,9 +593,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           settingsRef.current = nextSettings;
           setSettings(nextSettings);
           if (Array.isArray(payload.fonts)) setFonts(normalizeFonts(payload.fonts));
-          if (Array.isArray(payload.uiLanguages)) {
-            setUiLanguages(normalizeLanguages(payload.uiLanguages));
-          }
+          setUiLanguages(
+            Array.isArray(payload.uiLanguages) ? normalizeLanguages(payload.uiLanguages) : []
+          );
           if (
             typeof nextSettings.taskbarEmbeddingStatus === "string" &&
             nextSettings.taskbarEmbeddingStatus.trim()
