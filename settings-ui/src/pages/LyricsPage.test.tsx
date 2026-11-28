@@ -1,0 +1,249 @@
+import { act, cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import App from "@/App";
+
+interface SentEnvelope {
+  version: number;
+  type: string;
+  payload: Record<string, unknown>;
+}
+
+const TEST_STRINGS: Record<string, string> = {
+  UI_TaskbarLyricsSettings: "TaskbarLyrics 设置",
+  UI_DesktopLyrics: "桌面歌词",
+  UI_Lyrics: "歌词",
+  UI_Spectrum: "频谱",
+  UI_FallbackText: "文字",
+  UI_PlaybackDisplayHeading: "播放时显示",
+  UI_PlaybackDisplayDescription: "设置播放音乐时，歌词区域默认展示的内容。",
+  UI_LyricSearchActive: "歌词检索：开启",
+  UI_LyricSearchSkipped: "歌词检索：已跳过",
+  UI_PrimaryModeLyricsDesc: "优先同步歌词，无歌词时自动切换",
+  UI_PrimaryModeSpectrumDesc: "始终显示音频频谱，不搜索歌词",
+  UI_PrimaryModeTextDesc: "始终显示歌名、歌手或固定文字",
+  UI_FallbackSectionHeading: "没有歌词时显示",
+  UI_FallbackSectionDescription: "检索中、纯音乐或未找到歌词时的替代内容",
+  UI_TextModeSectionHeading: "自定义每行内容",
+  UI_TextModeSectionDescription: "所有歌曲均按以下设置显示，不再搜索歌词",
+  UI_SpectrumModeSectionHeading: "显示效果",
+  UI_SpectrumModeSectionDescription: "所有播放状态均直接展示频谱，不再搜索歌词",
+  UI_PlaybackPreviewLabel: "显示效果",
+  UI_AudioSpectrumLabel: "音频频谱",
+  UI_Searching_18: "检索中",
+  UI_Instrumental: "纯音乐",
+  UI_NoLyrics: "无歌词",
+  UI_SearchingForLyrics: "正在检索歌词...",
+  Lyrics_NotFound: "暂未找到歌词",
+  UI_FallbackTextOnly: "仅文字",
+  UI_FallbackChange: "更改",
+  UI_FallbackCollapse: "收起",
+  UI_FallbackFirstLine: "第一行",
+  UI_FallbackSecondLine: "第二行",
+  UI_FallbackTitle: "歌名",
+  UI_Artist: "歌手",
+  UI_FallbackMetadata: "歌名/歌手",
+  UI_FallbackCustom: "固定文字",
+  UI_FallbackNone: "不显示",
+  UI_FallbackEditable: "可编辑文字",
+  UI_FallbackPlaceholder: "输入固定显示的文字…",
+  UI_FallbackExampleTitle: "示例歌曲",
+  UI_FallbackExampleArtist: "示例歌手",
+  UI_FallbackEmptyLine: "此行留空",
+  UI_FallbackEmptyPreview: "未显示文字",
+  UI_FallbackHiddenInSingleLine: "单行下隐藏",
+  UI_FallbackSingleLineNote: "当前为单行布局，仅显示第一行；第二行配置会保留。",
+  UI_FallbackControlLabel: "{0}，{1}：{2}",
+  UI_LyricsBehaviorTitle: "歌词行为",
+  UI_ModeEffectActive: "生效中",
+  UI_ModeEffectLyricsOnly: "仅歌词模式生效",
+  UI_ShowLyricTranslations: "显示歌词翻译",
+  UI_WordHighlighting: "逐字扫描",
+  UI_SystemAudioAccess: "系统音频访问",
+  UI_SpectrumInUseBadge: "已启用频谱",
+  UI_SpectrumNotInUseBadge: "未使用频谱",
+  UI_Retry: "重试",
+  UI_StopAndRevoke: "停止并撤销",
+  UI_EnableSystemAudioSpectrum: "启用系统音频频谱",
+  UI_EnableSpectrum: "启用频谱",
+  UI_NotNow: "暂不",
+  UI_WindowVisibilityTitle: "窗口显示",
+  UI_ShowLyricsOnStartup: "启动时显示歌词",
+  UI_HideWhenNoMediaIsActive: "无媒体活动时隐藏",
+  UI_ChangesAppliedImmediately: "更改立即生效",
+  UI_Applying: "正在应用...",
+};
+
+describe("shadcn/ui Settings LyricsPage", () => {
+  let sent: SentEnvelope[];
+
+  beforeEach(() => {
+    sent = [];
+    window.taskbarLyricsInitialPage = "lyrics";
+    window.taskbarLyricsI18n = {
+      language: "Zh-CN",
+      locale: "zh-CN",
+      t: (key) => TEST_STRINGS[key] ?? key,
+      format: (key, ...values) =>
+        (TEST_STRINGS[key] ?? key).replace(/\{(\d+)\}/g, (match, index) => {
+          const i = Number(index);
+          return i < values.length ? String(values[i] ?? "") : match;
+        }),
+    };
+    window.chrome = {
+      webview: {
+        postMessage: vi.fn((raw: string) => {
+          sent.push(JSON.parse(raw) as SentEnvelope);
+        }),
+      },
+    };
+  });
+
+  afterEach(() => {
+    cleanup();
+    delete window.settingsApp;
+    delete window.taskbarLyricsInitialPage;
+  });
+
+  it("switches between Lyrics, Spectrum, and Text modes while preserving fallback preferences", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(sent[0]).toEqual({ version: 1, type: "ready", payload: {} });
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            spectrumDisplayMode: "Disabled",
+            spectrumAudioAccessGranted: true,
+            showLyricTranslation: true,
+            enableWordScanning: true,
+          },
+        },
+      });
+    });
+
+    expect(screen.getByText("歌词检索：开启")).toBeInTheDocument();
+    expect(document.querySelectorAll("#lyricsFallbackRules [data-fallback-state]")).toHaveLength(3);
+
+    // Enable spectrum for notFound card while in Lyrics mode
+    const notFoundCard = document.querySelector('[data-fallback-state="notFound"]')!;
+    await user.click(notFoundCard.querySelector('[data-fallback-mode="spectrum"]')!);
+    expect(sent.at(-1)?.payload).toMatchObject({
+      key: "lyricsFallback",
+      value: { primaryMode: "Lyrics", notFound: { useSpectrum: true } },
+    });
+    expect(notFoundCard.querySelector('[data-fallback-change="notFound"]')).toBeNull();
+    expect(notFoundCard.querySelectorAll(".spectrum-bar-item")).toHaveLength(24);
+
+    // Switch to Spectrum mode
+    await user.click(document.querySelector('[data-primary-mode="Spectrum"]')!);
+    expect(sent.at(-1)?.payload).toMatchObject({
+      key: "lyricsFallback",
+      value: { primaryMode: "Spectrum", notFound: { useSpectrum: true } },
+    });
+    expect(screen.getByText("歌词检索：已跳过")).toBeInTheDocument();
+    expect(screen.getByText("仅歌词模式生效")).toBeInTheDocument();
+    expect(
+      document.querySelectorAll("#playbackSpectrumPreview .spectrum-bar-item")
+    ).toHaveLength(24);
+
+    // Switch to Text mode and edit lines
+    await user.click(document.querySelector('[data-primary-mode="Text"]')!);
+    expect(sent.at(-1)?.payload).toMatchObject({
+      key: "lyricsFallback",
+      value: { primaryMode: "Text", notFound: { useSpectrum: true } },
+    });
+    expect(screen.getByText("未使用频谱")).toBeInTheDocument();
+    expect(screen.getByText("示例歌曲")).toBeInTheDocument();
+    expect(screen.getByText("示例歌手")).toBeInTheDocument();
+
+    const firstLine = document.querySelector(
+      '[data-fallback-state="textMode"] [data-fallback-line="firstLine"]'
+    )!;
+    await user.click(firstLine.querySelector('[data-fallback-part="showArtist"]')!);
+    expect(sent.at(-1)?.payload).toMatchObject({
+      key: "lyricsFallback",
+      value: { textMode: { firstLine: { kind: "Metadata", showTitle: true, showArtist: true } } },
+    });
+    expect(screen.getByText("示例歌曲 - 示例歌手")).toBeInTheDocument();
+  });
+
+  it("gates Spectrum primary mode behind Radix consent dialog when audio access is not granted", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            spectrumDisplayMode: "Disabled",
+            spectrumAudioAccessGranted: false,
+          },
+        },
+      });
+    });
+
+    // Text mode should NOT trigger consent dialog
+    await user.click(document.querySelector('[data-primary-mode="Text"]')!);
+    expect(screen.queryByText("启用系统音频频谱")).not.toBeInTheDocument();
+    expect(sent.at(-1)?.payload).toMatchObject({
+      key: "lyricsFallback",
+      value: { primaryMode: "Text" },
+    });
+
+    // Spectrum mode opens Radix consent dialog
+    await user.click(document.querySelector('[data-primary-mode="Spectrum"]')!);
+    expect(screen.getByText("启用系统音频频谱")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "启用频谱" }));
+    expect(sent.at(-1)).toMatchObject({
+      version: 1,
+      type: "confirmSpectrumAudioAccess",
+      payload: {
+        spectrumDisplayMode: "Always",
+        lyricsFallback: { primaryMode: "Spectrum" },
+      },
+    });
+  });
+
+  it("shows Retry button only when spectrum capture is blocked", () => {
+    render(<App />);
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            spectrumDisplayMode: "Always",
+            spectrumAudioAccessGranted: true,
+          },
+        },
+      });
+      window.settingsApp?.receive({
+        version: 1,
+        type: "spectrumCaptureState",
+        payload: { state: "capturing", message: "正在读取系统播放声音并生成频谱。" },
+      });
+    });
+
+    expect(screen.queryByRole("button", { name: "重试" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "停止并撤销" })).toBeInTheDocument();
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "spectrumCaptureState",
+        payload: { state: "blocked", message: "系统音频访问被阻止" },
+      });
+    });
+
+    expect(screen.getAllByRole("button", { name: "重试" }).length).toBeGreaterThan(0);
+  });
+});

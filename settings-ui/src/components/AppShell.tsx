@@ -1,0 +1,572 @@
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Code2,
+  Info,
+  Keyboard,
+  ListMusic,
+  Minus,
+  Monitor,
+  MoreHorizontal,
+  Music2,
+  Play,
+  RotateCcw,
+  ScanSearch,
+  Settings,
+  SlidersHorizontal,
+  Square,
+  X,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useSettings } from "@/context/SettingsContext";
+import { postHostMessage } from "@/lib/bridge";
+import { formatText, t } from "@/lib/i18n";
+import type { PageId } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+interface NavItemConfig {
+  id: PageId;
+  labelKey: string;
+  subtitleKey: string;
+  icon: typeof Music2;
+}
+
+export const NAV_ITEMS: readonly NavItemConfig[] = [
+  {
+    id: "gettingStarted",
+    labelKey: "UI_GetStarted",
+    subtitleKey: "UI_CheckPlayerRequirementsBeforeDisplayingLyrics",
+    icon: Play,
+  },
+  {
+    id: "sources",
+    labelKey: "UI_Sources",
+    subtitleKey: "UI_ChooseMusicPlayersToMonitorAndConfigureTheirLyric",
+    icon: ListMusic,
+  },
+  {
+    id: "lyrics",
+    labelKey: "UI_Lyrics",
+    subtitleKey: "UI_ManageLyricDisplayTranslationAndSpectrumBehavior",
+    icon: Music2,
+  },
+  {
+    id: "displayArea",
+    labelKey: "UI_DisplayAppearance",
+    subtitleKey: "UI_AdjustLyricSizeTextAppearanceAndPositionWithLive",
+    icon: Monitor,
+  },
+  {
+    id: "general",
+    labelKey: "UI_General",
+    subtitleKey: "UI_ManageStartupBehaviorAndInterfaceTheme",
+    icon: Settings,
+  },
+  {
+    id: "shortcuts",
+    labelKey: "UI_Shortcuts",
+    subtitleKey: "UI_SetGlobalShortcutsForPlaybackControlsAndLyricDisplay",
+    icon: Keyboard,
+  },
+  {
+    id: "trackOffsets",
+    labelKey: "UI_TrackOffsets",
+    subtitleKey: "UI_AdjustCurrentTrackSynchronizationAndManageOffsetsSavedPer",
+    icon: SlidersHorizontal,
+  },
+  {
+    id: "advanced",
+    labelKey: "UI_Advanced",
+    subtitleKey: "UI_ManageLyricHintsDiagnosticToolsAndCachedData",
+    icon: Code2,
+  },
+  {
+    id: "lyricDiagnostics",
+    labelKey: "UI_LyricMatching",
+    subtitleKey: "UI_FindLyricCandidatesForTheCurrentSMTCTrackCompare",
+    icon: ScanSearch,
+  },
+  {
+    id: "about",
+    labelKey: "UI_About",
+    subtitleKey: "UI_ViewVersionLicenseAndProjectTechnologyInformation",
+    icon: Info,
+  },
+];
+
+const RESIZE_HANDLES = [
+  { dir: "top", className: "top-0 left-3 right-3 h-1.5 cursor-ns-resize" },
+  { dir: "right", className: "top-3 right-0 bottom-3 w-1.5 cursor-ew-resize" },
+  { dir: "bottom", className: "right-3 bottom-0 left-3 h-1.5 cursor-ns-resize" },
+  { dir: "left", className: "top-3 bottom-3 left-0 w-1.5 cursor-ew-resize" },
+  { dir: "topLeft", className: "top-0 left-0 size-3 cursor-nwse-resize" },
+  { dir: "topRight", className: "top-0 right-0 size-3 cursor-nesw-resize" },
+  { dir: "bottomRight", className: "right-0 bottom-0 size-3 cursor-nwse-resize" },
+  { dir: "bottomLeft", className: "bottom-0 left-0 size-3 cursor-nesw-resize" },
+] as const;
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const {
+    activePage,
+    setActivePage,
+    windowMaximized,
+    saveStatus,
+    updateStatus,
+    setRestoreDialogOpen,
+    toastMessage,
+  } = useSettings();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const pageMotionRef = useRef<HTMLDivElement | null>(null);
+  const prevPageIndexRef = useRef<number | null>(null);
+  const navContainerRef = useRef<HTMLElement | null>(null);
+  const navItemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const navIndicatorAnimatedRef = useRef(false);
+  const [navIndicator, setNavIndicator] = useState<{ top: number; height: number; ready: boolean }>({
+    top: 0,
+    height: 40,
+    ready: false,
+  });
+
+  const currentPageIndex = Math.max(
+    0,
+    NAV_ITEMS.findIndex((item) => item.id === activePage)
+  );
+
+  // Measure sliding sidebar active indicator
+  useLayoutEffect(() => {
+    const activeBtn = navItemRefs.current[activePage];
+    if (!activeBtn) return;
+    const top = activeBtn.offsetTop;
+    const height = activeBtn.offsetHeight;
+    if (height <= 0) return;
+    setNavIndicator({ top, height, ready: true });
+    if (!navIndicatorAnimatedRef.current) {
+      const id = requestAnimationFrame(() => {
+        navIndicatorAnimatedRef.current = true;
+      });
+      return () => cancelAnimationFrame(id);
+    }
+  }, [activePage, sidebarCollapsed]);
+
+  // Directional slide + fade page transition via WAAPI (matches native desktop motion)
+  useEffect(() => {
+    const prevIdx = prevPageIndexRef.current;
+    prevPageIndexRef.current = currentPageIndex;
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+    if (prevIdx === null || prevIdx === currentPageIndex) return;
+    const node = pageMotionRef.current;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+    if (!node || reduced || typeof node.animate !== "function") return;
+    const dir = currentPageIndex > prevIdx ? 1 : -1;
+    const anim = node.animate(
+      [
+        { opacity: 0, transform: `translateY(${dir * 10}px)` },
+        { opacity: 1, transform: "translateY(0)" },
+      ],
+      { duration: 190, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+    );
+    return () => anim.cancel();
+  }, [currentPageIndex]);
+
+  const showAboutUpdateDot = updateStatus.hasUpdate && !updateStatus.noticeIgnored;
+  const showUpdateNotice =
+    updateStatus.state === "available" &&
+    Boolean(updateStatus.version) &&
+    updateStatus.hasUpdate &&
+    !updateStatus.noticeDismissed &&
+    !updateStatus.noticeIgnored;
+
+  const currentMeta = NAV_ITEMS.find((item) => item.id === activePage) ?? NAV_ITEMS[1];
+
+  const handleDragPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button, input, select, textarea, a, [role='button']")) return;
+    postHostMessage({ type: "windowDrag" });
+  };
+
+  const handleResizePointerDown = (dir: string) => (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    postHostMessage({ type: "windowResizeStart", value: dir });
+  };
+
+  const saveLabel =
+    saveStatus === "applying"
+      ? t("UI_Applying")
+      : saveStatus === "error"
+        ? t("UI_SettingsAppliedButCouldNotBeSavedTheyMay")
+        : t("UI_ChangesAppliedImmediately");
+
+  return (
+    <div className="relative flex h-full w-full overflow-hidden bg-background text-foreground">
+      {/* Native window resize edges */}
+      {!windowMaximized && (
+        <div className="pointer-events-none fixed inset-0 z-50" aria-hidden="true">
+          {RESIZE_HANDLES.map(({ dir, className }) => (
+            <div
+              key={dir}
+              data-window-resize={dir}
+              onPointerDown={handleResizePointerDown(dir)}
+              className={cn("pointer-events-auto fixed", className)}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Fixed top-right native caption controls (matches legacy .caption-controls) */}
+      <div
+        role="group"
+        aria-label={t("UI_WindowControls")}
+        className="fixed top-0 right-0 z-40 flex h-10 items-center"
+      >
+        <button
+          type="button"
+          data-window-action="minimize"
+          aria-label={t("UI_Minimize")}
+          onClick={() => postHostMessage({ type: "windowMinimize" })}
+          className="grid h-10 w-[46px] place-items-center text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+        >
+          <Minus className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          data-window-action="maximize"
+          aria-label={t("UI_Maximize")}
+          onClick={() => postHostMessage({ type: "windowMaximize" })}
+          className="grid h-10 w-[46px] place-items-center text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+        >
+          {windowMaximized ? (
+            <svg viewBox="0 0 12 12" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.2">
+              <path d="M4.5 2.5h5v5" />
+              <rect x="2.5" y="4.5" width="5" height="5" rx="0.8" />
+            </svg>
+          ) : (
+            <Square className="size-3" />
+          )}
+        </button>
+        <button
+          type="button"
+          data-window-action="close"
+          aria-label={t("UI_Close")}
+          onClick={() => postHostMessage({ type: "windowClose" })}
+          className="grid h-10 w-[46px] place-items-center text-muted-foreground transition-colors hover:bg-destructive hover:text-white"
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+
+      {/* Sidebar (matches legacy 220px / 68px continuous surface) */}
+      <aside
+        aria-label={t("UI_SettingsNavigation")}
+        className={cn(
+          "flex h-full shrink-0 flex-col gap-[18px] border-r border-border bg-sidebar px-3 pt-[18px] pb-3 text-sidebar-foreground transition-[width] duration-200 ease-out",
+          sidebarCollapsed ? "w-[68px]" : "w-[220px]"
+        )}
+      >
+        <div
+          data-caption-drag
+          onPointerDown={handleDragPointerDown}
+          className={cn(
+            "flex h-[42px] shrink-0 items-center gap-[11px] overflow-hidden",
+            sidebarCollapsed ? "justify-center px-0" : "px-2"
+          )}
+        >
+          <div
+            aria-hidden="true"
+            className="grid size-[30px] shrink-0 place-items-center rounded-[9px] border border-input bg-accent text-[11px] font-bold tracking-[-0.5px] text-foreground"
+          >
+            TL
+          </div>
+          {!sidebarCollapsed && (
+            <div className="min-w-0 leading-tight">
+              <div className="truncate text-[13px] font-bold">TaskbarLyrics</div>
+              <div className="truncate text-[11px] text-subtle">{t("UI_DesktopLyrics")}</div>
+            </div>
+          )}
+        </div>
+
+        <nav ref={navContainerRef} className="relative -m-1 flex-1 space-y-[3px] overflow-y-auto p-1">
+          {navIndicator.ready && (
+            <span
+              aria-hidden="true"
+              style={{
+                height: `${navIndicator.height}px`,
+                transform: `translateY(${navIndicator.top - 4}px)`,
+              }}
+              className={cn(
+                "pointer-events-none absolute right-1 left-1 rounded-lg border border-border bg-accent",
+                navIndicatorAnimatedRef.current &&
+                  "transition-[transform,height] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              )}
+            />
+          )}
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activePage === item.id;
+            const hasUpdateDot = item.id === "about" && showAboutUpdateDot;
+            const label = t(hasUpdateDot ? "UI_AboutUpdateAvailable" : item.labelKey);
+
+            const navButton = (
+              <button
+                key={item.id}
+                ref={(el) => {
+                  navItemRefs.current[item.id] = el;
+                }}
+                type="button"
+                data-nav={item.id}
+                aria-label={label}
+                aria-current={active ? "page" : undefined}
+                onClick={() => setActivePage(item.id)}
+                className={cn(
+                  "relative z-10 flex h-10 w-full items-center gap-2.5 rounded-lg border border-transparent px-[11px] text-[13px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  sidebarCollapsed && "justify-center px-0",
+                  active
+                    ? cn(
+                        "text-accent-foreground",
+                        !navIndicator.ready && "border-border bg-accent"
+                      )
+                    : "bg-transparent text-muted-foreground hover:bg-nav-hover hover:text-foreground"
+                )}
+              >
+                <Icon className="size-4 shrink-0 stroke-[1.7]" />
+                {!sidebarCollapsed && <span className="truncate">{t(item.labelKey)}</span>}
+                {hasUpdateDot && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "size-1.5 rounded-full bg-red-600 ring-2 ring-sidebar",
+                      sidebarCollapsed ? "absolute top-2 left-6" : "ml-auto shrink-0"
+                    )}
+                  />
+                )}
+              </button>
+            );
+
+            if (!sidebarCollapsed) return navButton;
+
+            return (
+              <Tooltip key={item.id} delayDuration={180}>
+                <TooltipTrigger asChild>{navButton}</TooltipTrigger>
+                <TooltipContent side="right" sideOffset={8}>
+                  {label}
+                </TooltipContent>
+              </Tooltip>
+            );
+          })}
+        </nav>
+
+        {/* Stacked footer: Restore Defaults above Collapse button (matches legacy Image 2) */}
+        <div
+          className={cn(
+            "flex shrink-0 flex-col gap-2",
+            sidebarCollapsed && "items-center"
+          )}
+        >
+          <Tooltip delayDuration={180}>
+            <TooltipTrigger asChild>
+              <Button
+                id="restoreButton"
+                type="button"
+                variant="secondary"
+                size={sidebarCollapsed ? "icon" : "sm"}
+                aria-label={t("UI_RestoreDefaults")}
+                onClick={() => setRestoreDialogOpen(true)}
+                className={cn(
+                  "border border-input bg-secondary text-[12px] font-semibold text-foreground hover:bg-surface-hover",
+                  sidebarCollapsed ? "size-[34px]" : "h-[34px] w-full justify-center gap-2"
+                )}
+              >
+                <RotateCcw className="size-[14px] shrink-0" />
+                {!sidebarCollapsed && (
+                  <span className="truncate">{t("UI_RestoreDefaults")}</span>
+                )}
+              </Button>
+            </TooltipTrigger>
+            {sidebarCollapsed && (
+              <TooltipContent side="right" sideOffset={8}>
+                {t("UI_RestoreDefaults")}
+              </TooltipContent>
+            )}
+          </Tooltip>
+
+          <button
+            id="sidebarToggle"
+            type="button"
+            aria-label={sidebarCollapsed ? t("UI_ExpandSidebar") : t("UI_CollapseSidebar")}
+            onClick={() => setSidebarCollapsed((prev) => !prev)}
+            className="grid size-[34px] place-items-center rounded-[var(--radius-sm)] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {sidebarCollapsed ? (
+              <ChevronRight className="size-[15px]" />
+            ) : (
+              <ChevronLeft className="size-[15px]" />
+            )}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main workspace */}
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header
+          data-caption-drag
+          onPointerDown={handleDragPointerDown}
+          className="flex min-h-[72px] shrink-0 items-end justify-between gap-6 border-b border-border bg-background px-7 pt-[18px] pb-[14px]"
+        >
+          <div key={activePage} className="min-w-0 flex-1 pr-36 animate-in fade-in-0 duration-150">
+            <h1
+              id="pageTitle"
+              className="m-0 mb-1 truncate text-[24px] leading-[1.25] font-bold tracking-[-0.3px]"
+            >
+              {t(currentMeta.labelKey)}
+            </h1>
+            <p id="pageSubtitle" className="m-0 truncate text-[12px] text-muted-foreground">
+              {t(currentMeta.subtitleKey)}
+            </p>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-3 pb-0.5">
+            <span
+              id="saveState"
+              data-state={saveStatus}
+              aria-live="polite"
+              className={cn(
+                "inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap",
+                saveStatus === "error" ? "text-destructive" : "text-subtle"
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-1.5 rounded-full",
+                  saveStatus === "error"
+                    ? "bg-destructive shadow-[0_0_0_3px_color-mix(in_oklch,var(--destructive)_12%,transparent)]"
+                    : saveStatus === "applying"
+                      ? "bg-muted-foreground"
+                      : "bg-success shadow-[0_0_0_3px_rgba(118,213,163,0.08)]"
+                )}
+              />
+              <span>{saveLabel}</span>
+            </span>
+          </div>
+        </header>
+
+        {showUpdateNotice && (
+          <section
+            id="updateNotice"
+            aria-labelledby="updateNoticeTitle"
+            className="mx-7 mt-3 flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-[var(--radius)] border border-border bg-card px-3.5 py-2.5 animate-in fade-in-0 slide-in-from-top-1 duration-200"
+          >
+            <div className="min-w-0 space-y-0.5">
+              <strong
+                id="updateNoticeTitle"
+                role="status"
+                aria-live="polite"
+                className="block text-[13px] font-semibold text-foreground"
+              >
+                {formatText("UI_NewVersionAvailable", updateStatus.version)}
+              </strong>
+              {updateStatus.canDownload && (
+                <p className="m-0 text-[11px] text-muted-foreground">
+                  {t("Update_NoticeRestartHint")}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button
+                id="updateNoticePrimary"
+                type="button"
+                size="sm"
+                className="h-7 px-2.5 text-xs"
+                onClick={() => {
+                  if (updateStatus.canDownload) {
+                    setActivePage("about");
+                    postHostMessage({ type: "downloadUpdate", value: updateStatus.version });
+                  } else if (updateStatus.url) {
+                    postHostMessage({ type: "openExternalLink", value: updateStatus.url });
+                  }
+                }}
+              >
+                {t(updateStatus.canDownload ? "Update_Download" : "UI_OpenReleasePage")}
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-7 text-muted-foreground"
+                    aria-label={t("Update_NoticeActions")}
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onClick={() =>
+                      postHostMessage({ type: "ignoreUpdateVersion", value: updateStatus.version })
+                    }
+                  >
+                    {t("Update_IgnoreVersion")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-7 text-muted-foreground"
+                aria-label={t("Update_DismissNotice")}
+                onClick={() =>
+                  postHostMessage({ type: "dismissUpdateNotice", value: updateStatus.version })
+                }
+              >
+                <X className="size-3.5" />
+              </Button>
+            </div>
+          </section>
+        )}
+
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 overflow-y-auto [scrollbar-gutter:stable] px-7 pt-[22px] pb-[30px]"
+        >
+          <div ref={pageMotionRef} className="w-full">
+            {children}
+          </div>
+        </div>
+      </main>
+
+      {/* Lightweight Toast */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-input bg-popover px-3.5 py-2 text-[11px] font-medium text-popover-foreground shadow-lg animate-in fade-in-0 slide-in-from-bottom-2 duration-150"
+        >
+          {toastMessage}
+        </div>
+      )}
+    </div>
+  );
+}

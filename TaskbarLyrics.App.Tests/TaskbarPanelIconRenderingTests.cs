@@ -129,6 +129,34 @@ public sealed partial class FloatingPanelInputTests
         return pixels;
     }
 
+    [Fact]
+    public void TaskbarPanelCoverHidesPlaceholderBackdropWhenArtworkLoads()
+    {
+        RunSta(() =>
+        {
+            var panel = new LyricsControlPanelWindow(_ => { }, _ => { });
+            try
+            {
+                var backdrop = Assert.IsType<Border>(panel.FindName("CoverFallbackBackdrop"));
+                var fallback = Assert.IsType<TextBlock>(panel.FindName("CoverFallback"));
+                var surface = Assert.IsType<Border>(panel.FindName("CoverSurface"));
+                Assert.Same(backdrop.Parent, surface.Parent);
+                Assert.Equal(Visibility.Visible, backdrop.Visibility);
+                Assert.Equal(Visibility.Visible, fallback.Visibility);
+
+                // Minimal 1x1 white PNG data URI.
+                const string coverUri = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
+                panel.UpdateTrack(new TrackInfo("cover", "Song", "Artist", "", "Netease", TimeSpan.FromMinutes(3)),
+                    false, coverUri, null, false, PlayerSourceBadgeResolver.Resolve("Netease", new AppSettings()));
+
+                Assert.Equal(Visibility.Collapsed, backdrop.Visibility);
+                Assert.Equal(Visibility.Collapsed, fallback.Visibility);
+                Assert.NotNull(((ImageBrush)surface.Background).ImageSource);
+            }
+            finally { panel.Close(); }
+        });
+    }
+
     private static double IconPixelDifference(BitmapSource actual, BitmapSource reference)
     {
         var pixels = ReadIconPixels(actual);

@@ -1,0 +1,567 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import App from "@/App";
+
+interface SentEnvelope {
+  version: number;
+  type: string;
+  payload: Record<string, unknown>;
+}
+
+const TEST_STRINGS: Record<string, string> = {
+  UI_TaskbarLyricsSettings: "TaskbarLyrics 设置",
+  UI_DesktopLyrics: "桌面歌词",
+  UI_GetStarted: "开始使用",
+  UI_Sources: "歌词来源",
+  UI_Lyrics: "歌词",
+  UI_DisplayAppearance: "显示与外观",
+  UI_Shortcuts: "快捷键",
+  UI_TrackOffsets: "单曲偏移",
+  UI_General: "常规",
+  UI_Advanced: "高级",
+  UI_LyricMatching: "歌词匹配",
+  UI_About: "关于",
+  UI_StartWithWindows: "开机自启动",
+  UI_InterfaceTheme: "界面主题",
+  UI_FollowSystem: "跟随系统",
+  UI_Light: "浅色",
+  UI_Dark: "深色",
+  UI_InterfaceLanguage: "界面语言",
+  UI_OpenMonitor: "打开监控",
+  UI_OpenTuning: "打开调优",
+  UI_ClearCache: "清理缓存",
+  UI_ClearLyricAndCoverCache: "清理歌词和封面缓存",
+  UI_Cancel: "取消",
+  UI_CheckForUpdates: "检查更新",
+  UI_CheckingForUpdates: "正在检查更新...",
+  UI_YouAreUpToDate: "当前已是最新版本",
+  UI_NewVersionAvailable: "发现新版本 {0}",
+  Update_ViewNotes: "查看更新说明",
+  Update_DirectUpdate: "直接更新",
+  Update_Download: "立即下载",
+  UI_OpenReleasePage: "打开发布页",
+  UI_GlobalShortcuts: "全局快捷键",
+  UI_EnableGlobalShortcuts: "启用全局快捷键",
+  UI_Enabled: "已启用",
+  UI_Off: "已关闭",
+  UI_NotSet: "未设置",
+  UI_Registered: "已注册",
+  UI_PressAKeyCombination: "请按下组合键...",
+  UI_Clear: "清除",
+  UI_Restore: "还原",
+  UI_Record: "录制",
+  UI_Enable: "启用",
+  UI_DefaultShortcut: "默认快捷键",
+  UI_ChooseAPlayer: "选择播放器",
+  UI_SearchPlayers: "搜索播放器",
+  UI_SearchPlayers_2: "搜索播放器",
+  UI_ViewSetupGuide: "查看配置指南",
+  UI_ShowLyrics: "显示歌词",
+  UI_AddPlayer: "添加播放器",
+  UI_SkipSetup: "跳过引导",
+  UI_NetEaseCloudMusic: "网易云音乐",
+  UI_QQMusic: "QQ 音乐",
+  UI_KugouMusic: "酷狗音乐",
+  UI_OtherPlayer: "其他播放器",
+  UI_CurrentTrack: "当前曲目",
+  UI_ConfiguredTracks: "已配置曲目",
+  UI_Tracks: "{0} 首",
+  UI_ResetTo0: "重置为 0",
+  UI_ClearAllOffsets: "清空全部偏移",
+  UI_ClearAllTrackOffsets: "清空所有单曲偏移",
+  UI_ClearAll: "全部清空",
+  UI_AllLyricSources: "全部歌词源",
+  UI_RecentlyModified: "最近修改",
+  UI_AdvanceMs: "提前 {0} ms",
+  UI_DelayMs: "延后 {0} ms",
+  UI_InSync: "同步",
+  UI_FindLyrics: "查找歌词",
+  UI_Searching: "查找中...",
+  UI_UseThisTime: "本次使用",
+  UI_UseAndRemember: "使用并记住",
+  UI_MatchingCompleteUsableLyricsFound: "匹配完成，已找到可用歌词",
+  UI_Players: "播放器",
+  UI_Enabled_6: "已启用 {0} / {1}",
+  UI_Open: "打开",
+  UI_Settings: "设置",
+  UI_DetectedMediaSessions: "检测到的媒体会话",
+  UI_DisplayName: "显示名称",
+  UI_PreferLocalLyrics: "优先使用本地歌词",
+  UI_Browse: "浏览",
+  UI_DisplayMode: "显示模式",
+  UI_TaskbarEmbedded: "任务栏嵌入",
+  UI_FloatingWindow: "悬浮窗",
+  UI_RestoreModeDefaults: "还原当前模式默认",
+  UI_ShowLyricWindow: "显示歌词窗口",
+  UI_LyricLayout: "歌词布局",
+  UI_TwoLines: "双行",
+  UI_SingleLine: "单行",
+  UI_Hide: "隐藏",
+  UI_LeftAbove: "左侧 / 上方",
+  UI_RightBelow: "右侧 / 下方",
+  UI_TextStyle: "文字样式",
+  UI_Font: "字体",
+  UI_TextColor: "文字颜色",
+  UI_FollowLyricBackground: "跟随背景自适应",
+  UI_AutoDetect: "自动检测",
+  UI_Custom: "自定义",
+  UI_ChooseColor: "选择颜色",
+  UI_Apply: "应用",
+  UI_Displays: "显示器",
+  UI_AllDisplays: "所有显示器",
+  UI_SelectedDisplays: "指定显示器",
+  UI_PrimaryDisplay: "主显示器",
+  UI_SelectAtLeastOneAvailableActivationArea: "请至少保留一个可用的触发区域",
+};
+
+function setupHostMock(initialPage: string) {
+  const sent: SentEnvelope[] = [];
+  window.taskbarLyricsInitialPage = initialPage;
+  window.taskbarLyricsI18n = {
+    language: "Zh-CN",
+    locale: "zh-CN",
+    t: (key) => TEST_STRINGS[key] ?? key,
+    format: (key, ...values) =>
+      (TEST_STRINGS[key] ?? key).replace(/\{(\d+)\}/g, (match, index) => {
+        const i = Number(index);
+        return i < values.length ? String(values[i] ?? "") : match;
+      }),
+  };
+  window.chrome = {
+    webview: {
+      postMessage: vi.fn((raw: string) => {
+        sent.push(JSON.parse(raw) as SentEnvelope);
+      }),
+    },
+  };
+  return sent;
+}
+
+describe("shadcn/ui Settings Pages Integration", () => {
+  afterEach(() => {
+    cleanup();
+    delete window.settingsApp;
+    delete window.taskbarLyricsInitialPage;
+  });
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("handles General, Advanced, and About update state machine", async () => {
+    const sent = setupHostMock("general");
+    const user = userEvent.setup();
+    render(<App />);
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            appVersion: "2.4.0",
+            repositoryUrl: "https://github.com/ANYNC/TaskbarLyrics",
+            startWithWindows: false,
+            toolWindowTheme: "System",
+            uiLanguage: "",
+            spectrumAudioAccessGranted: false,
+            spectrumDisplayMode: "Disabled",
+          },
+          uiLanguages: [
+            { value: "", name: "跟随系统" },
+            { value: "Zh-CN", name: "简体中文" },
+            { value: "EN", name: "English" },
+          ],
+        },
+      });
+    });
+
+    // General: toggle startWithWindows & switch theme
+    await user.click(screen.getByRole("switch", { name: "开机自启动" }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: { key: "startWithWindows", value: true },
+    });
+
+    await user.click(screen.getByRole("radio", { name: "深色" }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: { key: "toolWindowTheme", value: "Dark" },
+    });
+
+    // Navigate to Advanced: spectrum tuning disabled until granted+enabled; Clear Cache opens Dialog
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "navigate",
+        payload: { page: "advanced" },
+      });
+    });
+    expect(screen.getByRole("button", { name: "打开调优" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "打开监控" }));
+    expect(sent.at(-1)?.type).toBe("openSmtcMonitor");
+
+    await user.click(screen.getByRole("button", { name: "清理缓存" }));
+    const clearDialog = screen.getByRole("dialog");
+    await user.click(within(clearDialog).getByRole("button", { name: "清理缓存" }));
+    expect(sent.at(-1)?.type).toBe("clearCache");
+
+    // Navigate to About & receive available update
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "navigate",
+        payload: { page: "about" },
+      });
+      window.settingsApp?.receive({
+        version: 1,
+        type: "updateStatus",
+        payload: {
+          sequence: 1,
+          state: "available",
+          version: "2.5.0",
+          hasUpdate: true,
+          canDownload: true,
+          message: "发现新版本 2.5.0",
+          releaseNotes: "## What's New\n- shadcn/ui settings",
+          releaseNotesHtml: "<h2>What's New</h2><ul><li>shadcn/ui settings</li></ul>",
+          notesComplete: true,
+        },
+      });
+    });
+
+    expect(screen.getByText("Version 2.4.0")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "直接更新" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "查看更新说明" }));
+    expect(screen.getByText("shadcn/ui settings")).toBeInTheDocument();
+  });
+
+  it("records, clears, and resets global shortcuts on ShortcutsPage", async () => {
+    const sent = setupHostMock("shortcuts");
+    const user = userEvent.setup();
+    render(<App />);
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            enableGlobalMediaHotkeys: true,
+            mediaPlayPauseHotkey: "Ctrl+Alt+P",
+            mediaHotkeys: [
+              {
+                action: "PlayPause",
+                settingKey: "mediaPlayPauseHotkey",
+                enabledSettingKey: "mediaPlayPauseHotkeyEnabled",
+                statusKey: "playPause",
+                displayName: "播放 / 暂停",
+                isEnabled: true,
+              },
+            ],
+            mediaHotkeyStatuses: { playPause: "registered" },
+          },
+        },
+      });
+    });
+
+    expect(screen.getByText("已注册")).toBeInTheDocument();
+
+    const recorder = screen.getByRole("button", { name: "录制播放 / 暂停快捷键" });
+    await user.click(recorder);
+    expect(recorder).toHaveTextContent("请按下组合键...");
+
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true, shiftKey: true });
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: { key: "mediaPlayPauseHotkey", value: "Ctrl+Shift+K" },
+    });
+
+    await user.click(screen.getByRole("button", { name: "还原播放 / 暂停默认快捷键" }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "resetMediaHotkey",
+      payload: "PlayPause",
+    });
+  });
+
+  it("renders GettingStartedPage, TrackOffsetsPage, and LyricDiagnosticsPage workflows", async () => {
+    const sent = setupHostMock("gettingStarted");
+    const user = userEvent.setup();
+    render(<App />);
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: { settings: {} },
+      });
+    });
+
+    // GettingStarted: filter for QQ and click Show Lyrics
+    await user.type(screen.getByRole("searchbox", { name: "搜索播放器" }), "qq");
+    await user.click(screen.getByRole("radio", { name: "QQ 音乐" }));
+    await user.click(screen.getByRole("button", { name: "显示歌词" }));
+    expect(sent.some((m) => m.type === "showLyricsWindow")).toBe(true);
+
+    // TrackOffsets: receive current track + list and commit offset
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "navigate",
+        payload: { page: "trackOffsets", focusCurrentTrack: true },
+      });
+    });
+
+    const queryMsg = [...sent].reverse().find((m) => m.type === "queryTrackOffsets");
+    const reqId = (queryMsg?.payload as { requestId: number })?.requestId ?? 1;
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "currentTrackOffset",
+        payload: {
+          title: "晴天",
+          artist: "周杰伦",
+          durationSeconds: 269,
+          sourceApp: "QQMusic",
+          lyricSource: "QQMusic",
+          lyricSourceReady: true,
+          playerOffsetMilliseconds: 100,
+          trackOffsetMilliseconds: 200,
+          effectiveOffsetMilliseconds: 300,
+        },
+      });
+      window.settingsApp?.receive({
+        version: 1,
+        type: "trackOffsetEntries",
+        payload: {
+          requestId: reqId,
+          page: 1,
+          pageCount: 1,
+          totalCount: 1,
+          unfilteredCount: 1,
+          lyricSources: ["QQMusic"],
+          entries: [
+            {
+              key: {
+                normalizedTitle: "晴天",
+                normalizedArtist: "周杰伦",
+                normalizedLyricSource: "qqmusic",
+                durationBucketSeconds: 270,
+              },
+              title: "晴天",
+              artist: "周杰伦",
+              sourceApp: "QQMusic",
+              lyricSource: "QQMusic",
+              durationSeconds: 269,
+              offsetMilliseconds: 200,
+              updatedAtUtc: "2026-11-25T08:00:00Z",
+            },
+          ],
+        },
+      });
+    });
+
+    await user.click(screen.getByRole("button", { name: "重置为 0" }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "setCurrentTrackOffset",
+      payload: 0,
+    });
+
+    // LyricDiagnostics: run search and apply candidate
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "navigate",
+        payload: { page: "lyricDiagnostics" },
+      });
+    });
+
+    await user.click(screen.getByRole("button", { name: "查找歌词" }));
+    expect(sent.at(-1)?.type).toBe("runLyricDiagnostics");
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "lyricDiagnosticsState",
+        payload: {
+          status: "success",
+          report: {
+            effectiveTrack: { title: "晴天", artist: "周杰伦", sourceApp: "QQMusic" },
+            providers: [
+              {
+                providerId: "QQMusic",
+                state: "Succeeded",
+                selected: true,
+                candidates: [
+                  {
+                    candidateId: "cand-1",
+                    title: "晴天",
+                    artists: ["周杰伦"],
+                    isAdmitted: true,
+                    score: 98,
+                  },
+                ],
+              },
+            ],
+            selection: { providerId: "QQMusic", candidateId: "cand-1", lineCount: 42 },
+          },
+        },
+      });
+    });
+
+    await user.click(screen.getByRole("button", { name: "使用并记住" }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "applyLyricDiagnosticCandidate",
+      payload: { providerId: "QQMusic", candidateId: "cand-1", mode: "remember" },
+    });
+  });
+
+  it("opens shadcn Sheet for player settings & add player on SourcesPage", async () => {
+    const sent = setupHostMock("sources");
+    const user = userEvent.setup();
+    render(<App />);
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            enableQQMusic: true,
+            enableNetease: false,
+            enableLocalLyrics: true,
+            localMusicFolders: ["D:\\Music"],
+          },
+        },
+      });
+    });
+
+    await user.click(screen.getByRole("button", { name: "添加播放器" }));
+    expect(sent.at(-1)?.type).toBe("discoverPlayerSessions");
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "playerSessions",
+        payload: {
+          status: "ready",
+          sessions: [
+            {
+              sourceAppUserModelId: "MusicBee.exe",
+              displayName: "MusicBee",
+              isPlaying: true,
+              trackTitle: "Test Song",
+              isBuiltIn: false,
+            },
+          ],
+        },
+      });
+    });
+
+    await user.click(screen.getByRole("button", { name: /MusicBee/i }));
+    const sheet = screen.getByRole("dialog");
+    await user.click(within(sheet).getByRole("button", { name: "添加播放器" }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "addPlayerSource",
+      payload: {
+        sourceAppUserModelId: "MusicBee.exe",
+        displayName: "MusicBee",
+      },
+    });
+  });
+
+  it("switches display modes, custom color popover, and monitors on DisplayAreaPage", async () => {
+    const sent = setupHostMock("displayArea");
+    const user = userEvent.setup();
+    render(<App />);
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            useFloatingWindow: false,
+            showCover: true,
+            coverPosition: "Left",
+            singleLineLyrics: false,
+            foregroundColorMode: "Custom",
+            foregroundColor: "#FF3B82F6",
+            lyricsDisplayMode: "Selected",
+            selectedDisplayIds: ["disp-1"],
+            availableDisplays: [
+              { id: "disp-1", name: "DISPLAY 1", width: 2560, height: 1440, isPrimary: true },
+              { id: "disp-2", name: "DISPLAY 2", width: 1920, height: 1080, isPrimary: false },
+            ],
+          },
+          fonts: [{ value: "Microsoft YaHei UI", label: "Microsoft YaHei UI" }],
+        },
+      });
+    });
+
+    // Switch to Floating Window mode
+    await user.click(screen.getByRole("radio", { name: /悬浮窗/i }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: { key: "useFloatingWindow", value: true },
+    });
+
+    // Open Custom Color Popover, pick a hex value, and apply -> sends #FFRRGGBB
+    const colorPickerTrigger = screen.getByRole("button", { name: /UI_OpenCustomColorPicker/i });
+    expect(colorPickerTrigger).toBeEnabled();
+    await user.click(colorPickerTrigger);
+    const hexInput = screen.getByRole("textbox", { name: /UI_HexColorValue/i });
+    await user.clear(hexInput);
+    await user.type(hexInput, "#22C55E");
+    await user.click(screen.getByRole("button", { name: "应用" }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: { key: "foregroundColor", value: "#FF22C55E" },
+    });
+
+    // Toggle second display monitor
+    await user.click(screen.getByRole("checkbox", { name: /DISPLAY 2/i }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: { key: "selectedDisplayIds", value: ["disp-1", "disp-2"] },
+    });
+
+    // Non-custom modes (System & Background adaptive) keep the color picker visible but disabled
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            useFloatingWindow: true,
+            foregroundColorMode: "System",
+            foregroundColor: "#FFFFFFFF",
+          },
+          fonts: [{ value: "Microsoft YaHei UI", label: "Microsoft YaHei UI" }],
+        },
+      });
+    });
+    expect(screen.getByRole("button", { name: /UI_OpenCustomColorPicker/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /UI_OpenCustomColorPicker/i })).toHaveTextContent("#FFFFFF");
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            useFloatingWindow: true,
+            foregroundColorMode: "Background",
+            foregroundColor: "#FF336699",
+          },
+          fonts: [{ value: "Microsoft YaHei UI", label: "Microsoft YaHei UI" }],
+        },
+      });
+    });
+    const adaptiveTrigger = screen.getByRole("button", { name: /UI_OpenCustomColorPicker/i });
+    expect(adaptiveTrigger).toBeDisabled();
+    expect(adaptiveTrigger).toHaveTextContent("自动检测");
+  });
+});

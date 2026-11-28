@@ -249,12 +249,25 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         core.Settings.IsBuiltInErrorPageEnabled = false;
         core.WebMessageReceived += SettingsWebView_WebMessageReceived;
 
+        core.SetVirtualHostNameToFolderMapping(
+            "app.taskbarlyrics.local",
+            AppContext.BaseDirectory,
+            CoreWebView2HostResourceAccessKind.Allow);
+
         await core.AddScriptToExecuteOnDocumentCreatedAsync(CreateInitialPageScript(_pendingPage));
         await core.AddScriptToExecuteOnDocumentCreatedAsync(Text.CreateWebBootstrap());
         if (_isClosed) return;
 
-        var htmlPath = Path.Combine(AppContext.BaseDirectory, "Web", "Settings", "settings.html");
-        SettingsWebView.Source = new Uri(htmlPath);
+        var settingsAppIndexPath = Path.Combine(AppContext.BaseDirectory, "Web", "SettingsApp", "index.html");
+        if (File.Exists(settingsAppIndexPath))
+        {
+            SettingsWebView.Source = new Uri("https://app.taskbarlyrics.local/Web/SettingsApp/index.html");
+        }
+        else
+        {
+            var htmlPath = Path.Combine(AppContext.BaseDirectory, "Web", "Settings", "settings.html");
+            SettingsWebView.Source = new Uri(htmlPath);
+        }
         _isWebReady = true;
     }
 

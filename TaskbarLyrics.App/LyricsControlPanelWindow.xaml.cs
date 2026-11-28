@@ -122,7 +122,9 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         if (!_disposed && _coverUri == uri)
         {
             CoverBrush.ImageSource = image;
-            CoverFallback.Visibility = image is null ? Visibility.Visible : Visibility.Collapsed;
+            var fallbackVisibility = image is null ? Visibility.Visible : Visibility.Collapsed;
+            CoverFallbackBackdrop.Visibility = fallbackVisibility;
+            CoverFallback.Visibility = fallbackVisibility;
         }
     }
 

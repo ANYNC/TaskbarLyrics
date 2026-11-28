@@ -30,6 +30,7 @@
     <None Update="Web\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Remove="Web\SettingsApp\**\*" />
   </ItemGroup>
 
   <ItemGroup>
@@ -49,5 +50,35 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
+
+  <ItemGroup Condition="Exists('$(MSBuildProjectDirectory)\..\settings-ui\package.json')">
+    <_SettingsUiInputs Include="..\settings-ui\index.html" />
+    <_SettingsUiInputs Include="..\settings-ui\package.json" />
+    <_SettingsUiInputs Include="..\settings-ui\tsconfig.json" />
+    <_SettingsUiInputs Include="..\settings-ui\vite.config.ts" />
+    <_SettingsUiInputs Include="..\settings-ui\src\**\*" Exclude="..\settings-ui\src\**\*.test.ts;..\settings-ui\src\**\*.test.tsx;..\settings-ui\src\test\**\*" />
+  </ItemGroup>
+
+  <Target Name="BuildSettingsUi"
+          Inputs="@(_SettingsUiInputs)"
+          Outputs="Web\SettingsApp\index.html"
+          Condition="'$(SkipSettingsUiBuild)' != 'true' and Exists('$(MSBuildProjectDirectory)\..\settings-ui\package.json')">
+    <Exec Command="npm --prefix &quot;$(MSBuildProjectDirectory)\..\settings-ui&quot; ci"
+          Condition="!Exists('$(MSBuildProjectDirectory)\..\settings-ui\node_modules')" />
+    <Exec Command="npm --prefix &quot;$(MSBuildProjectDirectory)\..\settings-ui&quot; run build" />
+  </Target>
+
+  <Target Name="IncludeBuiltSettingsUi"
+          BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="BuildSettingsUi"
+          Condition="'$(SkipSettingsUiBuild)' != 'true' and Exists('$(MSBuildProjectDirectory)\..\settings-ui\package.json')">
+    <ItemGroup Condition="Exists('Web\SettingsApp\index.html')">
+      <_BuiltSettingsAppFiles Include="Web\SettingsApp\**\*" />
+      <None Remove="Web\SettingsApp\**\*" />
+      <None Include="@(_BuiltSettingsAppFiles)">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </None>
+    </ItemGroup>
+  </Target>
 
 </Project>

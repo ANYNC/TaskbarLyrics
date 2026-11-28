@@ -227,7 +227,7 @@ html, body {
 }
 
 .cover.app-icon,
-.floating-controls-enabled .cover.album-art {
+.cover.album-art {
   background: transparent;
 }
 
@@ -504,8 +504,8 @@ html, body {
 }
 
 .track.animating.translation-pair-animating {
-  transition-duration: 680ms;
-  transition-timing-function: cubic-bezier(0.24, 0.80, 0.20, 1);
+  transition-duration: 600ms;
+  transition-timing-function: cubic-bezier(0.22, 0.72, 0.24, 1);
 }
 
 /* Standard rolls interpolate opacity in the RAF loop; avoid interpolating
@@ -568,15 +568,20 @@ html, body {
 /* In two-row rolls, paint entering text at its destination row, then use a
    counter-translation to preserve its visual position. Paired with exact
    CSS-pitch travel, this keeps the final glyph raster origin unchanged. */
-:root:not(.vertical-taskbar):not(.single-line) .track.stable-promotion .next-line {
+:root:not(.vertical-taskbar):not(.single-line) .layout:not(.translation-mode) .track.stable-promotion > .next-line {
   --promotion-paint-offset-y: calc(-1 * var(--line-pitch));
 }
 
-:root:not(.vertical-taskbar):not(.single-line) .track.stable-promotion .next-line:not(.incoming-line) {
+:root:not(.vertical-taskbar):not(.single-line) .layout:not(.translation-mode) .track.stable-promotion > .next-line:not(.incoming-line) {
   --promotion-paint-offset-y: calc(var(--primary-offset-y) - var(--secondary-offset-y) - var(--line-pitch));
 }
 
-:root:not(.vertical-taskbar):not(.single-line) .track.stable-promotion .next-line .line-text-viewport {
+:root:not(.vertical-taskbar):not(.single-line) .layout.translation-mode .track.stable-promotion .incoming-translation-pair > .line {
+  --promotion-paint-offset-y: calc(-2 * var(--line-pitch));
+}
+
+:root:not(.vertical-taskbar):not(.single-line) .layout:not(.translation-mode) .track.stable-promotion > .next-line .line-text-viewport,
+:root:not(.vertical-taskbar):not(.single-line) .layout.translation-mode .track.stable-promotion .incoming-translation-pair > .line .line-text-viewport {
   position: relative;
   top: var(--promotion-paint-offset-y);
   transform: translateY(calc(-1 * var(--promotion-paint-offset-y)));

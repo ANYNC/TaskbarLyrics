@@ -1,7 +1,10 @@
 {
   "private": true,
   "scripts": {
-    "test:web": "vitest run"
+    "test:web": "vitest run",
+    "dev:settings": "npm --prefix settings-ui run dev",
+    "build:settings": "npm --prefix settings-ui run build",
+    "test:settings": "npm --prefix settings-ui run test"
   },
   "devDependencies": {
     "jsdom": "26.1.0",

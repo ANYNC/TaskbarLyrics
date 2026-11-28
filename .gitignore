@@ -35,9 +35,11 @@ node_modules/
 *.tmp
 *.temp
 *.cache
+*.tsbuildinfo
 tmp/
 
 # OS files
 .DS_Store
 Thumbs.db
 TaskbarLyrics.App/Web/Prototypes/*
+TaskbarLyrics.App/Web/SettingsApp/

@@ -79,12 +79,26 @@ describe("lyric roll painting origin", () => {
     expect(track.style.transform).toBe(`translateY(${Math.round(-pitch * 1.5) / 1.5}px)`);
   });
 
-  it("preserves translation-pair travel", async () => {
-    const { root, track, advance } = await prepare({ dpr: 1.25, translationMode: true });
+  it.each([1, 1.25, 1.5, 2])("keeps horizontal translation-pair travel equal to exact CSS rows at DPR %s", async dpr => {
+    const { root, track, advance, finish } = await prepare({ dpr, translationMode: true });
+    expect(track.classList.contains("stable-promotion")).toBe(true);
+    const pitch = Number.parseFloat(root.style.getPropertyValue("--line-pitch"));
+    // Ignore stale transitionend before the two-row offset actually starts.
+    finish();
+    expect(track.classList.contains("stable-promotion")).toBe(true);
+    advance(); advance();
+    expect(track.style.transform).toBe(`translateY(${-2 * pitch}px)`);
+    finish();
+    expect(track.style.transform).toBe("");
+    expect(track.classList.contains("stable-promotion")).toBe(false);
+  });
+
+  it("preserves vertical translation-pair travel", async () => {
+    const { root, track, advance } = await prepare({ dpr: 1.25, vertical: true, translationMode: true });
     advance(); advance();
     const pitch = Number.parseFloat(root.style.getPropertyValue("--line-pitch"));
     expect(track.classList.contains("stable-promotion")).toBe(false);
-    expect(track.style.transform).toBe(`translateY(${Math.round(-2 * pitch * 1.25) / 1.25}px)`);
+    expect(track.style.transform).toBe(`translateX(${Math.round(2 * pitch * 1.25) / 1.25}px)`);
   });
 
   it.each([false, true])("rolls two rows out of a translation and one out of a preview (vertical=%s)", async vertical => {

@@ -689,7 +689,7 @@ window.matchMedia?.("(forced-colors: active)")?.addEventListener?.("change", () 
 function setTrackOffset(rowCount) {
   const vertical = root.classList.contains("vertical-taskbar");
   const distance = (vertical ? 1 : -1) * linePitchPx * rowCount;
-  // The destination-origin text layers must travel exactly one CSS row.
+  // The destination-origin text layers must travel exact CSS row pitches.
   // Rounding only this distance would restore a fractional offset at handoff.
   const offset = !vertical && trackEl.classList.contains("stable-promotion")
     ? distance
@@ -2135,7 +2135,7 @@ function finalizeTranslationPairTransition(targetFrame) {
   setWordScanProgress(transitionWordScanProgress, false);
   setFrameSecondaryLine(targetFrame);
   setLineWordScanProgress(nextLineEl, null);
-  trackEl.classList.remove("translation-pair-animating", "animating", "word-scan-transition", "vertical-roll", "single-line-roll");
+  trackEl.classList.remove("translation-pair-animating", "animating", "word-scan-transition", "vertical-roll", "single-line-roll", "stable-promotion");
   clearRollEdgeMask();
   currentLineEl.classList.remove("leaving");
   nextLineEl.classList.remove("promoting");
@@ -2183,6 +2183,8 @@ function startTranslationPairTransition(targetFrame) {
       complete: () => finalizeTranslationPairTransition(targetFrame)
     });
   trackEl.classList.add("no-anim");
+  trackEl.classList.toggle("stable-promotion",
+    !root.classList.contains("vertical-taskbar") && !root.classList.contains("single-line"));
   trackEl.classList.remove("animating", "translation-pair-animating");
   currentLineEl.classList.remove("leaving");
   nextLineEl.classList.remove("promoting");
@@ -2197,6 +2199,7 @@ function startTranslationPairTransition(targetFrame) {
   incomingTranslationPairEl.classList.remove("no-anim");
 
   let hasFinished = false;
+  let rollStarted = false;
   const finish = () => {
     if (hasFinished) {
       return;
@@ -2206,7 +2209,7 @@ function startTranslationPairTransition(targetFrame) {
     context.finish();
   };
   const onTransitionEnd = (event) => {
-    if (!event || event.target !== trackEl || event.propertyName !== "transform") {
+    if (!rollStarted || !event || event.target !== trackEl || event.propertyName !== "transform") {
       return;
     }
 
@@ -2227,6 +2230,7 @@ function startTranslationPairTransition(targetFrame) {
         return;
       }
 
+      rollStarted = true;
       setTrackOffset(2);
       if (prefersReducedMotion()) {
         context.requestFrame(finish);

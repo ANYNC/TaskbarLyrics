@@ -735,7 +735,7 @@ describe("lyrics cover fallback", () => {
     expect(activeImage.getAttribute("src")).toBe(appIconUri);
     expect(activeImage.style.opacity).toBe("1");
     expect(standbyImage.hasAttribute("src")).toBe(false);
-    expect(style).toMatch(/\.cover\.app-icon,\s*\.floating-controls-enabled \.cover\.album-art\s*\{[^}]*background:\s*transparent/s);
+    expect(style).toMatch(/\.cover\.app-icon,\s*\.cover\.album-art\s*\{[^}]*background:\s*transparent/s);
   });
 
   it("keeps the letter fallback when no app icon can be resolved", async () => {

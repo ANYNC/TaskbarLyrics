@@ -15,11 +15,12 @@
     <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="8"/><RowDefinition Height="28"/></Grid.RowDefinitions>
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="64"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-     <Border CornerRadius="6" Background="{DynamicResource PanelLine}">
-      <Grid><TextBlock x:Name="CoverFallback" Text="♫" FontSize="25" Foreground="{DynamicResource PanelSubtle}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-       <Border x:Name="CoverSurface" CornerRadius="6"><Border.Background><ImageBrush x:Name="CoverBrush" Stretch="UniformToFill"/></Border.Background></Border>
-      </Grid>
-     </Border>
+     <Grid>
+      <Border x:Name="CoverFallbackBackdrop" CornerRadius="6" Background="{DynamicResource PanelLine}">
+       <TextBlock x:Name="CoverFallback" Text="♫" FontSize="25" Foreground="{DynamicResource PanelSubtle}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <Border x:Name="CoverSurface" CornerRadius="6"><Border.Background><ImageBrush x:Name="CoverBrush" Stretch="UniformToFill"/></Border.Background></Border>
+     </Grid>
      <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
       <TextBlock x:Name="TitleText" Text="{local:Translate Text='UI_NothingPlaying'}" FontSize="14" FontWeight="SemiBold" LineHeight="20" Foreground="{DynamicResource PanelForeground}" TextTrimming="CharacterEllipsis" Focusable="True" ToolTipService.InitialShowDelay="400"/>
       <TextBlock x:Name="ArtistText" Text="{local:Translate Text='UI_NoMediaIsCurrentlyPlaying'}" Margin="0,2,0,0" FontSize="12" LineHeight="16" Foreground="{DynamicResource PanelSubtle}" TextTrimming="CharacterEllipsis" Focusable="True" ToolTipService.InitialShowDelay="400"/>

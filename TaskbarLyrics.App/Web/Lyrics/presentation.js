@@ -50,7 +50,7 @@
 
   const DEFAULT_DURATION_MS = Object.freeze({
     singleRoll: 560,
-    translationPairRoll: 680,
+    translationPairRoll: 600,
     searchingSpectrumRoll: 760,
     layerSwitch: 300
   });
