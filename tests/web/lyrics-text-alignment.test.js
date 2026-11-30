@@ -121,4 +121,50 @@ describe("lyrics text alignment", () => {
     expect(style).toMatch(/\.layout\[data-text-alignment="Center"\] \.line-text-stack/);
     expect(style).toMatch(/\.line\s*\{[^}]*transform-origin:\s*var\(--line-transform-origin\)/s);
   });
+
+  it("keeps audio-driven spectrum bars symmetrically centered with sub-pixel smooth scaling", async () => {
+    const { dom, style } = await createAlignmentDom();
+    const document = dom.window.document;
+    const frames = [];
+    dom.window.requestAnimationFrame = callback => {
+      frames.push(callback);
+      return frames.length;
+    };
+    dom.window.cancelAnimationFrame = () => {};
+
+    dom.window.taskbarLyrics.receive({
+      version: 1,
+      type: "lyrics",
+      payload: { scene: "spectrum", isPureMusic: true, isPlaying: true, animateTransition: false }
+    });
+    dom.window.taskbarLyrics.receive({
+      version: 1,
+      type: "style",
+      payload: { spectrumHeight: 22 }
+    });
+    dom.window.taskbarLyrics.receive({
+      version: 1,
+      type: "spectrum",
+      payload: [0, 0.03, 0.06, 0.09, 0.12, 0.18, 0.25, 0.5, 1]
+    });
+
+    for (let step = 1; step <= 8 && frames.length > 0; step++) {
+      frames.shift()(step * 16.67);
+    }
+
+    const bars = [...document.querySelectorAll(".spectrum span")];
+    expect(bars.length).toBeGreaterThan(0);
+    const baseHeights = bars.map(bar => Number.parseFloat(bar.style.height));
+    expect(baseHeights.every(height => Number.isFinite(height) && height >= 2 && height % 2 === 0)).toBe(true);
+
+    const visualHeights = bars.map(bar => {
+      const base = Number.parseFloat(bar.style.height);
+      const scaleMatch = bar.style.transform.match(/^scaleY\(([^)]+)\)$/);
+      return base * (scaleMatch ? Number.parseFloat(scaleMatch[1]) : 1);
+    });
+    expect(visualHeights[0]).toBeCloseTo(5, 1);
+    expect(visualHeights.some(height => Math.abs(height - Math.round(height)) > 0.05)).toBe(true);
+    expect(style).toMatch(/\.layout\.spectrum-audio-driven \.spectrum span\s*\{[^}]*transform-origin:\s*center center/s);
+    dom.window.close();
+  });
 });

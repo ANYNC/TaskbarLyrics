@@ -466,6 +466,7 @@ html, body {
 .layout.spectrum-audio-driven .spectrum span {
   animation: none;
   transition: none;
+  transform-origin: center center;
 }
 
 .viewport {

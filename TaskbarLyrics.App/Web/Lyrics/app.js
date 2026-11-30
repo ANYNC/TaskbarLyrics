@@ -1409,6 +1409,16 @@ function stopSpectrumRenderer() {
   lastSpectrumFrameTime = 0;
 }
 
+function snapSymmetricSpectrumBarHeight(requestedHeight, dpr, parity) {
+  const rawPhysical = requestedHeight * dpr;
+  const minPhysical = parity === 0 ? 2 : 1;
+  const snappedPhysical = Math.max(
+    minPhysical,
+    (Math.round((rawPhysical - parity) / 2) * 2) + parity
+  );
+  return snappedPhysical / dpr;
+}
+
 function renderSpectrumFrame(now) {
   if (!lastSpectrumFrameTime) {
     lastSpectrumFrameTime = now;
@@ -1416,6 +1426,11 @@ function renderSpectrumFrame(now) {
 
   const elapsedFrames = Math.max(0.5, Math.min(2.4, (now - lastSpectrumFrameTime) / 16.67));
   lastSpectrumFrameTime = now;
+  const dpr = Number(window.devicePixelRatio) || 1;
+  const containerCssHeight = spectrumEl?.clientHeight ||
+    Number.parseFloat(root.style.getPropertyValue("--spectrum-height")) ||
+    22;
+  const heightParity = Math.max(2, Math.round(containerCssHeight * dpr)) % 2;
   let isSettled = true;
 
   for (let i = 0; i < spectrumBarEls.length; i++) {
@@ -1431,12 +1446,16 @@ function renderSpectrumFrame(now) {
     }
 
     const level = spectrumVisuals[i];
-    const requestedHeight = (spectrumTuning.minHeight + (level * spectrumTuning.heightRange)) * layoutScaleFactor;
-    const height = layoutMetricScale === 1 ? Math.max(1, Math.round(requestedHeight)) :
-      Math.max(1 / (Number(window.devicePixelRatio) || 1), snapToPhysicalPixel(requestedHeight * layoutMetricScale));
+    const requestedHeight = Math.max(
+      1 / dpr,
+      (spectrumTuning.minHeight + (level * spectrumTuning.heightRange)) *
+        layoutScaleFactor * layoutMetricScale
+    );
+    const baseHeight = snapSymmetricSpectrumBarHeight(requestedHeight, dpr, heightParity);
+    const scaleY = baseHeight > 0 ? requestedHeight / baseHeight : 1;
     const bar = spectrumBarEls[i];
-    bar.style.height = `${height}px`;
-    bar.style.transform = "scaleY(1)";
+    bar.style.height = `${baseHeight}px`;
+    bar.style.transform = Math.abs(scaleY - 1) < 0.001 ? "scaleY(1)" : `scaleY(${scaleY.toFixed(4)})`;
     bar.style.opacity = spectrumTuning.opacity.toFixed(3);
   }
 
