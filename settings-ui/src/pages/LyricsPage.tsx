@@ -5,6 +5,15 @@ import {
   SpectrumBarsPreview,
   TaskbarMiniPreview,
 } from "@/components/FallbackLineEditor";
+import {
+  clampRollDurationMs,
+  DEFAULT_ROLL_DURATION_MS,
+  DEFAULT_SINGLE_LINE_ROLL_DURATION_MS,
+  DEFAULT_SINGLE_LINE_ROLL_EASING,
+  DEFAULT_TRANSLATION_ROLL_DURATION_MS,
+  normalizeRollEasing,
+  RollCurveEditor,
+} from "@/components/RollCurveEditor";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -72,6 +81,7 @@ export function LyricsPage() {
 
   const [openFallbackKey, setOpenFallbackKey] = useState<FallbackStateKey | null>(null);
   const [enteringMode, setEnteringMode] = useState<PrimaryDisplayMode | null>(null);
+  const [rollCurveOpen, setRollCurveOpen] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const prevModeRef = useRef<PrimaryDisplayMode | null>(null);
@@ -82,6 +92,25 @@ export function LyricsPage() {
   const isLyricsMode = primaryMode === "Lyrics";
   const singleLine = settings?.singleLineLyrics === true;
   const isEnglish = getLocale() === "en";
+  const singleLineRollEasing = normalizeRollEasing(
+    settings?.singleLineRollEasing,
+    3,
+    DEFAULT_SINGLE_LINE_ROLL_EASING
+  );
+  const singleLineRollDurationMs = clampRollDurationMs(
+    settings?.singleLineRollDurationMs,
+    DEFAULT_SINGLE_LINE_ROLL_DURATION_MS
+  );
+  const singleRollEasing = normalizeRollEasing(settings?.lyricRollEasing, 3);
+  const singleRollDurationMs = clampRollDurationMs(
+    settings?.lyricRollDurationMs,
+    DEFAULT_ROLL_DURATION_MS
+  );
+  const doubleRollEasing = normalizeRollEasing(settings?.translationRollEasing, 3);
+  const doubleRollDurationMs = clampRollDurationMs(
+    settings?.translationRollDurationMs,
+    DEFAULT_TRANSLATION_ROLL_DURATION_MS
+  );
 
   const spectrumMode = deriveSpectrumDisplayMode(fallbackRules);
   const usesSpectrum = spectrumMode !== "Disabled";
@@ -489,8 +518,8 @@ export function LyricsPage() {
 
       {/* Layer 3: Compact Dual Linked Cards (aligned to 18px horizontal padding) */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <Card className="gap-1.5 py-3">
-          <CardHeader className="items-center px-[18px] pb-1">
+        <Card>
+          <CardHeader className="items-center px-[18px] pt-3.5 pb-2">
             <CardTitle className="text-[13px] font-bold">{t("UI_LyricsBehaviorTitle")}</CardTitle>
             <CardAction className="self-center">
               <Badge
@@ -502,7 +531,7 @@ export function LyricsPage() {
               </Badge>
             </CardAction>
           </CardHeader>
-          <CardContent className="space-y-2 px-[18px] pt-1 pb-0">
+          <CardContent className="space-y-2 px-[18px] pt-1 pb-3.5">
             <div
               data-lyrics-mode-only=""
               className={cn(
@@ -543,8 +572,8 @@ export function LyricsPage() {
           </CardContent>
         </Card>
 
-        <Card className="flex flex-col gap-1.5 py-3">
-          <CardHeader className="items-center px-[18px] pb-1">
+        <Card>
+          <CardHeader className="items-center px-[18px] pt-3.5 pb-2">
             <CardTitle className="text-[13px] font-bold">{t("UI_SystemAudioAccess")}</CardTitle>
             <CardAction className="self-center">
               <Badge
@@ -556,7 +585,7 @@ export function LyricsPage() {
               </Badge>
             </CardAction>
           </CardHeader>
-          <CardContent className="flex flex-1 flex-col justify-between gap-2.5 px-[18px] pt-1 pb-0">
+          <CardContent className="flex flex-1 flex-col justify-between gap-2.5 px-[18px] pt-1 pb-3.5">
             <p
               id="spectrumAudioAccessStatus"
               role="status"
@@ -613,6 +642,85 @@ export function LyricsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Layer 4: Collapsible Lyric Roll Animation Curve Editor */}
+      <Collapsible open={rollCurveOpen} onOpenChange={setRollCurveOpen}>
+        <Card>
+          <CollapsibleTrigger asChild>
+            <button
+              id="rollAnimationToggleButton"
+              type="button"
+              className="flex w-full items-center justify-between gap-4 px-[18px] py-3.5 text-left transition-colors outline-none hover:bg-nav-hover/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            >
+              <div className="min-w-0 space-y-0.5">
+                <div className="text-sm leading-snug font-bold text-foreground">
+                  {t("UI_RollAnimationTitle")}
+                </div>
+                <div className="text-[11px] leading-[1.5] text-muted-foreground">
+                  {t("UI_RollAnimationDescription")}
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2.5">
+                <span
+                  data-roll-summary=""
+                  className="inline-flex flex-wrap items-center justify-end gap-2 rounded-[var(--radius-sm)] border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
+                >
+                  <span className="inline-flex items-center gap-1">
+                    <span className="text-foreground">{t("UI_RollModeSingle")}</span>
+                    <span className="font-mono tabular-nums">{singleRollDurationMs}ms</span>
+                  </span>
+                  <span aria-hidden="true" className="opacity-35">
+                    ·
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="text-foreground">{t("UI_RollModeDouble")}</span>
+                    <span className="font-mono tabular-nums">{doubleRollDurationMs}ms</span>
+                  </span>
+                  <span aria-hidden="true" className="opacity-35">
+                    ·
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="text-foreground">{t("UI_RollModeSingleLine")}</span>
+                    <span className="font-mono tabular-nums">{singleLineRollDurationMs}ms</span>
+                  </span>
+                </span>
+                <ChevronDown
+                  className={cn(
+                    "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
+                    rollCurveOpen && "rotate-180"
+                  )}
+                />
+              </div>
+            </button>
+          </CollapsibleTrigger>
+
+          <CollapsibleContent>
+            <Separator />
+            <CardContent className="px-[18px] py-4">
+              <RollCurveEditor
+                initialMode={singleLine ? "singleLine" : "single"}
+                singleLineEasing={singleLineRollEasing}
+                singleLineDurationMs={singleLineRollDurationMs}
+                singleEasing={singleRollEasing}
+                singleDurationMs={singleRollDurationMs}
+                doubleEasing={doubleRollEasing}
+                doubleDurationMs={doubleRollDurationMs}
+                onCommitSingleLineEasing={(next) => commitSetting("singleLineRollEasing", next)}
+                onCommitSingleLineDurationMs={(next) =>
+                  commitSetting("singleLineRollDurationMs", next)
+                }
+                onCommitSingleEasing={(next) => commitSetting("lyricRollEasing", next)}
+                onCommitSingleDurationMs={(next) => commitSetting("lyricRollDurationMs", next)}
+                onCommitDoubleEasing={(next) => commitSetting("translationRollEasing", next)}
+                onCommitDoubleDurationMs={(next) =>
+                  commitSetting("translationRollDurationMs", next)
+                }
+              />
+            </CardContent>
+          </CollapsibleContent>
+        </Card>
+      </Collapsible>
 
       {/* Bottom Panel: Cross-mode Window Visibility */}
       <Card className="gap-0 overflow-hidden py-0">

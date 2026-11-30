@@ -74,7 +74,15 @@ let lastTrackId = "";
 let metricsUpdatePending = false;
 const lineScrollElements = new WeakMap();
 const horizontalScrollMetrics = new WeakMap();
-const transitionDurationMs = 560;
+let transitionDurationMs = 560;
+let singleLineTransitionDurationMs = 560;
+let translationPairTransitionDurationMs = 600;
+
+function getActiveStandardTransitionDurationMs() {
+  return root.classList.contains("single-line")
+    ? singleLineTransitionDurationMs
+    : transitionDurationMs;
+}
 const wordScanResumeCatchUpDurationMs = 180;
 const currentLineRestOpacity = 0.98;
 const leavingLineOpacity = 0.16;
@@ -1960,7 +1968,7 @@ function runTransitionOpacityAnimation(now) {
   }
 
   const elapsed = Math.max(0, now - transitionStartTime);
-  const t = clamp01(elapsed / transitionDurationMs);
+  const t = clamp01(elapsed / getActiveStandardTransitionDurationMs());
   const fadeOutE = getFadeOutEase(t);
   const fadeInE = getFadeInEase(t);
 
@@ -2166,7 +2174,7 @@ function finalizeTranslationPairTransition(targetFrame) {
 }
 
 function startTranslationPairTransition(targetFrame) {
-  const durationMs = presentationApi.DEFAULT_DURATION_MS.translationPairRoll;
+  const durationMs = translationPairTransitionDurationMs || presentationApi.DEFAULT_DURATION_MS.translationPairRoll;
   transitionUsesTranslationPair = true;
   trackEl.classList.toggle("vertical-roll", root.classList.contains("vertical-taskbar"));
   transitionPromotedLine = toDisplayLine(targetFrame.current, SEARCHING_TEXT);
@@ -2259,10 +2267,11 @@ function startStandardTransition(targetFrame) {
   transitionStartTime = 0;
   stopTransitionOpacityAnimation();
 
+  const activeRollDurationMs = getActiveStandardTransitionDurationMs();
   const context = presentationCoordinator.beginTransition(
     {
       kind: presentationApi.TRANSITIONS.SINGLE_ROLL,
-      durationMs: transitionDurationMs
+      durationMs: activeRollDurationMs
     },
     {
       complete: () => finalizeTransition(targetFrame)
@@ -2328,7 +2337,7 @@ function startStandardTransition(targetFrame) {
     trackEl.classList.add("animating");
     setTrackOffset(1);
   });
-  context.scheduleFallback(context.finish, transitionDurationMs + 120);
+  context.scheduleFallback(context.finish, activeRollDurationMs + 120);
 }
 
 function applySpectrumFrame(targetFrame, isPlaying) {
@@ -2799,6 +2808,39 @@ const lyricsApi = {
 
     if (payload.textShadow && CSS.supports("text-shadow", payload.textShadow)) {
       root.style.setProperty("--text-shadow", payload.textShadow);
+    }
+
+    if (typeof payload.rollTimingFunction === "string" &&
+        CSS.supports("transition-timing-function", payload.rollTimingFunction)) {
+      root.style.setProperty("--roll-easing", payload.rollTimingFunction);
+    }
+
+    const rollDurationMs = Number(payload.rollDurationMs);
+    if (Number.isFinite(rollDurationMs) && rollDurationMs >= 200 && rollDurationMs <= 1200) {
+      transitionDurationMs = Math.round(rollDurationMs);
+      root.style.setProperty("--roll-duration", `${transitionDurationMs}ms`);
+    }
+
+    if (typeof payload.singleLineRollTimingFunction === "string" &&
+        CSS.supports("transition-timing-function", payload.singleLineRollTimingFunction)) {
+      root.style.setProperty("--single-line-roll-easing", payload.singleLineRollTimingFunction);
+    }
+
+    const singleLineRollDurationMs = Number(payload.singleLineRollDurationMs);
+    if (Number.isFinite(singleLineRollDurationMs) && singleLineRollDurationMs >= 200 && singleLineRollDurationMs <= 1200) {
+      singleLineTransitionDurationMs = Math.round(singleLineRollDurationMs);
+      root.style.setProperty("--single-line-roll-duration", `${singleLineTransitionDurationMs}ms`);
+    }
+
+    if (typeof payload.translationRollTimingFunction === "string" &&
+        CSS.supports("transition-timing-function", payload.translationRollTimingFunction)) {
+      root.style.setProperty("--translation-roll-easing", payload.translationRollTimingFunction);
+    }
+
+    const translationRollDurationMs = Number(payload.translationRollDurationMs);
+    if (Number.isFinite(translationRollDurationMs) && translationRollDurationMs >= 200 && translationRollDurationMs <= 1200) {
+      translationPairTransitionDurationMs = Math.round(translationRollDurationMs);
+      root.style.setProperty("--translation-roll-duration", `${translationPairTransitionDurationMs}ms`);
     }
   }
 };

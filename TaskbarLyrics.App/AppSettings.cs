@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using TaskbarLyrics.Core.Models;
 
 namespace TaskbarLyrics.App;
@@ -88,6 +90,11 @@ public sealed class AppSettings
     public const double DefaultLyricsLayoutScalePercent = 100;
     public const double MinimumLyricsLayoutScalePercent = 25;
     public const double MaximumLyricsLayoutScalePercent = 300;
+    public const int DefaultLyricRollDurationMs = 560;
+    public const int DefaultSingleLineRollDurationMs = 560;
+    public const int DefaultTranslationRollDurationMs = 600;
+    public const int MinimumLyricRollDurationMs = 200;
+    public const int MaximumLyricRollDurationMs = 1200;
 
     public const double DefaultWindowWidth = 420;
     public const double MinimumWindowWidth = 100;
@@ -153,6 +160,42 @@ public sealed class AppSettings
     public bool ShowLyricSearchStatus { get; set; } = true;
 
     public bool EnableWordScanning { get; set; } = true;
+
+    public LyricRollEasingSettings LyricRollEasing
+    {
+        get;
+        set => field = (value ?? LyricRollEasingSettings.CreateDefault()).Normalized();
+    } = LyricRollEasingSettings.CreateDefault();
+
+    public int LyricRollDurationMs
+    {
+        get;
+        set => field = ClampLyricRollDurationMs(value);
+    } = DefaultLyricRollDurationMs;
+
+    public LyricRollEasingSettings SingleLineRollEasing
+    {
+        get;
+        set => field = (value ?? LyricRollEasingSettings.CreateDefaultSingleLine()).Normalized();
+    } = LyricRollEasingSettings.CreateDefaultSingleLine();
+
+    public int SingleLineRollDurationMs
+    {
+        get;
+        set => field = ClampLyricRollDurationMs(value);
+    } = DefaultSingleLineRollDurationMs;
+
+    public LyricRollEasingSettings TranslationRollEasing
+    {
+        get;
+        set => field = (value ?? LyricRollEasingSettings.CreateDefault()).Normalized();
+    } = LyricRollEasingSettings.CreateDefault();
+
+    public int TranslationRollDurationMs
+    {
+        get;
+        set => field = ClampLyricRollDurationMs(value);
+    } = DefaultTranslationRollDurationMs;
 
     public ToolWindowTheme ToolWindowTheme { get; set; } = ToolWindowTheme.System;
 
@@ -403,6 +446,12 @@ public sealed class AppSettings
         cloned.SelectedDisplayIds = (SelectedDisplayIds ?? []).ToList();
         cloned.SpectrumTuning = SpectrumTuning.Clone();
         cloned.LyricsFallback = LyricsFallback?.Normalized();
+        cloned.LyricRollEasing = LyricRollEasing.Normalized();
+        cloned.LyricRollDurationMs = ClampLyricRollDurationMs(LyricRollDurationMs);
+        cloned.SingleLineRollEasing = SingleLineRollEasing.Normalized();
+        cloned.SingleLineRollDurationMs = ClampLyricRollDurationMs(SingleLineRollDurationMs);
+        cloned.TranslationRollEasing = TranslationRollEasing.Normalized();
+        cloned.TranslationRollDurationMs = ClampLyricRollDurationMs(TranslationRollDurationMs);
         cloned.GlobalMediaHotkeys = (GlobalMediaHotkeys ?? new GlobalMediaHotkeySettings()).Clone();
         return cloned;
     }
@@ -592,7 +641,16 @@ public sealed class AppSettings
         NormalizeLyricsTextAlignment();
         NormalizeCoverPosition();
         NormalizeControlPanelTriggers();
+        LyricRollEasing = LyricRollEasing.Normalized();
+        LyricRollDurationMs = ClampLyricRollDurationMs(LyricRollDurationMs);
+        SingleLineRollEasing = SingleLineRollEasing.Normalized();
+        SingleLineRollDurationMs = ClampLyricRollDurationMs(SingleLineRollDurationMs);
+        TranslationRollEasing = TranslationRollEasing.Normalized();
+        TranslationRollDurationMs = ClampLyricRollDurationMs(TranslationRollDurationMs);
     }
+
+    public static int ClampLyricRollDurationMs(int value) =>
+        Math.Clamp(value, MinimumLyricRollDurationMs, MaximumLyricRollDurationMs);
 
     public void NormalizeCoverPosition()
     {
@@ -843,4 +901,102 @@ public sealed record CustomPlayerSource(string SourceAppUserModelId, string Disp
     public string IconDataUrl { get; init; } = string.Empty;
     public string PresetIconId { get; init; } = string.Empty;
     public string PresetIconColor { get; init; } = string.Empty;
+}
+
+public sealed record LyricRollEasingSettings
+{
+    public const double DefaultX1 = 0.22;
+    public const double DefaultY1 = 0.72;
+    public const double DefaultX2 = 0.24;
+    public const double DefaultY2 = 1.0;
+
+    public const double DefaultSingleLineX1 = 0.44;
+    public const double DefaultSingleLineY1 = 0.94;
+    public const double DefaultSingleLineX2 = 0.52;
+    public const double DefaultSingleLineY2 = 0.98;
+
+    public double X1 { get; init; } = DefaultX1;
+    public double Y1 { get; init; } = DefaultY1;
+    public double X2 { get; init; } = DefaultX2;
+    public double Y2 { get; init; } = DefaultY2;
+
+    public static LyricRollEasingSettings CreateDefault() => new();
+
+    public static LyricRollEasingSettings CreateDefaultSingleLine() => new()
+    {
+        X1 = DefaultSingleLineX1,
+        Y1 = DefaultSingleLineY1,
+        X2 = DefaultSingleLineX2,
+        Y2 = DefaultSingleLineY2
+    };
+
+    public LyricRollEasingSettings Normalized() => new()
+    {
+        X1 = ClampUnit(X1, DefaultX1),
+        Y1 = ClampUnit(Y1, DefaultY1),
+        X2 = ClampUnit(X2, DefaultX2),
+        Y2 = ClampUnit(Y2, DefaultY2)
+    };
+
+    public string ToCssCubicBezier()
+    {
+        var normalized = Normalized();
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"cubic-bezier({normalized.X1:0.###}, {normalized.Y1:0.###}, {normalized.X2:0.###}, {normalized.Y2:0.###})");
+    }
+
+    public static bool TryRead(JsonElement element, out LyricRollEasingSettings result)
+    {
+        result = CreateDefault();
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        if (!TryReadFinite(element, "x1", out var x1) ||
+            !TryReadFinite(element, "y1", out var y1) ||
+            !TryReadFinite(element, "x2", out var x2) ||
+            !TryReadFinite(element, "y2", out var y2))
+        {
+            return false;
+        }
+
+        result = new LyricRollEasingSettings
+        {
+            X1 = ClampUnit(x1, DefaultX1),
+            Y1 = ClampUnit(y1, DefaultY1),
+            X2 = ClampUnit(x2, DefaultX2),
+            Y2 = ClampUnit(y2, DefaultY2)
+        };
+        return true;
+    }
+
+    private static bool TryReadFinite(JsonElement obj, string name, out double value)
+    {
+        value = 0;
+        if (!obj.TryGetProperty(name, out var prop))
+        {
+            var pascal = char.ToUpperInvariant(name[0]) + name[1..];
+            if (!obj.TryGetProperty(pascal, out prop))
+            {
+                return false;
+            }
+        }
+
+        if (prop.ValueKind == JsonValueKind.Number &&
+            prop.TryGetDouble(out var parsed) &&
+            double.IsFinite(parsed))
+        {
+            value = parsed;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static double ClampUnit(double value, double fallback) =>
+        double.IsFinite(value)
+            ? Math.Round(Math.Clamp(value, 0, 1), 3, MidpointRounding.AwayFromZero)
+            : fallback;
 }

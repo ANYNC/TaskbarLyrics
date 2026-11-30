@@ -393,10 +393,16 @@ describe("lyrics responsive layout", () => {
     expect(style).toContain("--translation: rgba(255, 255, 255, 0.70)");
     expect(style).toMatch(/\.layout\.translation-mode \.track > \.next-line:not\(\.incoming-line\)[\s\S]*color:\s*var\(--translation\)/s);
     expect(style).toMatch(/\.translation-line\s*\{[^}]*color:\s*var\(--translation\)/s);
-    expect(style).toMatch(/\.track\.animating\s*\{[^}]*transition:\s*transform 560ms cubic-bezier\(0\.22, 0\.72, 0\.24, 1\)/s);
+    expect(style).toContain("--roll-easing: cubic-bezier(0.22, 0.72, 0.24, 1)");
+    expect(style).toContain("--roll-duration: 560ms");
+    expect(style).toContain("--single-line-roll-easing: cubic-bezier(0.44, 0.94, 0.52, 0.98)");
+    expect(style).toContain("--single-line-roll-duration: 560ms");
+    expect(style).toContain("--translation-roll-easing: cubic-bezier(0.22, 0.72, 0.24, 1)");
+    expect(style).toContain("--translation-roll-duration: 600ms");
+    expect(style).toMatch(/\.track\.animating\s*\{[^}]*transition:\s*transform var\(--roll-duration\) var\(--roll-easing\)/s);
     const translationTrackRule = style.match(/\.track\.animating\.translation-pair-animating\s*\{([^}]*)\}/s)?.[1] ?? "";
-    expect(translationTrackRule).toContain("transition-duration: 600ms");
-    expect(translationTrackRule).toContain("transition-timing-function: cubic-bezier(0.22, 0.72, 0.24, 1)");
+    expect(translationTrackRule).toContain("transition-duration: var(--translation-roll-duration)");
+    expect(translationTrackRule).toContain("transition-timing-function: var(--translation-roll-easing)");
     const translationPairRule = style.match(/\.incoming-translation-pair\s*\{([^}]*)\}/s)?.[1] ?? "";
     expect(translationPairRule).toContain("display: none");
     expect(translationPairRule).not.toMatch(/\b(?:position|opacity|transform|transition)\s*:/);
@@ -552,8 +558,29 @@ describe("lyrics responsive layout", () => {
     expect(currentLineText.textContent).toBe(searchingLine);
     expect(nextLineText.textContent.trim()).toBe("");
     const { translationPairRoll } = dom.window.taskbarLyricsPresentation.DEFAULT_DURATION_MS;
-    const duration = style.match(/\.track\.animating\.translation-pair-animating\s*\{[^}]*transition-duration:\s*(\d+)ms/)?.[1];
+    const duration = style.match(/--translation-roll-duration:\s*(\d+)ms/)?.[1];
     expect(Number(duration)).toBe(translationPairRoll);
+    expect(style).toMatch(/\.track\.animating\.translation-pair-animating\s*\{[^}]*transition-duration:\s*var\(--translation-roll-duration\)/s);
+
+    dom.window.CSS = { supports: () => true };
+    dom.window.taskbarLyrics.receive({
+      version: 1,
+      type: "style",
+      payload: {
+        rollTimingFunction: "cubic-bezier(0.16, 1, 0.3, 1)",
+        rollDurationMs: 420,
+        singleLineRollTimingFunction: "cubic-bezier(0.42, 0, 0.58, 1)",
+        singleLineRollDurationMs: 380,
+        translationRollTimingFunction: "cubic-bezier(0.25, 0.1, 0.25, 1)",
+        translationRollDurationMs: 680
+      }
+    });
+    expect(document.documentElement.style.getPropertyValue("--roll-easing")).toBe("cubic-bezier(0.16, 1, 0.3, 1)");
+    expect(document.documentElement.style.getPropertyValue("--roll-duration")).toBe("420ms");
+    expect(document.documentElement.style.getPropertyValue("--single-line-roll-easing")).toBe("cubic-bezier(0.42, 0, 0.58, 1)");
+    expect(document.documentElement.style.getPropertyValue("--single-line-roll-duration")).toBe("380ms");
+    expect(document.documentElement.style.getPropertyValue("--translation-roll-easing")).toBe("cubic-bezier(0.25, 0.1, 0.25, 1)");
+    expect(document.documentElement.style.getPropertyValue("--translation-roll-duration")).toBe("680ms");
 
     const receive = (translationMode, current, next, currentTranslation, nextTranslation) =>
       dom.window.taskbarLyrics.receive({

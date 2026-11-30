@@ -1454,6 +1454,12 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             ShowLyricSearchStatus = _settings.ShowLyricSearchStatus,
             LyricsFallback = _settings.GetLyricsFallback(),
             EnableWordScanning = _settings.EnableWordScanning,
+            LyricRollEasing = _settings.LyricRollEasing.Normalized(),
+            LyricRollDurationMs = AppSettings.ClampLyricRollDurationMs(_settings.LyricRollDurationMs),
+            SingleLineRollEasing = _settings.SingleLineRollEasing.Normalized(),
+            SingleLineRollDurationMs = AppSettings.ClampLyricRollDurationMs(_settings.SingleLineRollDurationMs),
+            TranslationRollEasing = _settings.TranslationRollEasing.Normalized(),
+            TranslationRollDurationMs = AppSettings.ClampLyricRollDurationMs(_settings.TranslationRollDurationMs),
             ToolWindowTheme = _settings.ToolWindowTheme,
             UiLanguage = _settings.UiLanguage,
             SpectrumDisplayMode = _settings.SpectrumDisplayMode.ToString(),
@@ -1755,6 +1761,36 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
                 break;
             case "enableWordScanning":
                 _settings.EnableWordScanning = ReadBool(element, _settings.EnableWordScanning);
+                break;
+            case "lyricRollEasing":
+                if (LyricRollEasingSettings.TryRead(element, out var rollEasing))
+                {
+                    _settings.LyricRollEasing = rollEasing;
+                }
+                break;
+            case "lyricRollDurationMs":
+                _settings.LyricRollDurationMs = AppSettings.ClampLyricRollDurationMs(
+                    (int)Math.Round(ReadDouble(element, _settings.LyricRollDurationMs), MidpointRounding.AwayFromZero));
+                break;
+            case "singleLineRollEasing":
+                if (LyricRollEasingSettings.TryRead(element, out var singleLineRollEasing))
+                {
+                    _settings.SingleLineRollEasing = singleLineRollEasing;
+                }
+                break;
+            case "singleLineRollDurationMs":
+                _settings.SingleLineRollDurationMs = AppSettings.ClampLyricRollDurationMs(
+                    (int)Math.Round(ReadDouble(element, _settings.SingleLineRollDurationMs), MidpointRounding.AwayFromZero));
+                break;
+            case "translationRollEasing":
+                if (LyricRollEasingSettings.TryRead(element, out var translationRollEasing))
+                {
+                    _settings.TranslationRollEasing = translationRollEasing;
+                }
+                break;
+            case "translationRollDurationMs":
+                _settings.TranslationRollDurationMs = AppSettings.ClampLyricRollDurationMs(
+                    (int)Math.Round(ReadDouble(element, _settings.TranslationRollDurationMs), MidpointRounding.AwayFromZero));
                 break;
             case "toolWindowTheme":
                 if (Enum.TryParse<ToolWindowTheme>(ReadString(element, _settings.ToolWindowTheme.ToString()), true, out var toolWindowTheme))
@@ -2462,6 +2498,12 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         target.ShowLyricSearchStatus = source.ShowLyricSearchStatus;
         target.LyricsFallback = source.LyricsFallback?.Normalized();
         target.EnableWordScanning = source.EnableWordScanning;
+        target.LyricRollEasing = source.LyricRollEasing.Normalized();
+        target.LyricRollDurationMs = AppSettings.ClampLyricRollDurationMs(source.LyricRollDurationMs);
+        target.SingleLineRollEasing = source.SingleLineRollEasing.Normalized();
+        target.SingleLineRollDurationMs = AppSettings.ClampLyricRollDurationMs(source.SingleLineRollDurationMs);
+        target.TranslationRollEasing = source.TranslationRollEasing.Normalized();
+        target.TranslationRollDurationMs = AppSettings.ClampLyricRollDurationMs(source.TranslationRollDurationMs);
         target.ToolWindowTheme = source.ToolWindowTheme;
         target.SpectrumDisplayMode = source.SpectrumDisplayMode;
         target.SpectrumAudioAccessGranted = source.SpectrumAudioAccessGranted;
@@ -2630,6 +2672,12 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         public bool ShowLyricSearchStatus { get; set; }
         public LyricsFallbackSettings LyricsFallback { get; set; } = new();
         public bool EnableWordScanning { get; set; }
+        public LyricRollEasingSettings LyricRollEasing { get; set; } = LyricRollEasingSettings.CreateDefault();
+        public int LyricRollDurationMs { get; set; } = AppSettings.DefaultLyricRollDurationMs;
+        public LyricRollEasingSettings SingleLineRollEasing { get; set; } = LyricRollEasingSettings.CreateDefaultSingleLine();
+        public int SingleLineRollDurationMs { get; set; } = AppSettings.DefaultSingleLineRollDurationMs;
+        public LyricRollEasingSettings TranslationRollEasing { get; set; } = LyricRollEasingSettings.CreateDefault();
+        public int TranslationRollDurationMs { get; set; } = AppSettings.DefaultTranslationRollDurationMs;
         public ToolWindowTheme ToolWindowTheme { get; set; }
         public string SpectrumDisplayMode { get; set; } = TaskbarLyrics.App.SpectrumDisplayMode.Disabled.ToString();
         public bool SpectrumAudioAccessGranted { get; set; }

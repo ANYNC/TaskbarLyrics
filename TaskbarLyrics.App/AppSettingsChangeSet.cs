@@ -105,7 +105,13 @@ internal readonly record struct AppSettingsChangeSet(
             (!next.UseFloatingWindow && (current.ShowBackground != next.ShowBackground ||
                 current.BackgroundOpacity != next.BackgroundOpacity || current.ShowBorder != next.ShowBorder)) ||
             current.ShowTextShadow != next.ShowTextShadow ||
-            current.LyricsTextAlignment != next.LyricsTextAlignment;
+            current.LyricsTextAlignment != next.LyricsTextAlignment ||
+            !Equals(current.LyricRollEasing.Normalized(), next.LyricRollEasing.Normalized()) ||
+            current.LyricRollDurationMs != next.LyricRollDurationMs ||
+            !Equals(current.SingleLineRollEasing.Normalized(), next.SingleLineRollEasing.Normalized()) ||
+            current.SingleLineRollDurationMs != next.SingleLineRollDurationMs ||
+            !Equals(current.TranslationRollEasing.Normalized(), next.TranslationRollEasing.Normalized()) ||
+            current.TranslationRollDurationMs != next.TranslationRollDurationMs;
 
         var lyricsLayoutChanged = isInitialApplication ||
             current.UseFloatingWindow != next.UseFloatingWindow ||

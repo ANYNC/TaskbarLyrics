@@ -69,7 +69,13 @@ internal static class LyricsStyleScriptFactory
             textShadow = settings.ShowTextShadow
                 ? "0 1px 3px rgba(0, 0, 0, 0.2)"
                 : "none",
-            textAlignment = settings.LyricsTextAlignment
+            textAlignment = settings.LyricsTextAlignment,
+            rollTimingFunction = settings.LyricRollEasing.ToCssCubicBezier(),
+            rollDurationMs = AppSettings.ClampLyricRollDurationMs(settings.LyricRollDurationMs),
+            singleLineRollTimingFunction = settings.SingleLineRollEasing.ToCssCubicBezier(),
+            singleLineRollDurationMs = AppSettings.ClampLyricRollDurationMs(settings.SingleLineRollDurationMs),
+            translationRollTimingFunction = settings.TranslationRollEasing.ToCssCubicBezier(),
+            translationRollDurationMs = AppSettings.ClampLyricRollDurationMs(settings.TranslationRollDurationMs)
         };
 
         return WebViewMessageScriptFactory.Dispatch("taskbarLyrics", "style", stylePayload);

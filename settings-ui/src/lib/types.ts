@@ -87,6 +87,13 @@ export interface LyricProviderPreference {
   enabled: boolean;
 }
 
+export interface LyricRollEasing {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
 export interface SettingsState {
   appVersion?: string;
   repositoryUrl?: string;
@@ -97,6 +104,12 @@ export interface SettingsState {
   showLyricTranslation?: boolean;
   showLyricSearchStatus?: boolean;
   enableWordScanning?: boolean;
+  lyricRollEasing?: LyricRollEasing;
+  lyricRollDurationMs?: number;
+  singleLineRollEasing?: LyricRollEasing;
+  singleLineRollDurationMs?: number;
+  translationRollEasing?: LyricRollEasing;
+  translationRollDurationMs?: number;
   singleLineLyrics?: boolean;
   spectrumDisplayMode?: SpectrumDisplayMode;
   spectrumAudioAccessGranted?: boolean;

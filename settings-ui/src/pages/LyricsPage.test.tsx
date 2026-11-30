@@ -59,6 +59,35 @@ const TEST_STRINGS: Record<string, string> = {
   UI_ModeEffectLyricsOnly: "仅歌词模式生效",
   UI_ShowLyricTranslations: "显示歌词翻译",
   UI_WordHighlighting: "逐字扫描",
+  UI_RollAnimationTitle: "翻滚动画",
+  UI_RollAnimationDescription: "调整歌词切换时的缓动曲线与翻滚时长。",
+  UI_RollAnimationDuration: "翻滚时长",
+  UI_RollCurvePresets: "曲线预设",
+  UI_RollPresetDefault: "默认",
+  UI_RollPresetSnappy: "利落",
+  UI_RollPresetSmooth: "平滑",
+  UI_RollPresetLinear: "匀速",
+  UI_RollPresetCustom: "自定义",
+  UI_RollAnchorPoints: "锚点参数",
+  UI_RollAnchorStart: "起步锚点 P1",
+  UI_RollAnchorEnd: "收尾锚点 P2",
+  UI_RollCurvePreview: "翻滚预览",
+  UI_RollCurveReplay: "试播",
+  UI_RollCurveCssLabel: "CSS 曲线",
+  UI_RollCurveCopy: "复制",
+  UI_RollCurveCopied: "已复制",
+  UI_RollCurveReset: "恢复默认",
+  UI_RollCurveCanvasHint: "拖拽锚点或输入 0–1 数值调整曲线",
+  UI_RollPreviewLine1: "向着风，奔赴山海",
+  UI_RollPreviewLine2: "让每一句，都留在此刻",
+  UI_RollPreviewLine3: "星光落进夜色深处",
+  UI_RollPreviewTrans1: "向风而行，跨越山海",
+  UI_RollPreviewTrans2: "把每一句，留在此刻",
+  UI_RollPreviewTrans3: "星光悄然落入夜色",
+  UI_RollModeSingleLine: "单行歌词",
+  UI_RollModeSingle: "双行逐行",
+  UI_RollModeDouble: "双行翻译",
+  UI_RollModeSwitchAria: "翻滚曲线模式",
   UI_SystemAudioAccess: "系统音频访问",
   UI_SpectrumInUseBadge: "已启用频谱",
   UI_SpectrumNotInUseBadge: "未使用频谱",
@@ -250,5 +279,127 @@ describe("shadcn/ui Settings LyricsPage", () => {
     });
 
     expect(screen.getAllByRole("button", { name: "重试" }).length).toBeGreaterThan(0);
+  });
+
+  it("expands roll animation card and updates presets, anchor coordinates, css string, duration, and reset", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            lyricRollEasing: { x1: 0.22, y1: 0.72, x2: 0.24, y2: 1 },
+            lyricRollDurationMs: 560,
+            singleLineRollEasing: { x1: 0.44, y1: 0.94, x2: 0.52, y2: 0.98 },
+            singleLineRollDurationMs: 560,
+            translationRollEasing: { x1: 0.22, y1: 0.72, x2: 0.24, y2: 1 },
+            translationRollDurationMs: 600,
+          },
+        },
+      });
+    });
+
+    const summary = document.querySelector("[data-roll-summary]")!;
+    expect(summary).toHaveTextContent("单行歌词");
+    expect(summary).toHaveTextContent("双行逐行");
+    expect(summary).toHaveTextContent("双行翻译");
+    expect(summary).toHaveTextContent("560ms");
+    expect(summary).toHaveTextContent("600ms");
+    expect(document.querySelector("#rollCurveEditor")).toBeNull();
+
+    // Expand roll animation card
+    await user.click(document.querySelector("#rollAnimationToggleButton")!);
+    expect(document.querySelector("#rollCurveEditor")).not.toBeNull();
+    expect(document.querySelector('[data-roll-curve-active="single"]')).not.toBeNull();
+    expect(document.querySelector('[data-roll-curve-inactive="singleLine"]')).not.toBeNull();
+    expect(document.querySelector('[data-roll-curve-inactive="double"]')).not.toBeNull();
+
+    // Pick Snappy preset on 2-line step mode
+    await user.click(document.querySelector('[data-roll-preset="snappy"]')!);
+    expect(sent.at(-1)?.payload).toEqual({
+      key: "lyricRollEasing",
+      value: { x1: 0.16, y1: 1, x2: 0.3, y2: 1 },
+    });
+
+    // Switch to Single-line lyrics curve and verify highlight + independent commits
+    await user.click(document.querySelector('[data-roll-mode="singleLine"]')!);
+    expect(document.querySelector('[data-roll-curve-active="singleLine"]')).not.toBeNull();
+    expect(document.querySelector('[data-roll-preview-track="singleLine"]')).not.toBeNull();
+    await user.click(document.querySelector('[data-roll-preset="smooth"]')!);
+    expect(sent.at(-1)?.payload).toEqual({
+      key: "singleLineRollEasing",
+      value: { x1: 0.42, y1: 0, x2: 0.58, y2: 1 },
+    });
+    await user.click(screen.getByRole("button", { name: "+20 ms 翻滚时长" }));
+    expect(sent.at(-1)?.payload).toEqual({
+      key: "singleLineRollDurationMs",
+      value: 580,
+    });
+    // Reset single-line mode back to its dedicated default
+    await user.click(document.querySelector("[data-roll-reset]")!);
+    const singleLineResetPayloads = sent.slice(-2).map((item) => item.payload);
+    expect(singleLineResetPayloads).toContainEqual({
+      key: "singleLineRollEasing",
+      value: { x1: 0.44, y1: 0.94, x2: 0.52, y2: 0.98 },
+    });
+    expect(singleLineResetPayloads).toContainEqual({
+      key: "singleLineRollDurationMs",
+      value: 560,
+    });
+
+    // Switch to Double-line translation curve and verify highlight + independent commits
+    await user.click(document.querySelector('[data-roll-mode="double"]')!);
+    expect(document.querySelector('[data-roll-curve-active="double"]')).not.toBeNull();
+    expect(document.querySelector('[data-roll-preview-track="double"]')).not.toBeNull();
+
+    // Keyboard nudge P1 anchor right (+0.01) on double mode
+    const p1Handle = document.querySelector('[data-roll-anchor="p1"]') as HTMLElement;
+    p1Handle.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(sent.at(-1)?.payload).toEqual({
+      key: "translationRollEasing",
+      value: { x1: 0.23, y1: 0.72, x2: 0.24, y2: 1 },
+    });
+
+    // Enter out-of-range coordinate and verify strict [0, 1] clamping
+    const y1Input = document.querySelector('[data-roll-coord="y1"]') as HTMLInputElement;
+    await user.clear(y1Input);
+    await user.type(y1Input, "1.5");
+    await user.tab();
+    expect(sent.at(-1)?.payload).toEqual({
+      key: "translationRollEasing",
+      value: { x1: 0.23, y1: 1, x2: 0.24, y2: 1 },
+    });
+
+    // Paste CSS cubic-bezier string
+    const cssInput = document.querySelector("#rollCurveCssInput") as HTMLInputElement;
+    await user.clear(cssInput);
+    await user.type(cssInput, "cubic-bezier(0.4, 0.2, 0.6, 0.8){Enter}");
+    expect(sent.at(-1)?.payload).toEqual({
+      key: "translationRollEasing",
+      value: { x1: 0.4, y1: 0.2, x2: 0.6, y2: 0.8 },
+    });
+
+    // Adjust duration via NumberStepper (+) on double mode (600 -> 620)
+    await user.click(screen.getByRole("button", { name: "+20 ms 翻滚时长" }));
+    expect(sent.at(-1)?.payload).toEqual({
+      key: "translationRollDurationMs",
+      value: 620,
+    });
+
+    // Reset double mode back to default (600ms)
+    await user.click(document.querySelector("[data-roll-reset]")!);
+    const recentPayloads = sent.slice(-2).map((item) => item.payload);
+    expect(recentPayloads).toContainEqual({
+      key: "translationRollEasing",
+      value: { x1: 0.22, y1: 0.72, x2: 0.24, y2: 1 },
+    });
+    expect(recentPayloads).toContainEqual({
+      key: "translationRollDurationMs",
+      value: 600,
+    });
   });
 });
