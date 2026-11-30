@@ -488,8 +488,10 @@ html, body {
   :root:not(.vertical-taskbar) .layout:not(.region-moving) .lyrics-layer:has(.track.animating) {
     --roll-edge-mask: linear-gradient(to bottom,
       transparent 0,
+      transparent var(--roll-fade-top-start, 0px),
       #000 var(--roll-fade-top, 0px),
       #000 var(--roll-fade-bottom, 100%),
+      transparent var(--roll-fade-bottom-end, 100%),
       transparent 100%);
     -webkit-mask-image: var(--roll-edge-mask);
     mask-image: var(--roll-edge-mask);
@@ -864,13 +866,18 @@ html, body {
 }
 
 .current-line.leaving {
-  opacity: 0.16;
+  opacity: 0;
   transform: scale(0.972);
 }
 
 .next-line.promoting {
   color: var(--primary);
   transform: translateY(calc(var(--primary-offset-y) - var(--secondary-offset-y))) scale(var(--promotion-scale));
+}
+
+.single-line .current-line.leaving,
+.single-line .next-line.promoting {
+  transform: none;
 }
 
 .track.word-scan-transition .next-line.promoting {

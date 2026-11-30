@@ -1126,8 +1126,10 @@ export function RollCurveEditor({
               style={
                 rolling
                   ? (() => {
-                      const fadePx = activeMode === "singleLine" ? 9 : 5;
-                      const mask = `linear-gradient(to bottom, transparent 0, #000 ${fadePx}px, #000 calc(100% - ${fadePx}px), transparent 100%)`;
+                      const mask =
+                        activeMode === "singleLine"
+                          ? "linear-gradient(to bottom, transparent 0, transparent 5px, #000 9px, #000 31px, transparent 35px, transparent 100%)"
+                          : "linear-gradient(to bottom, transparent 0, transparent 0.5px, #000 3px, #000 36px, transparent 38.5px, transparent 100%)";
                       return {
                         WebkitMaskImage: mask,
                         maskImage: mask,

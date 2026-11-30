@@ -91,20 +91,28 @@ describe("taskbar line layout", () => {
         translationMode, currentTranslation: "旧译", nextTranslation: "新译" };
       receive("lyrics", { ...frame, animateTransition: false });
       receive("lyrics", { ...frame, current: "新句", currentLineIndex: 1, currentTranslation: "新译" });
+      const topStart = () => lyricsLayer.style.getPropertyValue("--roll-fade-top-start");
       const top = () => lyricsLayer.style.getPropertyValue("--roll-fade-top");
       const bottom = () => lyricsLayer.style.getPropertyValue("--roll-fade-bottom");
+      const bottomEnd = () => lyricsLayer.style.getPropertyValue("--roll-fade-bottom-end");
+      expect(topStart()).toBe(singleLine ? "6px" : "0px");
       expect(top()).toBe(singleLine ? "10px" : "2px");
-      expect(bottom()).toBe(singleLine ? "30px" : "38px");
+      expect(bottom()).toBe(singleLine ? "28px" : "36px");
+      expect(bottomEnd()).toBe(singleLine ? "32px" : "38px");
       // Simulate the moving/promoting text boxes; these must not drag the mask with them.
       currentBox = box(80, 100);
       nextBox = box(100, 120);
       flushFrames();
       flushFrames();
+      expect(topStart()).toBe(singleLine ? "6px" : "0px");
       expect(top()).toBe(singleLine ? "10px" : "2px");
-      expect(bottom()).toBe(singleLine ? "30px" : "38px");
+      expect(bottom()).toBe(singleLine ? "28px" : "36px");
+      expect(bottomEnd()).toBe(singleLine ? "32px" : "38px");
       flushTimers();
+      expect(topStart()).toBe("");
       expect(top()).toBe("");
       expect(bottom()).toBe("");
+      expect(bottomEnd()).toBe("");
       dom.window.close();
     });
 
@@ -119,11 +127,15 @@ describe("taskbar line layout", () => {
     const frame = { current: "旧句", next: "新句", currentLineIndex: 0, trackId: "fade-cancel", isPlaying: true };
     receive("lyrics", { ...frame, animateTransition: false });
     receive("lyrics", { ...frame, current: "新句", currentLineIndex: 1 });
+    expect(lyricsLayer.style.getPropertyValue("--roll-fade-top-start")).toBe("0px");
     expect(lyricsLayer.style.getPropertyValue("--roll-fade-top")).toBe("0px");
     expect(lyricsLayer.style.getPropertyValue("--roll-fade-bottom")).toBe("40px");
+    expect(lyricsLayer.style.getPropertyValue("--roll-fade-bottom-end")).toBe("40px");
     receive("style", { singleLine: true, verticalTaskbar: true });
+    expect(lyricsLayer.style.getPropertyValue("--roll-fade-top-start")).toBe("");
     expect(lyricsLayer.style.getPropertyValue("--roll-fade-top")).toBe("");
     expect(lyricsLayer.style.getPropertyValue("--roll-fade-bottom")).toBe("");
+    expect(lyricsLayer.style.getPropertyValue("--roll-fade-bottom-end")).toBe("");
     dom.window.close();
   });
 
@@ -174,9 +186,14 @@ describe("taskbar line layout", () => {
     flushFrames();
     flushFrames();
     const track = document.querySelector(".track");
+    const nextLine = document.querySelector("#nextLine");
     expect(track.classList.contains("single-line-roll")).toBe(true);
     expect(track.classList.contains("animating")).toBe(true);
     expect(track.style.transform).toBe("translateY(-24px)");
+    expect(document.documentElement.style.getPropertyValue("--next-size"))
+      .toBe(document.documentElement.style.getPropertyValue("--current-size"));
+    expect(nextLine.style.getPropertyValue("--promotion-scale")).toBe("");
+    expect(nextLine.style.transform).toBe("");
     flushTimers();
     expect(document.querySelector(".current-line .line-text-base").textContent).toBe("第二句");
     expect(track.classList.contains("single-line-roll")).toBe(false);
@@ -213,6 +230,7 @@ describe("taskbar line layout", () => {
     expect(document.querySelector("#currentLineText").textContent).toBe("最新句");
     expect(track.classList.contains("single-line-roll")).toBe(false);
     expect(style).toContain(".single-line .track.single-line-roll > .next-line:not(.incoming-line)");
+    expect(style).toMatch(/\.single-line \.current-line\.leaving,\s*\.single-line \.next-line\.promoting\s*\{[^}]*transform:\s*none/s);
     dom.window.close();
   });
 

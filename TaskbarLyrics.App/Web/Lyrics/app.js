@@ -85,7 +85,7 @@ function getActiveStandardTransitionDurationMs() {
 }
 const wordScanResumeCatchUpDurationMs = 180;
 const currentLineRestOpacity = 0.98;
-const leavingLineOpacity = 0.16;
+const leavingLineOpacity = 0;
 const coverSwapDelayMs = 180;
 const coverSwitchMinVisibleMs = 420;
 const horizontalScrollAnchorRatio = 0.65;
@@ -1789,8 +1789,10 @@ function applyProgressPatch(frame) {
 }
 
 function clearRollEdgeMask() {
+  lyricsLayerEl.style.removeProperty("--roll-fade-top-start");
   lyricsLayerEl.style.removeProperty("--roll-fade-top");
   lyricsLayerEl.style.removeProperty("--roll-fade-bottom");
+  lyricsLayerEl.style.removeProperty("--roll-fade-bottom-end");
 }
 
 function captureRollEdgeMask() {
@@ -1798,7 +1800,8 @@ function captureRollEdgeMask() {
   if (root.classList.contains("vertical-taskbar") || prefersReducedMotion()) return;
   const maskBounds = lyricsLayerEl.getBoundingClientRect();
   if (!Number.isFinite(maskBounds.height) || maskBounds.height <= 0) return;
-  const texts = root.classList.contains("single-line") ? [currentLineTextEl] : [currentLineTextEl, nextLineTextEl];
+  const isSingleLine = root.classList.contains("single-line");
+  const texts = isSingleLine ? [currentLineTextEl] : [currentLineTextEl, nextLineTextEl];
   const bounds = texts.filter(text => text?.textContent.trim()).map(text => {
     const box = text.getBoundingClientRect();
     const style = window.getComputedStyle(text);
@@ -1814,11 +1817,16 @@ function captureRollEdgeMask() {
   const bottomEdge = Math.max(topGap, Math.min(maskBounds.height, Math.max(...bounds.map(box => box.bottom))));
   if (bottomEdge <= topGap) return;
   const bottomGap = maskBounds.height - bottomEdge;
-  const balancedFade = topGap > 0 && bottomGap > 0 ? Math.min(topGap, bottomGap) : null;
-  const top = balancedFade ?? topGap;
-  const bottom = balancedFade !== null ? maskBounds.height - balancedFade : bottomEdge;
-  lyricsLayerEl.style.setProperty("--roll-fade-top", `${top}px`);
-  lyricsLayerEl.style.setProperty("--roll-fade-bottom", `${bottom}px`);
+  const maxFade = (isSingleLine ? 4 : 2.5) * layoutScaleFactor;
+  const balancedFade = topGap > 0 && bottomGap > 0 ? Math.min(topGap, bottomGap, maxFade) : null;
+  const topFade = balancedFade ?? Math.min(topGap, maxFade);
+  const bottomFade = balancedFade ?? Math.min(bottomGap, maxFade);
+  const topStart = Math.max(0, topGap - topFade);
+  const bottomEnd = Math.min(maskBounds.height, bottomEdge + bottomFade);
+  lyricsLayerEl.style.setProperty("--roll-fade-top-start", `${topStart}px`);
+  lyricsLayerEl.style.setProperty("--roll-fade-top", `${topGap}px`);
+  lyricsLayerEl.style.setProperty("--roll-fade-bottom", `${bottomEdge}px`);
+  lyricsLayerEl.style.setProperty("--roll-fade-bottom-end", `${bottomEnd}px`);
 }
 
 function cancelActiveTransition() {
@@ -2054,7 +2062,9 @@ function updateMetrics() {
     const fittedSize = Math.floor(Math.max(0, rowBudget / 1.12) * 100) / 100;
     currentSize = Math.min(currentSize, fittedSize);
   }
-  const nextSize = Math.min(currentSize, Math.max(9 * layoutScaleFactor, currentSize * 0.92));
+  const nextSize = rows === 1
+    ? currentSize
+    : Math.min(currentSize, Math.max(9 * layoutScaleFactor, currentSize * 0.92));
   root.style.setProperty("--row-height", `${rowHeightPx}px`);
   root.style.setProperty("--row-gap", `${rowGapPx}px`);
   root.style.setProperty("--line-pitch", `${linePitchPx}px`);
@@ -2250,8 +2260,9 @@ function startTranslationPairTransition(targetFrame) {
 
 function startStandardTransition(targetFrame) {
   transitionUsesTranslationPair = false;
+  const isSingleLine = root.classList.contains("single-line");
   trackEl.classList.toggle("vertical-roll", root.classList.contains("vertical-taskbar"));
-  trackEl.classList.toggle("single-line-roll", root.classList.contains("single-line"));
+  trackEl.classList.toggle("single-line-roll", isSingleLine);
   const promoted = toDisplayLine(targetFrame.current, SEARCHING_TEXT);
   transitionPromotedLine = promoted;
   transitionPromotedLineIndex = targetFrame.currentLineIndex;
@@ -2261,7 +2272,7 @@ function startStandardTransition(targetFrame) {
   transitionBaseNextOpacity = Number.isFinite(visibleNextOpacity) ? clamp01(visibleNextOpacity) : secondaryOpacity;
   const nextFontSize = Number.parseFloat(nextStyle.fontSize || "12");
   const currentFontSize = Number.parseFloat(window.getComputedStyle(currentLineEl).fontSize || "13");
-  const promotionStartScale = currentFontSize > 0
+  const promotionStartScale = !isSingleLine && currentFontSize > 0
     ? clamp01(nextFontSize / currentFontSize)
     : 1;
   transitionStartTime = 0;
@@ -2292,8 +2303,13 @@ function startStandardTransition(targetFrame) {
   currentLineEl.style.opacity = String(currentLineRestOpacity);
   nextLineEl.style.opacity = String(transitionBaseNextOpacity);
   nextLineEl.style.fontSize = `${currentFontSize.toFixed(3)}px`;
-  nextLineEl.style.setProperty("--promotion-scale", promotionStartScale.toFixed(6));
-  nextLineEl.style.transform = "translateY(0px) scale(var(--promotion-scale))";
+  if (isSingleLine) {
+    nextLineEl.style.removeProperty("--promotion-scale");
+    nextLineEl.style.removeProperty("transform");
+  } else {
+    nextLineEl.style.setProperty("--promotion-scale", promotionStartScale.toFixed(6));
+    nextLineEl.style.transform = "translateY(0px) scale(var(--promotion-scale))";
+  }
   updateTransitionWordScanProgress(targetFrame.wordScanProgress, false);
   incomingLineEl.style.opacity = targetFrame.showsTranslation ? "1" : secondaryOpacity.toFixed(3);
   void trackEl.offsetHeight;
@@ -2332,8 +2348,10 @@ function startStandardTransition(targetFrame) {
     context.requestFrame(runTransitionOpacityAnimation);
     currentLineEl.classList.add("leaving");
     nextLineEl.classList.add("promoting");
-    nextLineEl.style.setProperty("--promotion-scale", "1");
-    nextLineEl.style.removeProperty("transform");
+    if (!isSingleLine) {
+      nextLineEl.style.setProperty("--promotion-scale", "1");
+      nextLineEl.style.removeProperty("transform");
+    }
     trackEl.classList.add("animating");
     setTrackOffset(1);
   });

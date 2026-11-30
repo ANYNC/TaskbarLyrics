@@ -56,10 +56,11 @@ describe("lyric roll opacity continuity", () => {
       expect(Number(next.style.opacity)).toBe(0.643);
       advance(16);
       expect(Number(current.style.opacity)).toBeLessThanOrEqual(0.98);
-      expect(Number(current.style.opacity)).toBeGreaterThan(0.16);
+      expect(Number(current.style.opacity)).toBeGreaterThan(0);
       expect(Number(next.style.opacity)).toBeGreaterThanOrEqual(0.643);
       if (ending === "complete") {
         advance(560);
+        expect(Number(current.style.opacity)).toBe(0);
         expect(Number(next.style.opacity)).toBe(0.98);
         const event = new window.Event("transitionend", { bubbles: true });
         Object.defineProperty(event, "propertyName", { value: "transform" });
