@@ -63,6 +63,7 @@ const TEST_STRINGS: Record<string, string> = {
   UI_SpectrumInUseBadge: "已启用频谱",
   UI_SpectrumNotInUseBadge: "未使用频谱",
   UI_Retry: "重试",
+  UI_OpenTuning: "打开调优",
   UI_StopAndRevoke: "停止并撤销",
   UI_EnableSystemAudioSpectrum: "启用系统音频频谱",
   UI_EnableSpectrum: "启用频谱",
@@ -150,6 +151,9 @@ describe("shadcn/ui Settings LyricsPage", () => {
     expect(
       document.querySelectorAll("#playbackSpectrumPreview .spectrum-bar-item")
     ).toHaveLength(24);
+    const openTuningBtn = screen.getByRole("button", { name: "打开调优" });
+    await user.click(openTuningBtn);
+    expect(sent.at(-1)?.type).toBe("openSpectrumTuning");
 
     // Switch to Text mode and edit lines
     await user.click(document.querySelector('[data-primary-mode="Text"]')!);
@@ -158,6 +162,7 @@ describe("shadcn/ui Settings LyricsPage", () => {
       value: { primaryMode: "Text", notFound: { useSpectrum: true } },
     });
     expect(screen.getByText("未使用频谱")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "打开调优" })).not.toBeInTheDocument();
     expect(screen.getByText("示例歌曲")).toBeInTheDocument();
     expect(screen.getByText("示例歌手")).toBeInTheDocument();
 

@@ -79,9 +79,8 @@ export function GeneralPage() {
             <SegmentedControl
               ariaLabel={t("UI_InterfaceTheme")}
               value={currentTheme}
-              thumbSurface="background"
-              className="grid min-h-[36px] w-full grid-cols-3 rounded-lg"
-              itemClassName="min-h-[28px] px-2 text-[11px]"
+              className="grid w-full grid-cols-3"
+              itemClassName="px-2"
               options={[
                 {
                   value: "System",
@@ -115,17 +114,17 @@ export function GeneralPage() {
               >
                 <SelectTrigger
                   aria-label={t("UI_InterfaceLanguage")}
-                  className="h-9 w-full rounded-lg text-[12px]"
+                  className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
                 >
                   <SelectValue placeholder={t("UI_Select")}>
                     {selectedLanguage?.label}
                   </SelectValue>
                 </SelectTrigger>
-                <SelectContent align="end">
+                <SelectContent>
                   {uiLanguages.map((lang) => {
                     const optionValue = toLanguageSelectValue(lang.value);
                     return (
-                      <SelectItem key={optionValue} value={optionValue} className="text-[12px]">
+                      <SelectItem key={optionValue} value={optionValue}>
                         {lang.label}
                       </SelectItem>
                     );

@@ -5,10 +5,11 @@ import {
   ListMusic,
   Loader2,
   Music,
-  Search,
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
+import { NumberStepper } from "@/components/NumberStepper";
+import { SearchInput } from "@/components/SearchInput";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -74,13 +75,8 @@ export function TrackOffsetsPage() {
   const [pendingDeleteKey, setPendingDeleteKey] = useState<TrackOffsetKey | null>(null);
   const [clearAllDialogOpen, setClearAllDialogOpen] = useState(false);
 
-  const [currentDraft, setCurrentDraft] = useState<string>("0");
   const currentInputRef = useRef<HTMLInputElement | null>(null);
   const listTopRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setCurrentDraft(String(Number(currentTrackOffset?.trackOffsetMilliseconds) || 0));
-  }, [currentTrackOffset?.trackOffsetMilliseconds]);
 
   useEffect(() => {
     if (focusCurrentTrackToken > 0 && currentTrackOffset?.lyricSourceReady) {
@@ -252,42 +248,20 @@ export function TrackOffsetsPage() {
                 </div>
 
                 <div className="grid grid-cols-[minmax(180px,1fr)_auto] items-center gap-2.5 border-t border-border pt-[11px]">
-                  <div className="grid grid-cols-[38px_minmax(96px,1fr)_38px] gap-[5px]">
-                    <button
-                      type="button"
-                      onClick={() => commitCurrentTrackOffset(trackOffset - 100)}
-                      aria-label={t("UI_DelayCurrentTrackLyricsBy100Milliseconds")}
-                      className="h-9 rounded-[var(--radius-sm)] border border-input bg-secondary text-sm text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
-                    >
-                      −
-                    </button>
-                    <input
-                      ref={currentInputRef}
-                      type="number"
-                      min={-5000}
-                      max={5000}
-                      step={10}
-                      inputMode="numeric"
-                      value={currentDraft}
-                      onChange={(e) => setCurrentDraft(e.target.value)}
-                      onBlur={() => commitCurrentTrackOffset(Number(currentDraft))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          commitCurrentTrackOffset(Number(currentDraft));
-                        }
-                      }}
-                      aria-label={t("UI_CurrentTrackOffsetInMilliseconds")}
-                      className="h-9 min-w-0 rounded-lg border border-input bg-secondary px-2.5 text-center font-mono text-[12px] text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => commitCurrentTrackOffset(trackOffset + 100)}
-                      aria-label={t("UI_AdvanceCurrentTrackLyricsBy100Milliseconds")}
-                      className="h-9 rounded-[var(--radius-sm)] border border-input bg-secondary text-sm text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
-                    >
-                      +
-                    </button>
-                  </div>
+                  <NumberStepper
+                    ref={currentInputRef}
+                    value={trackOffset}
+                    min={-5000}
+                    max={5000}
+                    step={10}
+                    delta={100}
+                    unit="ms"
+                    inputAriaLabel={t("UI_CurrentTrackOffsetInMilliseconds")}
+                    decreaseLabel={t("UI_DelayCurrentTrackLyricsBy100Milliseconds")}
+                    increaseLabel={t("UI_AdvanceCurrentTrackLyricsBy100Milliseconds")}
+                    onCommit={commitCurrentTrackOffset}
+                    className="w-full"
+                  />
 
                   <Button
                     type="button"
@@ -321,17 +295,12 @@ export function TrackOffsetsPage() {
         <CardContent className="p-0">
           {/* Toolbar */}
           <div className="grid grid-cols-1 gap-2 border-b border-border px-[18px] py-3 sm:grid-cols-[minmax(220px,1fr)_150px_150px]">
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-[11px] size-[15px] -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t("UI_SearchSongsOrArtists")}
-                aria-label={t("UI_SearchSongsOrArtists")}
-                className="h-9 w-full rounded-lg border border-input bg-secondary pr-2.5 pl-[34px] text-[12px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              />
-            </div>
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder={t("UI_SearchSongsOrArtists")}
+              ariaLabel={t("UI_SearchSongsOrArtists")}
+            />
 
             <Select
               value={sourceFilter}
@@ -342,7 +311,7 @@ export function TrackOffsetsPage() {
               }}
             >
               <SelectTrigger
-                className="h-9 w-full rounded-lg border-input bg-secondary text-[12px]"
+                className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
                 aria-label={t("UI_FilterLyricSources")}
               >
                 <SelectValue />
@@ -365,7 +334,7 @@ export function TrackOffsetsPage() {
               }}
             >
               <SelectTrigger
-                className="h-9 w-full rounded-lg border-input bg-secondary text-[12px]"
+                className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
                 aria-label={t("UI_SortTrackOffsets")}
               >
                 <SelectValue />
@@ -554,11 +523,6 @@ function TrackOffsetRow({
   onDelete: () => void;
 }) {
   const offset = Number(entry.offsetMilliseconds) || 0;
-  const [draft, setDraft] = useState(String(offset));
-
-  useEffect(() => {
-    setDraft(String(offset));
-  }, [offset]);
 
   return (
     <Collapsible open={isExpanded} onOpenChange={onToggleExpand}>
@@ -608,44 +572,23 @@ function TrackOffsetRow({
       </div>
 
       <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(220px,360px)_auto] items-center gap-3 border-t border-border bg-muted px-[18px] py-[11px]">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(220px,320px)] items-center gap-3 border-t border-border bg-muted px-[18px] py-[11px]">
           <span className="text-[11px] text-muted-foreground">
             {t("UI_PositiveValuesAdvanceLyricsNegativeValuesDelayThem")}
           </span>
-          <div className="grid grid-cols-[38px_minmax(96px,1fr)_38px] gap-[5px]">
-            <button
-              type="button"
-              onClick={() => onCommit(offset - 100)}
-              aria-label={t("UI_DelayLyricsBy100Milliseconds")}
-              className="h-9 rounded-[var(--radius-sm)] border border-input bg-secondary text-sm text-muted-foreground hover:bg-surface-hover hover:text-foreground"
-            >
-              −
-            </button>
-            <input
-              type="number"
-              min={-5000}
-              max={5000}
-              step={10}
-              inputMode="numeric"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onBlur={() => onCommit(Number(draft))}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") onCommit(Number(draft));
-              }}
-              aria-label={`${entry.title ?? ""} ${t("UI_TrackOffsetInMilliseconds")}`}
-              className="h-9 min-w-0 rounded-lg border border-input bg-secondary px-2.5 text-center font-mono text-[12px] text-foreground outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => onCommit(offset + 100)}
-              aria-label={t("UI_AdvanceLyricsBy100Milliseconds")}
-              className="h-9 rounded-[var(--radius-sm)] border border-input bg-secondary text-sm text-muted-foreground hover:bg-surface-hover hover:text-foreground"
-            >
-              +
-            </button>
-          </div>
-          <span className="text-[11px] text-muted-foreground">ms</span>
+          <NumberStepper
+            value={offset}
+            min={-5000}
+            max={5000}
+            step={10}
+            delta={100}
+            unit="ms"
+            inputAriaLabel={`${entry.title ?? ""} ${t("UI_TrackOffsetInMilliseconds")}`}
+            decreaseLabel={t("UI_DelayLyricsBy100Milliseconds")}
+            increaseLabel={t("UI_AdvanceLyricsBy100Milliseconds")}
+            onCommit={onCommit}
+            className="w-full"
+          />
         </div>
       </CollapsibleContent>
     </Collapsible>

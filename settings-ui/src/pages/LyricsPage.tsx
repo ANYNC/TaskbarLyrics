@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AlignLeft, AudioLines, ChevronDown, Music2 } from "lucide-react";
+import { AlignLeft, AudioLines, ChevronDown, Music2, SlidersHorizontal } from "lucide-react";
 import {
   FallbackLineEditor,
   SpectrumBarsPreview,
   TaskbarMiniPreview,
 } from "@/components/FallbackLineEditor";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +21,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { useSettings } from "@/context/SettingsContext";
+import { postHostMessage } from "@/lib/bridge";
 import { deriveSpectrumDisplayMode } from "@/lib/fallbackRules";
 import { getLocale, t } from "@/lib/i18n";
 import type { FallbackStateKey, PrimaryDisplayMode } from "@/lib/types";
@@ -199,7 +201,7 @@ export function LyricsPage() {
                 aria-hidden="true"
                 className={cn(
                   "size-1.5 rounded-full",
-                  isLyricsMode ? "bg-emerald-500" : "bg-subtle"
+                  isLyricsMode ? "bg-success" : "bg-subtle"
                 )}
               />
               <span>{t(isLyricsMode ? "UI_LyricSearchActive" : "UI_LyricSearchSkipped")}</span>
@@ -313,51 +315,38 @@ export function LyricsPage() {
                               {t("UI_FallbackTextOnly")}
                             </span>
                           ) : (
-                            <div
-                              role="group"
-                              aria-label={`${stateLabel} ${t("UI_DisplayMode")}`}
-                              className="grid grid-cols-2 gap-0.5 rounded-[7px] border border-border bg-seg-track p-0.5"
-                            >
-                              <button
-                                type="button"
-                                data-fallback-mode="spectrum"
-                                aria-pressed={rule.useSpectrum}
-                                onClick={() => {
-                                  if (openFallbackKey === key) setOpenFallbackKey(null);
-                                  mutateFallbackRules((draft) => {
-                                    draft[key].useSpectrum = true;
-                                  });
-                                }}
-                                className={cn(
-                                  "inline-flex min-h-[26px] items-center justify-center gap-1 rounded-[5px] border border-transparent px-1.5 text-xs font-semibold whitespace-nowrap transition-all",
-                                  rule.useSpectrum
-                                    ? "border-input bg-seg-active text-foreground shadow-xs"
-                                    : "text-muted-foreground hover:text-foreground"
-                                )}
-                              >
-                                <AudioLines className="size-3 shrink-0" />
-                                <span>{t("UI_Spectrum")}</span>
-                              </button>
-                              <button
-                                type="button"
-                                data-fallback-mode="text"
-                                aria-pressed={!rule.useSpectrum}
-                                onClick={() =>
-                                  mutateFallbackRules((draft) => {
-                                    draft[key].useSpectrum = false;
-                                  })
+                            <SegmentedControl
+                              size="sm"
+                              trackVariant="seg"
+                              thumbSurface="active"
+                              ariaLabel={`${stateLabel} ${t("UI_DisplayMode")}`}
+                              value={rule.useSpectrum ? "spectrum" : "text"}
+                              className="grid w-full grid-cols-2"
+                              itemClassName="px-1.5"
+                              options={[
+                                {
+                                  value: "spectrum",
+                                  label: t("UI_Spectrum"),
+                                  icon: <AudioLines className="size-3 shrink-0" />,
+                                  dataAttributes: { "data-fallback-mode": "spectrum" },
+                                },
+                                {
+                                  value: "text",
+                                  label: t("UI_FallbackText"),
+                                  icon: <AlignLeft className="size-3 shrink-0" />,
+                                  dataAttributes: { "data-fallback-mode": "text" },
+                                },
+                              ]}
+                              onValueChange={(nextMode) => {
+                                const useSpectrum = nextMode === "spectrum";
+                                if (useSpectrum && openFallbackKey === key) {
+                                  setOpenFallbackKey(null);
                                 }
-                                className={cn(
-                                  "inline-flex min-h-[26px] items-center justify-center gap-1 rounded-[5px] border border-transparent px-1.5 text-xs font-semibold whitespace-nowrap transition-all",
-                                  !rule.useSpectrum
-                                    ? "border-input bg-seg-active text-foreground shadow-xs"
-                                    : "text-muted-foreground hover:text-foreground"
-                                )}
-                              >
-                                <AlignLeft className="size-3 shrink-0" />
-                                <span>{t("UI_FallbackText")}</span>
-                              </button>
-                            </div>
+                                mutateFallbackRules((draft) => {
+                                  draft[key].useSpectrum = useSpectrum;
+                                });
+                              }}
+                            />
                           )}
 
                           {rule.useSpectrum ? (
@@ -498,10 +487,10 @@ export function LyricsPage() {
         </div>
       </Card>
 
-      {/* Layer 3: Compact Dual Linked Cards */}
+      {/* Layer 3: Compact Dual Linked Cards (aligned to 18px horizontal padding) */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Card className="gap-1.5 py-3">
-          <CardHeader className="items-center px-4 pb-1">
+          <CardHeader className="items-center px-[18px] pb-1">
             <CardTitle className="text-[13px] font-bold">{t("UI_LyricsBehaviorTitle")}</CardTitle>
             <CardAction className="self-center">
               <Badge
@@ -513,7 +502,7 @@ export function LyricsPage() {
               </Badge>
             </CardAction>
           </CardHeader>
-          <CardContent className="space-y-2 px-4 pt-1 pb-0">
+          <CardContent className="space-y-2 px-[18px] pt-1 pb-0">
             <div
               data-lyrics-mode-only=""
               className={cn(
@@ -555,7 +544,7 @@ export function LyricsPage() {
         </Card>
 
         <Card className="flex flex-col gap-1.5 py-3">
-          <CardHeader className="items-center px-4 pb-1">
+          <CardHeader className="items-center px-[18px] pb-1">
             <CardTitle className="text-[13px] font-bold">{t("UI_SystemAudioAccess")}</CardTitle>
             <CardAction className="self-center">
               <Badge
@@ -567,7 +556,7 @@ export function LyricsPage() {
               </Badge>
             </CardAction>
           </CardHeader>
-          <CardContent className="flex flex-1 flex-col justify-between gap-2.5 px-4 pt-1 pb-0">
+          <CardContent className="flex flex-1 flex-col justify-between gap-2.5 px-[18px] pt-1 pb-0">
             <p
               id="spectrumAudioAccessStatus"
               role="status"
@@ -581,26 +570,39 @@ export function LyricsPage() {
               {audioStatusMessage}
             </p>
             {(captureBlocked || audioGranted) && (
-              <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 {captureBlocked && (
                   <Button
                     id="retrySpectrumAudioAccessButton"
                     type="button"
                     variant="secondary"
                     size="sm"
-                    className="h-7 px-2.5 text-xs"
+                    className="h-7 rounded-[var(--radius-sm)] border border-input px-2.5 text-xs"
                     onClick={retrySpectrumCapture}
                   >
                     {t("UI_Retry")}
+                  </Button>
+                )}
+                {audioGranted && usesSpectrum && (
+                  <Button
+                    id="openSpectrumTuningFromLyricsButton"
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="h-7 gap-1.5 rounded-[var(--radius-sm)] border border-input bg-secondary px-2.5 text-xs font-semibold text-foreground hover:bg-surface-hover"
+                    onClick={() => postHostMessage({ type: "openSpectrumTuning" })}
+                  >
+                    <SlidersHorizontal className="size-3 shrink-0" />
+                    <span>{t("UI_OpenTuning")}</span>
                   </Button>
                 )}
                 {audioGranted && (
                   <Button
                     id="revokeSpectrumAudioAccessButton"
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                    className="h-7 rounded-[var(--radius-sm)] border-destructive/30 bg-transparent px-2.5 text-xs font-semibold text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
                     onClick={revokeSpectrumAudioAccess}
                   >
                     {t("UI_StopAndRevoke")}

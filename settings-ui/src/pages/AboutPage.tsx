@@ -334,7 +334,7 @@ export function AboutPage() {
               const url = link.getAttribute("data-release-url");
               if (url) postHostMessage({ type: "openExternalLink", value: url });
             }}
-            className="min-h-0 flex-1 overflow-y-auto rounded-md border border-border bg-editor-bg p-3.5 text-xs leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_h1]:text-sm [&_h1]:font-bold [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h2]:text-[13px] [&_h2]:font-bold [&_h3]:mt-2.5 [&_h3]:mb-1 [&_h3]:font-semibold [&_li]:my-0.5 [&_p]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5"
+            className="min-h-0 flex-1 overflow-y-auto rounded-[var(--radius-sm)] border border-border bg-editor-bg p-3.5 text-xs leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_h1]:text-sm [&_h1]:font-bold [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h2]:text-[13px] [&_h2]:font-bold [&_h3]:mt-2.5 [&_h3]:mb-1 [&_h3]:font-semibold [&_li]:my-0.5 [&_p]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5"
           />
           <DialogFooter>
             {releaseUrl && (

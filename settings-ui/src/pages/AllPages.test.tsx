@@ -54,6 +54,8 @@ const TEST_STRINGS: Record<string, string> = {
   UI_Record: "录制",
   UI_Enable: "启用",
   UI_DefaultShortcut: "默认快捷键",
+  UI_PlaybackControls: "播放控制",
+  UI_LyricsAndDisplayControls: "歌词与显示",
   UI_ChooseAPlayer: "选择播放器",
   UI_SearchPlayers: "搜索播放器",
   UI_SearchPlayers_2: "搜索播放器",
@@ -89,6 +91,11 @@ const TEST_STRINGS: Record<string, string> = {
   UI_DetectedMediaSessions: "检测到的媒体会话",
   UI_DisplayName: "显示名称",
   UI_PreferLocalLyrics: "优先使用本地歌词",
+  UI_LocalMusicFolders: "本地音乐目录",
+  UI_LocalFoldersRetainedWhenOff: "关闭上方开关后仍会保留目录列表。",
+  UI_AddFolder: "添加文件夹",
+  UI_RemoveFolder: "移除目录",
+  UI_NoLocalFoldersAdded: "尚未添加本地音乐目录",
   UI_Browse: "浏览",
   UI_DisplayMode: "显示模式",
   UI_TaskbarEmbedded: "任务栏嵌入",
@@ -96,6 +103,8 @@ const TEST_STRINGS: Record<string, string> = {
   UI_RestoreModeDefaults: "还原当前模式默认",
   UI_ShowLyricWindow: "显示歌词窗口",
   UI_LyricLayout: "歌词布局",
+  UI_LayoutAndTextStyle: "排版与文字样式",
+  UI_CoverHiddenDimensionsInactive: "封面已隐藏 · 封面相关尺寸不生效",
   UI_TwoLines: "双行",
   UI_SingleLine: "单行",
   UI_Hide: "隐藏",
@@ -302,6 +311,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
           settings: {
             enableGlobalMediaHotkeys: true,
             mediaPlayPauseHotkey: "Ctrl+Alt+P",
+            hotkeyToggleLyricsVisibility: "Alt+Shift+D",
             mediaHotkeys: [
               {
                 action: "PlayPause",
@@ -311,14 +321,24 @@ describe("shadcn/ui Settings Pages Integration", () => {
                 displayName: "播放 / 暂停",
                 isEnabled: true,
               },
+              {
+                action: "ToggleLyricsVisibility",
+                settingKey: "hotkeyToggleLyricsVisibility",
+                enabledSettingKey: "hotkeyToggleLyricsVisibilityEnabled",
+                statusKey: "toggleLyrics",
+                displayName: "显示 / 隐藏歌词",
+                isEnabled: true,
+              },
             ],
-            mediaHotkeyStatuses: { playPause: "registered" },
+            mediaHotkeyStatuses: { playPause: "registered", toggleLyrics: "registered" },
           },
         },
       });
     });
 
-    expect(screen.getByText("已注册")).toBeInTheDocument();
+    expect(screen.getByText("播放控制")).toBeInTheDocument();
+    expect(screen.getByText("歌词与显示")).toBeInTheDocument();
+    expect(screen.getAllByText("已注册")).toHaveLength(2);
 
     const recorder = screen.getByRole("button", { name: "录制播放 / 暂停快捷键" });
     await user.click(recorder);
@@ -335,6 +355,12 @@ describe("shadcn/ui Settings Pages Integration", () => {
       type: "resetMediaHotkey",
       payload: "PlayPause",
     });
+
+    // Turning a hotkey off then back on enters silent pending state without flashing warning "未注册"
+    const rowSwitch = screen.getByRole("switch", { name: "启用播放 / 暂停快捷键" });
+    await user.click(rowSwitch);
+    await user.click(rowSwitch);
+    expect(document.querySelector('[data-state="warning"]')).toBeNull();
   });
 
   it("renders GettingStartedPage, TrackOffsetsPage, and LyricDiagnosticsPage workflows", async () => {
@@ -350,7 +376,13 @@ describe("shadcn/ui Settings Pages Integration", () => {
       });
     });
 
-    // GettingStarted: filter for QQ and click Show Lyrics
+    // GettingStarted: default NetEase (setup) exposes both guide & Show Lyrics; Other player exposes Open Monitor; QQ filter works
+    expect(screen.getByRole("button", { name: "查看配置指南" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "显示歌词" })).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "其他播放器" }));
+    await user.click(screen.getByRole("button", { name: "打开监控" }));
+    expect(sent.at(-1)?.type).toBe("openSmtcMonitor");
+
     await user.type(screen.getByRole("searchbox", { name: "搜索播放器" }), "qq");
     await user.click(screen.getByRole("radio", { name: "QQ 音乐" }));
     await user.click(screen.getByRole("button", { name: "显示歌词" }));
@@ -490,6 +522,16 @@ describe("shadcn/ui Settings Pages Integration", () => {
       });
     });
 
+    // Local music folders structured list: add & remove
+    expect(screen.getByText("D:\\Music")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "添加文件夹" }));
+    expect(sent.at(-1)?.type).toBe("pickLocalFolder");
+    await user.click(screen.getByRole("button", { name: "移除目录 D:\\Music" }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: { key: "localMusicFolders", value: [] },
+    });
+
     await user.click(screen.getByRole("button", { name: "添加播放器" }));
     expect(sent.at(-1)?.type).toBe("discoverPlayerSessions");
 
@@ -552,6 +594,12 @@ describe("shadcn/ui Settings Pages Integration", () => {
         },
       });
     });
+
+    // Compact Layout & Text Style card omits redundant preview and shows hidden-cover badge when cover is hidden
+    expect(document.querySelector("[data-style-preview]")).toBeNull();
+    expect(screen.queryByText("封面已隐藏 · 封面相关尺寸不生效")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "隐藏" }));
+    expect(screen.getByText("封面已隐藏 · 封面相关尺寸不生效")).toBeInTheDocument();
 
     // Switch to Floating Window mode
     await user.click(screen.getByRole("radio", { name: /悬浮窗/i }));

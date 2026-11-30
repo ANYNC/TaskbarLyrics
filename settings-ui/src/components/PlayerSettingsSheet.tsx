@@ -2,13 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   GripVertical,
   Loader2,
-  Minus,
-  Plus,
   RefreshCw,
   RotateCcw,
   Trash2,
   Upload,
 } from "lucide-react";
+import { NumberStepper } from "@/components/NumberStepper";
 import { PlayerCompatibilityCard } from "@/components/PlayerCompatibilityCard";
 import { Button } from "@/components/ui/button";
 import {
@@ -148,7 +147,6 @@ export function PlayerSettingsSheet({
   const [newPlayerProviders, setNewPlayerProviders] = useState<LyricProviderPreference[]>(() =>
     normalizeLyricProviders(undefined)
   );
-  const [offsetDraft, setOffsetDraft] = useState("0");
   const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
   const [draggedProviderId, setDraggedProviderId] = useState<string | null>(null);
   const [providerAnnouncement, setProviderAnnouncement] = useState("");
@@ -184,7 +182,6 @@ export function PlayerSettingsSheet({
       setNewPlayerProviders(normalizeLyricProviders(undefined));
       requestPlayerSessions(false);
     } else if (source) {
-      setOffsetDraft(String(getPlayerOffset(settings, source)));
       if (source.custom) {
         setSelectedSessionId(source.adapter);
         setAutoIconDataUrl("");
@@ -216,13 +213,6 @@ export function PlayerSettingsSheet({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode, source?.id]);
-
-  // Keep offset draft synced with external updates
-  useEffect(() => {
-    if (open && mode === "edit" && source) {
-      setOffsetDraft(String(getPlayerOffset(settings, source)));
-    }
-  }, [open, mode, source, settings]);
 
   // Close sheet automatically when add/update/remove succeeds via settings update
   useEffect(() => {
@@ -338,7 +328,6 @@ export function PlayerSettingsSheet({
     const clamped = Number.isFinite(rawVal)
       ? Math.max(-5000, Math.min(5000, Math.round(rawVal)))
       : getPlayerOffset(settings, source);
-    setOffsetDraft(String(clamped));
     updateLocalSettings((prev) => ({
       ...prev,
       playerLyricOffsets: {
@@ -551,13 +540,13 @@ export function PlayerSettingsSheet({
                           aria-pressed={pressed}
                           onClick={() => selectSession(session)}
                           className={cn(
-                            "flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            "flex items-center gap-3 rounded-[var(--radius-sm)] border px-3 py-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             pressed
                               ? "border-primary bg-primary/10"
                               : "border-border bg-card hover:bg-muted/40"
                           )}
                         >
-                          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/50">
+                          <span className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-muted/50">
                             <PlayerIconGlyph icon={sessionIcon} className="size-5" />
                           </span>
                           <span className="flex min-w-0 flex-1 flex-col">
@@ -579,16 +568,16 @@ export function PlayerSettingsSheet({
                     })}
                   </div>
                 ) : playerSessions.status === "loading" ? (
-                  <div className="flex items-center justify-center gap-2 rounded-lg border border-border bg-muted/20 py-6 text-xs text-muted-foreground">
+                  <div className="flex items-center justify-center gap-2 rounded-[var(--radius-sm)] border border-border bg-muted/20 py-6 text-xs text-muted-foreground">
                     <Loader2 className="size-4 animate-spin" />
                     <span>{t("UI_DetectingMediaSessions")}</span>
                   </div>
                 ) : playerSessions.status === "error" ? (
-                  <div className="rounded-lg border border-destructive/35 bg-destructive/10 p-3 text-xs text-destructive">
+                  <div className="rounded-[var(--radius-sm)] border border-destructive/35 bg-destructive/10 p-3 text-xs text-destructive">
                     {t("UI_CannotReadMediaSessionsPleaseRetryLater")}
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-border py-6 text-center">
+                  <div className="flex flex-col items-center gap-1.5 rounded-[var(--radius-sm)] border border-dashed border-border py-6 text-center">
                     <PlayerIconGlyph className="size-7" />
                     <strong className="text-xs font-medium">
                       {t("UI_NoPlayersAvailableToAdd")}
@@ -608,7 +597,7 @@ export function PlayerSettingsSheet({
             ) : null}
 
             {/* Player Recognition Toggle */}
-            <section className="flex items-center justify-between gap-4 rounded-[10px] border border-border bg-background px-3.5 py-3">
+            <section className="flex items-center justify-between gap-4 rounded-[var(--radius)] border border-border bg-background px-3.5 py-3">
               <div className="flex flex-col gap-0.5">
                 <strong className="text-[13px] font-semibold">{t("UI_PlayerRecognition")}</strong>
                 <span className="text-[11px] leading-[1.45] text-muted-foreground">
@@ -625,7 +614,7 @@ export function PlayerSettingsSheet({
             {/* Player Card Info (Add mode or Custom Player edit mode) */}
             {mode === "add" || source?.custom ? (
               <section
-                className="flex flex-col gap-3 rounded-[10px] border border-border bg-background p-3.5"
+                className="flex flex-col gap-3 rounded-[var(--radius)] border border-border bg-background p-3.5"
                 aria-label={t("UI_PlayerCardInformation")}
               >
                 <div className="flex items-center gap-3">
@@ -634,7 +623,7 @@ export function PlayerSettingsSheet({
                     disabled={awaitingSession}
                     onClick={() => fileInputRef.current?.click()}
                     aria-label={t("UI_UploadPlayerIcon")}
-                    className="group relative flex size-14 shrink-0 items-center justify-center rounded-xl border border-dashed border-border bg-muted/30 transition-colors hover:border-primary/50 hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="group relative flex size-14 shrink-0 items-center justify-center rounded-[var(--radius)] border border-dashed border-border bg-muted/30 transition-colors hover:border-primary/50 hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <PlayerIconGlyph
                       icon={iconMode === "custom" ? iconDataUrl : ""}
@@ -642,7 +631,7 @@ export function PlayerSettingsSheet({
                       presetIconColor={presetIconColor}
                       className="size-8"
                     />
-                    <span className="absolute inset-0 flex items-center justify-center rounded-xl bg-background/75 opacity-0 transition-opacity group-hover:opacity-100">
+                    <span className="absolute inset-0 flex items-center justify-center rounded-[var(--radius)] bg-background/75 opacity-0 transition-opacity group-hover:opacity-100">
                       <Upload className="size-4" />
                     </span>
                   </button>
@@ -730,7 +719,7 @@ export function PlayerSettingsSheet({
 
             {/* Per-player Lyric Sync Offset (Edit mode) */}
             {mode === "edit" && source ? (
-              <section className="flex flex-col gap-3 rounded-[10px] border border-border bg-background p-3.5">
+              <section className="flex flex-col gap-3 rounded-[var(--radius)] border border-border bg-background p-3.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex flex-col gap-0.5">
                     <strong className="text-sm font-medium">
@@ -746,44 +735,19 @@ export function PlayerSettingsSheet({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex items-center overflow-hidden rounded-md border border-border bg-background">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="rounded-none border-r border-border"
-                      onClick={() => commitPlayerOffset(currentOffset - 100)}
-                      aria-label={t("UI_DelayBy100Milliseconds")}
-                    >
-                      <Minus className="size-3.5" />
-                    </Button>
-                    <input
-                      type="number"
-                      min={-5000}
-                      max={5000}
-                      step={10}
-                      inputMode="numeric"
-                      value={offsetDraft}
-                      onChange={(e) => setOffsetDraft(e.target.value)}
-                      onBlur={() => commitPlayerOffset(Number(offsetDraft))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") commitPlayerOffset(Number(offsetDraft));
-                      }}
-                      aria-label={t("UI_LyricSynchronizationOffsetInMilliseconds")}
-                      className="h-8 w-20 bg-transparent px-2 text-center font-mono text-xs outline-none"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="rounded-none border-l border-border"
-                      onClick={() => commitPlayerOffset(currentOffset + 100)}
-                      aria-label={t("UI_AdvanceBy100Milliseconds")}
-                    >
-                      <Plus className="size-3.5" />
-                    </Button>
-                  </div>
-                  <span className="text-xs text-muted-foreground">ms</span>
+                  <NumberStepper
+                    value={currentOffset}
+                    min={-5000}
+                    max={5000}
+                    step={10}
+                    delta={100}
+                    unit="ms"
+                    inputAriaLabel={t("UI_LyricSynchronizationOffsetInMilliseconds")}
+                    decreaseLabel={t("UI_DelayBy100Milliseconds")}
+                    increaseLabel={t("UI_AdvanceBy100Milliseconds")}
+                    onCommit={commitPlayerOffset}
+                    className="w-[172px]"
+                  />
 
                   <Button
                     type="button"
@@ -800,7 +764,7 @@ export function PlayerSettingsSheet({
             ) : null}
 
             {/* Online Lyric Provider Trust Order */}
-            <section className="flex flex-col gap-3 rounded-[10px] border border-border bg-background p-3.5">
+            <section className="flex flex-col gap-3 rounded-[var(--radius)] border border-border bg-background p-3.5">
               <div className="flex flex-col gap-0.5">
                 <strong className="text-sm font-medium">{t("UI_OnlineLyricSourceTrustOrder")}</strong>
                 <span className="text-xs text-muted-foreground">
@@ -836,7 +800,7 @@ export function PlayerSettingsSheet({
                       }}
                       onDragEnd={() => setDraggedProviderId(null)}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-lg border border-border bg-muted/20 px-2.5 py-2 transition-opacity",
+                        "flex items-center gap-2.5 rounded-[var(--radius-sm)] border border-border bg-muted/20 px-2.5 py-2 transition-opacity",
                         !item.enabled && "opacity-60",
                         draggedProviderId === item.providerId && "opacity-40"
                       )}

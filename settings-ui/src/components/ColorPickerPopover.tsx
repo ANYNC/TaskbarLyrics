@@ -159,7 +159,7 @@ export function ColorPickerPopover({
           disabled={disabled}
           aria-label={t("UI_OpenCustomColorPicker")}
           className={cn(
-            "h-9 w-full justify-start gap-2 rounded-lg border-input bg-secondary px-2.5 text-[12px] font-medium text-foreground shadow-none hover:bg-surface-hover disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60",
+            "h-9 w-full justify-start gap-2 rounded-[var(--radius-sm)] border-input bg-secondary px-2.5 text-[12px] font-medium text-foreground shadow-none hover:bg-surface-hover disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:opacity-60",
             triggerClassName
           )}
         >
@@ -195,7 +195,7 @@ export function ColorPickerPopover({
               e.currentTarget.releasePointerCapture(e.pointerId);
             }
           }}
-          className="relative h-36 w-full cursor-crosshair touch-none overflow-hidden rounded-lg"
+          className="relative h-36 w-full cursor-crosshair touch-none overflow-hidden rounded-[var(--radius-sm)]"
           style={{
             backgroundColor: `hsl(${Math.round(hsv.h)} 100% 50%)`,
             backgroundImage:
@@ -204,7 +204,7 @@ export function ColorPickerPopover({
         >
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-inset ring-border"
+            className="pointer-events-none absolute inset-0 rounded-[var(--radius-sm)] ring-1 ring-inset ring-border"
           />
           <span
             className="pointer-events-none absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.45)]"
@@ -262,7 +262,7 @@ export function ColorPickerPopover({
                 "linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)",
             }}
           />
-          <label className="inline-flex h-7 items-center rounded-md border border-border bg-muted/30 px-1.5 text-xs">
+          <label className="inline-flex h-7 items-center rounded-[var(--radius-sm)] border border-border bg-muted/30 px-1.5 text-xs">
             <input
               type="number"
               min={0}
@@ -303,7 +303,7 @@ export function ColorPickerPopover({
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <span
-              className="size-8 shrink-0 rounded-md border border-border shadow-2xs"
+              className="size-8 shrink-0 rounded-[var(--radius-sm)] border border-border shadow-2xs"
               style={{ backgroundColor: currentHex }}
             />
             <Input

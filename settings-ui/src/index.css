@@ -35,6 +35,7 @@
   --surface-hover: oklch(0.31 0 0);
   --subtle: oklch(0.62 0 0);
   --success: oklch(0.765 0.177 157deg);
+  --warning: oklch(0.78 0.14 78deg);
   --nav-hover: oklch(0.245 0 0);
   --preview-bg: oklch(0.125 0 0);
   --editor-bg: oklch(0.175 0 0);
@@ -70,6 +71,7 @@
     --surface-hover: oklch(0.91 0 0);
     --subtle: oklch(0.48 0 0);
     --success: oklch(0.49 0.145 157deg);
+    --warning: oklch(0.54 0.15 65deg);
     --nav-hover: oklch(0.935 0 0);
     --preview-bg: oklch(0.96 0 0);
     --editor-bg: oklch(0.974 0 0);
@@ -103,6 +105,7 @@
   --color-surface-hover: var(--surface-hover);
   --color-subtle: var(--subtle);
   --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-nav-hover: var(--nav-hover);
   --color-preview-bg: var(--preview-bg);
   --color-editor-bg: var(--editor-bg);
@@ -140,6 +143,20 @@
   [role="radio"]:not([aria-disabled="true"]),
   [role="switch"]:not([aria-disabled="true"]) {
     cursor: pointer;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+
+  input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
   }
 }
 

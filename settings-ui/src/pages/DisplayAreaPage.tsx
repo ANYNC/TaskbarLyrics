@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ChevronDown, RotateCcw } from "lucide-react";
 import { ColorPickerPopover, fromArgb, toArgb } from "@/components/ColorPickerPopover";
 import { ModeDemoPreview } from "@/components/ModeDemoPreview";
+import { NumberStepper } from "@/components/NumberStepper";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Button } from "@/components/ui/button";
 import {
@@ -749,33 +750,32 @@ export function DisplayAreaPage() {
               )}
             </section>
 
-            {/* PLAYBACK CONTROL PANEL GROUP */}
-            <section className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]">
-              <div className="grid min-h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
-                <h3 className="m-0 text-[14px] leading-[1.5] font-semibold">
-                  {t("UI_PlaybackControlPanel")}
-                </h3>
-                {!isFloating ? (
+            {/* PLAYBACK CONTROL PANEL GROUP (embedded: smooth collapse when disabled; floating: merged into Floating Card section below) */}
+            {!isFloating ? (
+              <Collapsible
+                open={enableControlPanel}
+                className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]"
+              >
+                <div className="grid min-h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
+                  <div className="grid min-w-0 gap-0.5">
+                    <h3 className="m-0 text-[14px] leading-[1.4] font-semibold">
+                      {t("UI_PlaybackControlPanel")}
+                    </h3>
+                    <small className="truncate text-[11px] text-muted-foreground">
+                      {enableControlPanel
+                        ? `${triggerMethod === "Hover" ? t("UI_Hover") : t("UI_Click")} · ${t("UI_Blur")} ${embeddedBlur}px · ${t("UI_Opacity")} ${Math.round(embeddedTintOpacity * 100)}%`
+                        : t("UI_Off")}
+                    </small>
+                  </div>
                   <Switch
                     size="sm"
                     checked={enableControlPanel}
                     onCheckedChange={(checked) => commitSetting("enableControlPanel", checked)}
                     aria-label={t("UI_EnableTaskbarPlaybackControls")}
                   />
-                ) : (
-                  <Switch
-                    size="sm"
-                    checked={settings?.enableFloatingControlPanel !== false}
-                    onCheckedChange={(checked) =>
-                      commitSetting("enableFloatingControlPanel", checked)
-                    }
-                    aria-label={t("UI_EnableFloatingPlaybackControls")}
-                  />
-                )}
-              </div>
+                </div>
 
-              {!isFloating ? (
-                <div className={cn(!enableControlPanel && "opacity-[0.46]")}>
+                <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
                   <div className="grid min-h-[54px] grid-cols-[minmax(100px,0.8fr)_minmax(180px,1.2fr)] items-center gap-4 border-t border-border px-4 py-3">
                     <span className="text-[13px] font-semibold text-foreground">
                       {t("UI_Activation")}
@@ -882,17 +882,31 @@ export function DisplayAreaPage() {
                       onCommit={(v) => commitRangeSetting("embeddedPanelTintOpacity", v / 100)}
                     />
                   </div>
-                </div>
-              ) : null}
-            </section>
+                </CollapsibleContent>
+              </Collapsible>
+            ) : null}
 
-            {/* FLOATING BACKGROUND GROUP */}
+            {/* FLOATING APPEARANCE & INTERACTION GROUP (consolidated) */}
             {isFloating ? (
               <section className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]">
                 <div className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-3">
                   <h3 className="m-0 text-[14px] leading-[1.5] font-semibold">
                     {t("UI_FloatingBackground")}
                   </h3>
+                </div>
+
+                <div className="grid min-h-[54px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border px-4 py-3">
+                  <strong className="text-[13px] font-semibold">
+                    {t("UI_PlaybackControlPanel")}
+                  </strong>
+                  <Switch
+                    size="sm"
+                    checked={settings?.enableFloatingControlPanel !== false}
+                    onCheckedChange={(checked) =>
+                      commitSetting("enableFloatingControlPanel", checked)
+                    }
+                    aria-label={t("UI_EnableFloatingPlaybackControls")}
+                  />
                 </div>
 
                 <div className="grid min-h-[54px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border px-4 py-3">
@@ -1034,253 +1048,280 @@ export function DisplayAreaPage() {
         </div>
       </Card>
 
-      {/* Shared Lyric Layout Card */}
+      {/* Consolidated Lyric Layout & Text Style Card (compact 2-zone grid, live changes apply directly to lyric window) */}
       <Card>
-        <CardHeader className="border-b border-border">
-          <CardTitle>{t("UI_LyricLayout")}</CardTitle>
-          <CardDescription>{t("UI_BothDisplayModesShareLineCountAlignmentAndCover")}</CardDescription>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border">
+          <div className="min-w-0">
+            <CardTitle>{t("UI_LayoutAndTextStyle")}</CardTitle>
+            <CardDescription className="mt-1">
+              {t("UI_LayoutAndTextStyleDesc")}
+            </CardDescription>
+          </div>
+          {!showCover ? (
+            <span className="inline-flex shrink-0 items-center rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-muted-foreground">
+              {t("UI_CoverHiddenDimensionsInactive")}
+            </span>
+          ) : null}
         </CardHeader>
 
-        <CardContent className="grid p-0">
-          <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-6 border-b border-border px-[18px] py-2.5">
-            <div className="grid min-w-0 gap-[3px]">
-              <strong className="text-[13px] font-semibold">{t("UI_LyricLines")}</strong>
-              <small className="text-[11px] leading-[1.45] text-muted-foreground">
-                {t("UI_SingleLineShowsOnlyTheCurrentLyricSuitableFor")}
-              </small>
+        <CardContent className="grid gap-3 px-[18px] py-4">
+          {/* Zone 1: 3-column Layout sub-cards */}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.25fr)]">
+            <div className="grid min-w-0 content-start gap-2 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))] p-3">
+              <strong className="text-[13px] font-semibold text-foreground">
+                {t("UI_LyricLines")}
+              </strong>
+              <SegmentedControl
+                size="sm"
+                ariaLabel={t("UI_LyricLines")}
+                value={settings?.singleLineLyrics === true ? "true" : "false"}
+                className="grid w-full grid-cols-2"
+                itemClassName="px-2 text-[11px]"
+                options={[
+                  { value: "false", label: t("UI_TwoLines") },
+                  { value: "true", label: t("UI_SingleLine") },
+                ]}
+                onValueChange={(v) => commitSetting("singleLineLyrics", v === "true")}
+              />
             </div>
-            <SegmentedRadio
-              ariaLabel={t("UI_LyricLines")}
-              value={settings?.singleLineLyrics === true ? "true" : "false"}
-              options={[
-                { value: "false", label: t("UI_TwoLines") },
-                { value: "true", label: t("UI_SingleLine") },
-              ]}
-              onChange={(v) => commitSetting("singleLineLyrics", v === "true")}
-            />
-          </div>
 
-          <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-6 border-b border-border px-[18px] py-2.5">
-            <strong className="text-[13px] font-semibold">{t("UI_LyricAlignment")}</strong>
-            <SegmentedRadio
-              ariaLabel={t("UI_LyricAlignment")}
-              value={settings?.lyricsTextAlignment ?? "Left"}
-              options={[
-                { value: "Left", label: t("UI_LeftTop") },
-                { value: "Center", label: t("UI_Center") },
-                { value: "Right", label: t("UI_RightBottom") },
-              ]}
-              onChange={(v) => commitSetting("lyricsTextAlignment", v)}
-            />
-          </div>
+            <div className="grid min-w-0 content-start gap-2 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))] p-3">
+              <strong className="text-[13px] font-semibold text-foreground">
+                {t("UI_LyricAlignment")}
+              </strong>
+              <SegmentedControl
+                size="sm"
+                ariaLabel={t("UI_LyricAlignment")}
+                value={settings?.lyricsTextAlignment ?? "Left"}
+                className="grid w-full grid-cols-3"
+                itemClassName="px-1.5 text-[11px]"
+                options={[
+                  { value: "Left", label: t("UI_LeftTop") },
+                  { value: "Center", label: t("UI_Center") },
+                  { value: "Right", label: t("UI_RightBottom") },
+                ]}
+                onValueChange={(v) => commitSetting("lyricsTextAlignment", v)}
+              />
+            </div>
 
-          <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-6 px-[18px] py-2.5">
-            <strong className="text-[13px] font-semibold">{t("UI_CoverArt")}</strong>
-            <SegmentedRadio
-              ariaLabel={t("UI_CoverArt")}
-              value={coverDisplayValue}
-              options={[
-                { value: "Hidden", label: t("UI_Hide") },
-                { value: "Left", label: t("UI_LeftAbove") },
-                { value: "Right", label: t("UI_RightBelow") },
-              ]}
-              onChange={(v) => handleCoverDisplayChange(v as "Hidden" | "Left" | "Right")}
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Text Style Card */}
-      <Card>
-        <CardHeader className="border-b border-border">
-          <CardTitle>{t("UI_TextStyle")}</CardTitle>
-          <CardDescription>
-            {t("UI_AdjustFontWeightColorAndReadabilityOnComplexBackgrounds")}
-          </CardDescription>
-        </CardHeader>
-
-        <CardContent className="grid p-0">
-          <div className="grid min-h-[58px] grid-cols-1 items-center gap-6 border-b border-border px-[18px] py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(180px,300px)]">
-            <strong className="text-[13px] font-semibold">{t("UI_Font")}</strong>
-            <Select value={activeFontFamily} onValueChange={(v) => commitSetting("fontFamily", v)}>
-              <SelectTrigger className="h-9 w-full rounded-lg border-input bg-secondary text-[12px]" aria-label={t("UI_Font")}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {fontOptions.map((font) => (
-                  <SelectItem key={font.value} value={font.value}>
-                    {font.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid min-h-[58px] grid-cols-1 items-center gap-6 border-b border-border px-[18px] py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(180px,300px)]">
-            <strong className="text-[13px] font-semibold">{t("UI_FontWeight")}</strong>
-            <Select
-              value={String(settings?.fontWeight ?? "Normal")}
-              onValueChange={(v) => commitSetting("fontWeight", v)}
-            >
-              <SelectTrigger className="h-9 w-full rounded-lg border-input bg-secondary text-[12px]" aria-label={t("UI_FontWeight")}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Light">{t("UI_Light_5")}</SelectItem>
-                <SelectItem value="Normal">{t("UI_General")}</SelectItem>
-                <SelectItem value="Medium">{t("UI_Medium")}</SelectItem>
-                <SelectItem value="SemiBold">{t("UI_Semibold")}</SelectItem>
-                <SelectItem value="Bold">{t("UI_Bold")}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid min-h-[58px] grid-cols-1 items-center gap-6 border-b border-border px-[18px] py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(180px,300px)]">
-            <strong className="text-[13px] font-semibold">{t("UI_TextColor")}</strong>
-            <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(112px,0.85fr)] gap-2">
-              <Select
-                value={foregroundColorMode}
-                onValueChange={(v) => commitSetting("foregroundColorMode", v)}
-              >
-                <SelectTrigger className="h-9 w-full rounded-lg border-input bg-secondary text-[12px]" aria-label={t("UI_TextColorMode")}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="System">{t("UI_FollowSystem")}</SelectItem>
-                  <SelectItem value="Background">{t("UI_FollowLyricBackground")}</SelectItem>
-                  <SelectItem value="Dark">{t("UI_Dark")}</SelectItem>
-                  <SelectItem value="Light">{t("UI_Light")}</SelectItem>
-                  <SelectItem value="Custom">{t("UI_Custom")}</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <ColorPickerPopover
-                color={effectivePreviewColor}
-                disabled={foregroundColorMode !== "Custom"}
-                displayLabel={foregroundColorMode === "Background" ? t("UI_AutoDetect") : undefined}
-                swatchStyle={
-                  foregroundColorMode === "Background"
-                    ? { backgroundImage: "linear-gradient(135deg, #FFFFFF 50%, #111827 50%)" }
-                    : undefined
-                }
-                onApply={commitCustomHex}
+            <div className="grid min-w-0 content-start gap-2 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))] p-3 sm:col-span-2 lg:col-span-1">
+              <strong className="text-[13px] font-semibold text-foreground">
+                {t("UI_CoverArt")}
+              </strong>
+              <SegmentedControl
+                size="sm"
+                ariaLabel={t("UI_CoverArt")}
+                value={coverDisplayValue}
+                className="grid w-full grid-cols-3"
+                itemClassName="px-1.5 text-[11px]"
+                options={[
+                  { value: "Left", label: t("UI_LeftAbove") },
+                  { value: "Right", label: t("UI_RightBelow") },
+                  { value: "Hidden", label: t("UI_Hide") },
+                ]}
+                onValueChange={(v) => handleCoverDisplayChange(v as "Hidden" | "Left" | "Right")}
               />
             </div>
           </div>
 
-          <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-6 px-[18px] py-2.5">
-            <strong className="text-[13px] font-semibold">{t("UI_TextShadow")}</strong>
-            <Switch
-              checked={Boolean(settings?.showTextShadow)}
-              onCheckedChange={(checked) => commitSetting("showTextShadow", checked)}
-              aria-label={t("UI_TextShadow")}
-            />
+          {/* Zone 2: Compact Text Style sub-card */}
+          <div className="grid gap-3 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))] p-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+              <div className="grid min-w-0 gap-1.5">
+                <strong className="text-[13px] font-semibold text-foreground">
+                  {t("UI_Font")}
+                </strong>
+                <Select value={activeFontFamily} onValueChange={(v) => commitSetting("fontFamily", v)}>
+                  <SelectTrigger
+                    className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
+                    aria-label={t("UI_Font")}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {fontOptions.map((font) => (
+                      <SelectItem key={font.value} value={font.value}>
+                        {font.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid min-w-0 gap-1.5">
+                <strong className="text-[13px] font-semibold text-foreground">
+                  {t("UI_FontWeight")}
+                </strong>
+                <Select
+                  value={String(settings?.fontWeight ?? "Normal")}
+                  onValueChange={(v) => commitSetting("fontWeight", v)}
+                >
+                  <SelectTrigger
+                    className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
+                    aria-label={t("UI_FontWeight")}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Light">{t("UI_Light_5")}</SelectItem>
+                    <SelectItem value="Normal">{t("UI_General")}</SelectItem>
+                    <SelectItem value="Medium">{t("UI_Medium")}</SelectItem>
+                    <SelectItem value="SemiBold">{t("UI_Semibold")}</SelectItem>
+                    <SelectItem value="Bold">{t("UI_Bold")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+              <div className="grid min-w-0 gap-1.5">
+                <strong className="text-[13px] font-semibold text-foreground">
+                  {t("UI_TextColor")}
+                </strong>
+                <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(112px,0.85fr)] gap-2">
+                  <Select
+                    value={foregroundColorMode}
+                    onValueChange={(v) => commitSetting("foregroundColorMode", v)}
+                  >
+                    <SelectTrigger
+                      className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
+                      aria-label={t("UI_TextColorMode")}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="System">{t("UI_FollowSystem")}</SelectItem>
+                      <SelectItem value="Background">{t("UI_FollowLyricBackground")}</SelectItem>
+                      <SelectItem value="Dark">{t("UI_Dark")}</SelectItem>
+                      <SelectItem value="Light">{t("UI_Light")}</SelectItem>
+                      <SelectItem value="Custom">{t("UI_Custom")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+
+                  <ColorPickerPopover
+                    color={effectivePreviewColor}
+                    disabled={foregroundColorMode !== "Custom"}
+                    displayLabel={
+                      foregroundColorMode === "Background" ? t("UI_AutoDetect") : undefined
+                    }
+                    swatchStyle={
+                      foregroundColorMode === "Background"
+                        ? { backgroundImage: "linear-gradient(135deg, #FFFFFF 50%, #111827 50%)" }
+                        : undefined
+                    }
+                    onApply={commitCustomHex}
+                  />
+                </div>
+              </div>
+
+              <label className="flex h-9 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-input bg-secondary px-3">
+                <span className="text-[13px] font-semibold whitespace-nowrap text-foreground">
+                  {t("UI_TextShadow")}
+                </span>
+                <Switch
+                  size="sm"
+                  checked={Boolean(settings?.showTextShadow)}
+                  onCheckedChange={(checked) => commitSetting("showTextShadow", checked)}
+                  aria-label={t("UI_TextShadow")}
+                />
+              </label>
+            </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Displays Card */}
+      {/* Displays Card (deduplicated header with mode segmented control + full-width grid) */}
       <Card>
-        <CardHeader className="border-b border-border">
-          <CardTitle>{t("UI_Displays")}</CardTitle>
-          <CardDescription>{t("UI_BothDisplayModesShareTheDisplaySelection")}</CardDescription>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 border-b border-border">
+          <div className="min-w-0">
+            <CardTitle>{t("UI_Displays")}</CardTitle>
+            <CardDescription className="mt-1">
+              {t("UI_ChooseScreensForLyricsInBothModes")}
+            </CardDescription>
+          </div>
+          <SegmentedRadio
+            ariaLabel={t("UI_LyricDisplaySelectionMode")}
+            value={lyricsDisplayMode}
+            options={[
+              { value: "All", label: t("UI_AllDisplays") },
+              { value: "Selected", label: t("UI_SelectedDisplays") },
+            ]}
+            onChange={(v) => commitSetting("lyricsDisplayMode", v)}
+          />
         </CardHeader>
 
-        <CardContent className="p-0">
-          <div className="grid grid-cols-1 items-start gap-8 px-[18px] py-3.5 md:grid-cols-[minmax(0,1fr)_minmax(360px,560px)]">
-            <div className="grid min-w-0 gap-[3px]">
-              <strong className="text-[13px] font-semibold">{t("UI_Displays")}</strong>
-              <small className="text-[11px] leading-[1.45] text-muted-foreground">
-                {t("UI_ChooseScreensForLyricsInBothModes")}
-              </small>
+        <CardContent className="grid gap-3 px-[18px] py-4">
+          {availableDisplays.length === 0 ? (
+            <div className="py-3 text-center text-[11px] text-muted-foreground">
+              {t("UI_NoDisplaysDetected")}
             </div>
+          ) : (
+            <div
+              className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+              role="group"
+              aria-label={t("UI_ChooseDisplaysForLyrics")}
+            >
+              {availableDisplays.map((display) => {
+                const checked = selectedDisplayIds.has(display.id);
+                const content = (
+                  <div className="grid min-w-0 gap-0.5">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <strong className="truncate text-[13px] font-semibold" title={display.name}>
+                        {display.name}
+                      </strong>
+                      {display.isPrimary ? (
+                        <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                          {t("UI_PrimaryDisplay")}
+                        </span>
+                      ) : null}
+                    </div>
+                    <small className="truncate text-[11px] text-muted-foreground">
+                      {Number(display.width) || 0} × {Number(display.height) || 0}
+                    </small>
+                  </div>
+                );
 
-            <div className="grid w-full max-w-[560px] gap-2.5 justify-self-end">
-              <div className="justify-self-end">
-                <SegmentedRadio
-                  ariaLabel={t("UI_LyricDisplaySelectionMode")}
-                  value={lyricsDisplayMode}
-                  options={[
-                    { value: "All", label: t("UI_AllDisplays") },
-                    { value: "Selected", label: t("UI_SelectedDisplays") },
-                  ]}
-                  onChange={(v) => commitSetting("lyricsDisplayMode", v)}
-                />
-              </div>
+                if (lyricsDisplayMode === "All") {
+                  return (
+                    <div
+                      key={display.id}
+                      className="flex min-h-[54px] items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-background px-3 py-[9px]"
+                    >
+                      {content}
+                    </div>
+                  );
+                }
 
-              {availableDisplays.length === 0 ? (
-                <div className="text-right text-[11px] text-muted-foreground">
-                  {t("UI_NoDisplaysDetected")}
-                </div>
-              ) : (
-                <div
-                  className="grid grid-cols-1 gap-1.5"
-                  role="group"
-                  aria-label={t("UI_ChooseDisplaysForLyrics")}
-                >
-                  {availableDisplays.map((display) => {
-                    const checked = selectedDisplayIds.has(display.id);
-                    const content = (
-                      <div className="grid min-w-0 gap-0.5">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <strong className="truncate text-[13px] font-semibold" title={display.name}>
-                            {display.name}
-                          </strong>
-                          {display.isPrimary ? (
-                            <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                              {t("UI_PrimaryDisplay")}
-                            </span>
-                          ) : null}
-                        </div>
-                        <small className="truncate text-[11px] text-muted-foreground">
-                          {Number(display.width) || 0} × {Number(display.height) || 0}
-                        </small>
-                      </div>
-                    );
-
-                    if (lyricsDisplayMode === "All") {
-                      return (
-                        <div
-                          key={display.id}
-                          className="flex min-h-[52px] items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-card px-3 py-[9px]"
-                        >
-                          {content}
-                        </div>
-                      );
-                    }
-
-                    return (
-                      <label
-                        key={display.id}
-                        className={cn(
-                          "flex min-h-[52px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-3 py-[9px] transition-colors",
-                          checked
-                            ? "border-primary bg-accent"
-                            : "border-border bg-card hover:bg-surface-hover"
-                        )}
-                      >
-                        {content}
-                        <Checkbox
-                          checked={checked}
-                          aria-label={`${t("UI_On")} ${display.name} ${t("UI_ShowLyrics")}`}
-                          onCheckedChange={(c) => {
-                            const next = new Set(selectedDisplayIds);
-                            if (c === true) next.add(display.id);
-                            else next.delete(display.id);
-                            commitSetting("selectedDisplayIds", [...next]);
-                          }}
-                        />
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-
-              <small className="text-right text-[11px] text-muted-foreground" role="status">
-                {displayHint}
-              </small>
+                return (
+                  <label
+                    key={display.id}
+                    className={cn(
+                      "flex min-h-[54px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-3 py-[9px] transition-colors",
+                      checked
+                        ? "border-primary bg-accent"
+                        : "border-border bg-background hover:bg-surface-hover"
+                    )}
+                  >
+                    {content}
+                    <Checkbox
+                      checked={checked}
+                      aria-label={`${t("UI_On")} ${display.name} ${t("UI_ShowLyrics")}`}
+                      onCheckedChange={(c) => {
+                        const next = new Set(selectedDisplayIds);
+                        if (c === true) next.add(display.id);
+                        else next.delete(display.id);
+                        commitSetting("selectedDisplayIds", [...next]);
+                      }}
+                    />
+                  </label>
+                );
+              })}
             </div>
-          </div>
+          )}
+
+          <small className="text-[11px] text-muted-foreground" role="status">
+            {displayHint}
+          </small>
         </CardContent>
       </Card>
     </div>
@@ -1573,14 +1614,8 @@ function StepperRow({
   increaseLabel: string;
   onCommit: (value: number) => void;
 }) {
-  const [draft, setDraft] = useState(String(value));
-
-  useEffect(() => {
-    setDraft(String(value));
-  }, [value]);
-
   return (
-    <div className="grid min-w-0 grid-cols-1 items-center gap-4 md:grid-cols-[minmax(100px,0.8fr)_minmax(180px,1.2fr)]">
+    <div className="grid min-w-0 grid-cols-1 items-center gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
       <div className="grid min-w-0 gap-1">
         <strong className="text-[13px] font-semibold">{label}</strong>
         {description ? (
@@ -1588,49 +1623,20 @@ function StepperRow({
         ) : null}
       </div>
 
-      <div className="grid grid-cols-[34px_minmax(64px,1fr)_34px] gap-[5px]">
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onCommit(clamp(value - delta, min, max))}
-          aria-label={decreaseLabel}
-          className="h-9 rounded-[var(--radius-sm)] border border-input bg-secondary text-sm text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
-        >
-          −
-        </button>
-        <input
-          type="number"
-          min={min}
-          max={max}
-          step={step}
-          disabled={disabled}
-          value={draft}
-          aria-label={label}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => {
-            const n = clamp(Number(draft), min, max);
-            setDraft(String(n));
-            onCommit(n);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              const n = clamp(Number(draft), min, max);
-              setDraft(String(n));
-              onCommit(n);
-            }
-          }}
-          className="h-9 min-w-0 rounded-lg border border-input bg-secondary px-2.5 text-center font-mono text-[12px] text-foreground outline-none"
-        />
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onCommit(clamp(value + delta, min, max))}
-          aria-label={increaseLabel}
-          className="h-9 rounded-[var(--radius-sm)] border border-input bg-secondary text-sm text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
-        >
-          +
-        </button>
-      </div>
+      <NumberStepper
+        value={value}
+        min={min}
+        max={max}
+        step={step}
+        delta={delta}
+        unit="px"
+        disabled={disabled}
+        inputAriaLabel={label}
+        decreaseLabel={decreaseLabel}
+        increaseLabel={increaseLabel}
+        onCommit={onCommit}
+        className="w-[156px] md:justify-self-end"
+      />
     </div>
   );
 }

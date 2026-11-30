@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
-import { Check, ExternalLink, Search } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Activity, ExternalLink } from "lucide-react";
 import { PlayerCompatibilityCard } from "@/components/PlayerCompatibilityCard";
+import { SearchInput } from "@/components/SearchInput";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useSettings } from "@/context/SettingsContext";
@@ -11,15 +12,23 @@ import {
   getCompatibilityProfile,
   playerIconAssetUrl,
   resolveSourceProfile,
+  type CompatibilityLevel,
 } from "@/lib/playerCompatibility";
 import { buildSourceCatalog } from "@/lib/sourceCatalog";
 import { cn } from "@/lib/utils";
+
+function supportDotClass(level: CompatibilityLevel): string {
+  if (level === "supported") return "bg-success";
+  if (level === "setup" || level === "limited") return "bg-warning";
+  return "bg-subtle";
+}
 
 export function GettingStartedPage() {
   const { settings, setActivePage } = useSettings();
   const players = useMemo(() => getCompatibilityPlayers(), []);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>(players[0]?.id ?? "netease");
   const [search, setSearch] = useState("");
+  const optionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const sourceCatalog = useMemo(() => buildSourceCatalog(settings), [settings]);
 
@@ -36,22 +45,50 @@ export function GettingStartedPage() {
   );
 
   const otherPlayer = useMemo(() => players.find((p) => p.id === "other"), [players]);
+  const visiblePlayers = useMemo(
+    () => [...primaryPlayers, ...(otherPlayer ? [otherPlayer] : [])],
+    [primaryPlayers, otherPlayer]
+  );
+
   const selectedProfile = useMemo(
     () => getCompatibilityProfile(selectedPlayerId),
     [selectedPlayerId]
   );
 
+  const matchingSource = useMemo(() => {
+    if (selectedPlayerId === "other") return null;
+    return (
+      sourceCatalog.find(
+        (source) =>
+          source.id === selectedPlayerId ||
+          (source.custom && resolveSourceProfile(source.adapter) === selectedPlayerId)
+      ) ?? null
+    );
+  }, [selectedPlayerId, sourceCatalog]);
+
   const needsPlayer = useMemo(() => {
     if (!selectedProfile.requiresAdding) return false;
     if (selectedPlayerId === "other") return true;
-    return !sourceCatalog.some(
-      (source) =>
-        source.custom && resolveSourceProfile(source.adapter) === selectedPlayerId
-    );
-  }, [selectedPlayerId, selectedProfile.requiresAdding, sourceCatalog]);
+    return !matchingSource;
+  }, [selectedPlayerId, selectedProfile.requiresAdding, matchingSource]);
+
+  const sourceStatusLabel = matchingSource
+    ? matchingSource.enabled
+      ? t("UI_Enabled")
+      : t("UI_Disabled")
+    : null;
 
   const handleOpenExternal = (url: string) => {
     if (url) postHostMessage({ type: "openExternalLink", value: url });
+  };
+
+  const handleOpenLyricsOrAdd = () => {
+    if (needsPlayer) {
+      setActivePage("sources", { openAddPlayer: true });
+    } else {
+      postHostMessage({ type: "showLyricsWindow" });
+      setActivePage("sources");
+    }
   };
 
   const handlePrimaryAction = () => {
@@ -59,12 +96,7 @@ export function GettingStartedPage() {
       handleOpenExternal(selectedProfile.link);
       return;
     }
-    if (needsPlayer) {
-      setActivePage("sources", { openAddPlayer: true });
-    } else {
-      postHostMessage({ type: "showLyricsWindow" });
-      setActivePage("sources");
-    }
+    handleOpenLyricsOrAdd();
   };
 
   const primaryActionLabel =
@@ -74,17 +106,41 @@ export function GettingStartedPage() {
         ? t("UI_AddPlayer")
         : t("UI_ShowLyrics");
 
+  const handleOptionKeyDown = (event: React.KeyboardEvent, playerId: string) => {
+    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+    const len = visiblePlayers.length;
+    if (len === 0) return;
+    event.preventDefault();
+    const currentIdx = visiblePlayers.findIndex((p) => p.id === playerId);
+    const nextIdx =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? len - 1
+          : (Math.max(0, currentIdx) + (event.key === "ArrowDown" ? 1 : -1) + len) % len;
+    const nextId = visiblePlayers[nextIdx].id;
+    setSelectedPlayerId(nextId);
+    optionRefs.current[nextId]?.focus({ preventScroll: true });
+  };
+
   const renderPlayerOption = (player: (typeof players)[number]) => {
     const active = player.id === selectedPlayerId;
     return (
       <button
         key={player.id}
+        ref={(el) => {
+          optionRefs.current[player.id] = el;
+        }}
         type="button"
         role="radio"
         aria-checked={active}
+        aria-label={player.name}
+        tabIndex={active ? 0 : -1}
+        title={`${player.name} · ${player.label}`}
         onClick={() => setSelectedPlayerId(player.id)}
+        onKeyDown={(e) => handleOptionKeyDown(e, player.id)}
         className={cn(
-          "flex min-h-[48px] w-full items-center gap-2.5 rounded-[var(--radius-sm)] border p-2 text-left text-[12px] transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+          "flex min-h-[48px] w-full items-center gap-2.5 rounded-[var(--radius-sm)] border px-2.5 py-2 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
           active
             ? "border-input bg-accent text-foreground"
             : "border-transparent bg-transparent text-foreground hover:bg-nav-hover"
@@ -96,27 +152,32 @@ export function GettingStartedPage() {
           draggable={false}
           className={cn(
             "size-7 shrink-0 object-contain",
-            player.id === "other" && "invert dark:invert"
+            player.id === "other" && "dark:invert"
           )}
         />
-        <span className="min-w-0 flex-1 break-words">{player.name}</span>
-        <Check
-          className={cn(
-            "size-3.5 shrink-0 transition-opacity",
-            active ? "opacity-100" : "opacity-0"
-          )}
-        />
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <span className="truncate text-[12px] font-semibold text-foreground">{player.name}</span>
+          <span className="inline-flex items-center gap-1.5 truncate text-[10px] text-muted-foreground">
+            <span
+              aria-hidden="true"
+              className={cn("size-1.5 shrink-0 rounded-full", supportDotClass(player.level))}
+            />
+            <span className="truncate">{player.label}</span>
+          </span>
+        </span>
       </button>
     );
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1120px]">
-      <Card className="grid max-h-[680px] min-h-[420px] grid-cols-1 md:grid-cols-[228px_minmax(0,1fr)]">
+    <div className="w-full">
+      <Card className="grid min-h-[480px] grid-cols-1 md:grid-cols-[236px_minmax(0,1fr)]">
         {/* Left Player Selector */}
-        <aside className="flex min-h-0 min-w-0 flex-col gap-4 border-b border-border bg-background px-3 pt-5 pb-3 md:border-r md:border-b-0">
-          <div className="flex items-center justify-between gap-2 px-2">
-            <h2 className="m-0 text-[14px] font-semibold">{t("UI_ChooseAPlayer")}</h2>
+        <aside className="flex min-h-0 min-w-0 flex-col gap-3.5 border-b border-border bg-background px-3 pt-4 pb-3 md:border-r md:border-b-0">
+          <div className="flex items-center justify-between gap-2 px-1.5">
+            <h2 className="m-0 text-[13px] font-semibold text-foreground">
+              {t("UI_ChooseAPlayer")}
+            </h2>
             <span
               aria-label={t("UI_PlayerCount")}
               className="rounded-[var(--radius-sm)] bg-secondary px-[7px] py-0.5 text-[11px] tabular-nums text-muted-foreground"
@@ -125,39 +186,28 @@ export function GettingStartedPage() {
             </span>
           </div>
 
-          <label className="flex min-w-0 items-center gap-2 rounded-[var(--radius-sm)] border border-input px-2.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
-            <Search className="size-3.5 shrink-0 text-muted-foreground" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  setSearch("");
-                }
-              }}
-              placeholder={t("UI_SearchPlayers")}
-              aria-label={t("UI_SearchPlayers_2")}
-              className="h-9 w-full min-w-0 border-0 bg-transparent p-0 text-[12px] text-foreground outline-none placeholder:text-muted-foreground"
-            />
-          </label>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder={t("UI_SearchPlayers")}
+            ariaLabel={t("UI_SearchPlayers_2")}
+          />
 
           <div
             role="radiogroup"
             aria-label={t("UI_WhichPlayerDoYouUseMost")}
-            className="flex min-h-0 flex-1 flex-col gap-3"
+            className="flex min-h-0 flex-1 flex-col gap-2.5"
           >
-            <div className="grid min-h-0 auto-rows-min gap-1 overflow-y-auto p-[3px] [scrollbar-gutter:stable]">
+            <div className="grid min-h-0 auto-rows-min gap-1 overflow-y-auto p-[2px] [scrollbar-gutter:stable]">
               {primaryPlayers.map(renderPlayerOption)}
               {primaryPlayers.length === 0 ? (
-                <p className="m-0 px-2 text-[12px] leading-[1.65] text-muted-foreground">
+                <p className="m-0 px-2 py-2 text-[12px] leading-[1.6] text-muted-foreground">
                   {t("UI_NoMatchesYouCanChooseOtherPlayerBelow")}
                 </p>
               ) : null}
             </div>
             {otherPlayer ? (
-              <div className="mt-auto border-t border-border pt-3">
+              <div className="mt-auto border-t border-border pt-2.5">
                 {renderPlayerOption(otherPlayer)}
               </div>
             ) : null}
@@ -171,46 +221,68 @@ export function GettingStartedPage() {
         </aside>
 
         {/* Right Guidance Content */}
-        <div className="flex min-h-0 min-w-0 flex-col gap-6 overflow-y-auto px-8 py-7 [scrollbar-gutter:stable]">
-          <div
-            key={selectedPlayerId}
-            aria-live="polite"
-            className="shrink-0 animate-in fade-in-0 duration-200"
-          >
+        <div className="flex min-h-0 min-w-0 flex-col justify-between gap-6 px-7 py-6">
+          <div aria-live="polite" className="shrink-0">
             <PlayerCompatibilityCard
               playerId={selectedPlayerId}
               onboarding
+              sourceStatusLabel={sourceStatusLabel}
+              sourceStatusEnabled={Boolean(matchingSource?.enabled)}
               onOpenLink={handleOpenExternal}
             />
           </div>
 
-          <div className="grid shrink-0 justify-items-start gap-3">
+          <div className="grid shrink-0 justify-items-start gap-2.5 border-t border-border pt-4">
             {needsPlayer ? (
-              <p className="m-0 text-[12px] leading-[1.65] text-muted-foreground">
+              <p className="m-0 text-[12px] leading-[1.55] text-muted-foreground">
                 {t("UI_PlayASongThenSelectAndAddThePlayer")}
               </p>
             ) : null}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
-                className="min-h-[40px] px-4 text-[13px] font-semibold"
+                className="h-9 px-3.5 text-[12px] font-semibold"
                 onClick={handlePrimaryAction}
               >
                 <span>{primaryActionLabel}</span>
                 {selectedProfile.level === "setup" ? (
-                  <ExternalLink className="size-4" />
+                  <ExternalLink className="size-3.5" />
                 ) : null}
               </Button>
+
+              {selectedProfile.level === "setup" ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-9 border border-input bg-secondary px-3.5 text-[12px] font-semibold text-foreground hover:bg-surface-hover"
+                  onClick={handleOpenLyricsOrAdd}
+                >
+                  {needsPlayer ? t("UI_AddPlayer") : t("UI_ShowLyrics")}
+                </Button>
+              ) : null}
+
+              {selectedPlayerId === "other" ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-9 gap-1.5 border border-input bg-secondary px-3.5 text-[12px] font-semibold text-foreground hover:bg-surface-hover"
+                  onClick={() => postHostMessage({ type: "openSmtcMonitor" })}
+                >
+                  <Activity className="size-3.5 shrink-0" />
+                  <span>{t("UI_OpenMonitor")}</span>
+                </Button>
+              ) : null}
+
               <Button
                 type="button"
                 variant="ghost"
-                className="min-h-[40px] px-4 text-[13px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
+                className="h-9 px-3 text-[12px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
                 onClick={() => setActivePage("sources")}
               >
                 {t("UI_SkipSetup")}
               </Button>
             </div>
-            <p className="m-0 text-[12px] leading-[1.65] text-muted-foreground">
+            <p className="m-0 text-[11px] leading-[1.55] text-muted-foreground">
               {t("UI_ThisSelectionOnlyChangesTheGuideNotYourSource")}
             </p>
           </div>

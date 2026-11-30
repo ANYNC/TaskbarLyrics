@@ -9,12 +9,16 @@ import { cn } from "@/lib/utils";
 interface PlayerCompatibilityCardProps {
   playerId: string;
   onboarding?: boolean;
+  sourceStatusLabel?: string | null;
+  sourceStatusEnabled?: boolean;
   onOpenLink: (url: string) => void;
 }
 
 export function PlayerCompatibilityCard({
   playerId,
   onboarding = false,
+  sourceStatusLabel,
+  sourceStatusEnabled = false,
   onOpenLink,
 }: PlayerCompatibilityCardProps) {
   const profile = getCompatibilityProfile(playerId);
@@ -22,26 +26,27 @@ export function PlayerCompatibilityCard({
   const mark = profile.level === "supported" ? "✓" : profile.level === "unknown" ? "?" : "!";
 
   const levelBadgeClass = cn(
-    "inline-flex items-center gap-1 rounded-[var(--radius-sm)] border px-[7px] py-[3px] text-[11px] leading-[1.4]",
+    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-[1.4] font-medium whitespace-nowrap",
     profile.level === "supported"
-      ? "border-success/35 bg-success/8 text-success"
-      : "border-input bg-secondary text-foreground",
-    onboarding && profile.level === "setup" && "font-semibold"
+      ? "border-success/35 bg-success/10 text-success"
+      : profile.level === "setup" || profile.level === "limited"
+        ? "border-warning/35 bg-warning/12 text-warning"
+        : "border-input bg-secondary text-muted-foreground"
   );
 
   return (
     <div
       className={cn(
         "min-w-0 break-words",
-        !onboarding && "rounded-[10px] border border-border bg-background px-3.5 py-3"
+        !onboarding && "rounded-[var(--radius)] border border-border bg-background px-3.5 py-3"
       )}
       data-support-level={profile.level}
       aria-label={t("UI_PlayerCompatibilityReferenceNotALiveTest")}
     >
       <div
         className={cn(
-          "flex flex-wrap items-center justify-between gap-2",
-          onboarding && "mb-3"
+          "flex flex-wrap items-center justify-between gap-2.5",
+          onboarding && "mb-2.5"
         )}
       >
         {onboarding ? (
@@ -51,57 +56,66 @@ export function PlayerCompatibilityCard({
               alt=""
               draggable={false}
               className={cn(
-                "size-[44px] shrink-0 object-contain",
-                profile.id === "other" && "invert dark:invert"
+                "size-10 shrink-0 object-contain",
+                profile.id === "other" && "dark:invert"
               )}
             />
-            <h2 className="m-0 text-[23px] leading-[1.3] font-semibold">{profile.name}</h2>
+            <h2 className="m-0 truncate text-[19px] leading-[1.3] font-bold">{profile.name}</h2>
           </div>
         ) : (
           <strong className="text-[12px] font-semibold">{t("UI_CompatibilityReference")}</strong>
         )}
 
-        <span className={levelBadgeClass}>
-          <span aria-hidden="true">{mark}</span>
-          <span>{explainSetup ? t("UI_PluginRequired") : profile.label}</span>
-        </span>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {onboarding && sourceStatusLabel ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] leading-[1.4] font-medium whitespace-nowrap text-muted-foreground">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "size-1.5 rounded-full",
+                  sourceStatusEnabled ? "bg-success" : "bg-subtle"
+                )}
+              />
+              <span>{sourceStatusLabel}</span>
+            </span>
+          ) : null}
+          <span className={levelBadgeClass}>
+            <span aria-hidden="true">{mark}</span>
+            <span>{explainSetup ? t("UI_PluginRequired") : profile.label}</span>
+          </span>
+        </div>
       </div>
 
       {onboarding ? (
-        <p className="m-0 text-[14px] leading-[1.6] text-muted-foreground">{profile.summary}</p>
+        <p className="m-0 text-[13px] leading-[1.6] text-muted-foreground">{profile.summary}</p>
       ) : null}
 
       <div
         className={cn(
-          onboarding && "my-6 border-y border-border py-5"
+          onboarding && "my-5 border-y border-border py-4"
         )}
       >
         <dl
           className={cn(
             "grid grid-cols-1 md:grid-cols-3",
-            onboarding ? "m-0 gap-4 md:gap-0" : "mt-3 mb-2.5 gap-2"
+            onboarding ? "m-0 gap-2.5" : "mt-3 mb-2.5 gap-2"
           )}
         >
           <div
             className={cn(
-              "min-w-0",
+              "min-w-0 rounded-[var(--radius-sm)] border border-border",
               onboarding
-                ? "md:pr-4"
-                : "rounded-[var(--radius-sm)] border border-border px-2.5 py-[9px]"
+                ? "bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))] px-3 py-2.5"
+                : "px-2.5 py-[9px]"
             )}
           >
-            <dt
-              className={cn(
-                "mb-[5px] text-muted-foreground",
-                onboarding ? "text-[12px]" : "text-[11px]"
-              )}
-            >
+            <dt className="mb-1 text-[11px] text-muted-foreground">
               {onboarding ? t("UI_TrackRecognition") : t("UI_TrackInformation")}
             </dt>
             <dd
               className={cn(
-                "m-0 leading-[1.5] font-medium text-foreground",
-                onboarding ? "text-[14px]" : "text-[12px]"
+                "m-0 leading-[1.45] font-semibold text-foreground",
+                onboarding ? "text-[13px]" : "text-[12px]"
               )}
             >
               {profile.information}
@@ -110,24 +124,19 @@ export function PlayerCompatibilityCard({
 
           <div
             className={cn(
-              "min-w-0",
+              "min-w-0 rounded-[var(--radius-sm)] border border-border",
               onboarding
-                ? "md:border-l md:border-border md:px-4"
-                : "rounded-[var(--radius-sm)] border border-border px-2.5 py-[9px]"
+                ? "bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))] px-3 py-2.5"
+                : "px-2.5 py-[9px]"
             )}
           >
-            <dt
-              className={cn(
-                "mb-[5px] text-muted-foreground",
-                onboarding ? "text-[12px]" : "text-[11px]"
-              )}
-            >
+            <dt className="mb-1 text-[11px] text-muted-foreground">
               {onboarding ? t("UI_LyricSynchronization") : t("UI_TimelineInformation")}
             </dt>
             <dd
               className={cn(
-                "m-0 leading-[1.5] font-medium text-foreground",
-                onboarding ? "text-[14px]" : "text-[12px]"
+                "m-0 leading-[1.45] font-semibold text-foreground",
+                onboarding ? "text-[13px]" : "text-[12px]"
               )}
             >
               {profile.progress}
@@ -137,24 +146,17 @@ export function PlayerCompatibilityCard({
 
           <div
             className={cn(
-              "min-w-0",
+              "min-w-0 rounded-[var(--radius-sm)] border border-border",
               onboarding
-                ? "md:border-l md:border-border md:pl-4"
-                : "rounded-[var(--radius-sm)] border border-border px-2.5 py-[9px]"
+                ? "bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))] px-3 py-2.5"
+                : "px-2.5 py-[9px]"
             )}
           >
-            <dt
-              className={cn(
-                "mb-[5px] text-muted-foreground",
-                onboarding ? "text-[12px]" : "text-[11px]"
-              )}
-            >
-              {t("UI_Preparation")}
-            </dt>
+            <dt className="mb-1 text-[11px] text-muted-foreground">{t("UI_Preparation")}</dt>
             <dd
               className={cn(
-                "m-0 leading-[1.5] font-medium text-foreground",
-                onboarding ? "text-[14px]" : "text-[12px]"
+                "m-0 leading-[1.45] font-semibold text-foreground",
+                onboarding ? "text-[13px]" : "text-[12px]"
               )}
             >
               {explainSetup ? t("UI_Install") : ""}
@@ -164,7 +166,7 @@ export function PlayerCompatibilityCard({
         </dl>
 
         {onboarding ? (
-          <p className="mt-4 mb-0 text-[12px] leading-[1.65] text-muted-foreground">
+          <p className="mt-3 mb-0 text-[11px] leading-[1.55] text-muted-foreground">
             {t("UI_CompatibilityReferenceNotALiveTest")}
           </p>
         ) : null}
@@ -178,8 +180,8 @@ export function PlayerCompatibilityCard({
         <div className={cn(!onboarding && "mt-2.5")}>
           <h3
             className={cn(
-              "m-0 leading-[1.6] font-semibold text-foreground",
-              onboarding ? "text-[15px]" : "text-[12px]"
+              "m-0 leading-[1.5] font-semibold text-foreground",
+              onboarding ? "text-[13px]" : "text-[12px]"
             )}
           >
             {profile.detailsLabel}
@@ -187,15 +189,15 @@ export function PlayerCompatibilityCard({
 
           {profile.steps && profile.steps.length > 0 ? (
             onboarding ? (
-              <ol className="my-4 grid list-none gap-4 p-0 text-[14px] leading-[1.7] text-muted-foreground">
+              <ol className="my-3 grid list-none gap-2.5 p-0 text-[12px] leading-[1.65] text-muted-foreground">
                 {profile.steps.map((step, idx) => (
                   <li
                     key={idx}
-                    className="grid grid-cols-[24px_minmax(0,1fr)] items-start gap-2.5"
+                    className="grid grid-cols-[22px_minmax(0,1fr)] items-start gap-2.5"
                   >
                     <span
                       aria-hidden="true"
-                      className="grid size-[22px] place-items-center rounded-full border border-input text-[12px] leading-none text-foreground"
+                      className="grid size-[20px] place-items-center rounded-full border border-input bg-secondary text-[11px] leading-none font-semibold text-foreground"
                     >
                       {idx + 1}
                     </span>
@@ -243,7 +245,7 @@ export function PlayerCompatibilityCard({
             <p
               className={cn(
                 "mt-2 mb-0 text-muted-foreground",
-                onboarding ? "text-[12px] leading-[1.65]" : "text-[11px] leading-[1.5]"
+                onboarding ? "text-[11px] leading-[1.6]" : "text-[11px] leading-[1.5]"
               )}
             >
               {profile.note}

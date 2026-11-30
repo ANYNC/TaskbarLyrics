@@ -6,6 +6,7 @@ export interface SegmentedOption {
   label: string;
   icon?: ReactNode;
   ariaLabel?: string;
+  dataAttributes?: Record<string, string>;
 }
 
 interface SegmentedControlProps {
@@ -14,8 +15,12 @@ interface SegmentedControlProps {
   onValueChange: (value: string) => void;
   ariaLabel: string;
   disabled?: boolean;
-  /** Surface color of the sliding thumb: "card" (default for display controls) or "background" (theme switcher). */
-  thumbSurface?: "card" | "background";
+  /** Size variant: "default" for primary controls, "sm" for compact inline switches. */
+  size?: "default" | "sm";
+  /** Track background style: "muted" (default) or "seg" (compact recessed track inside cards). */
+  trackVariant?: "muted" | "seg";
+  /** Surface color of the sliding thumb: "card" (default), "background", or "active". */
+  thumbSurface?: "card" | "background" | "active";
   className?: string;
   itemClassName?: string;
 }
@@ -26,6 +31,8 @@ export function SegmentedControl({
   onValueChange,
   ariaLabel,
   disabled = false,
+  size = "default",
+  trackVariant = "muted",
   thumbSurface = "card",
   className,
   itemClassName,
@@ -38,6 +45,9 @@ export function SegmentedControl({
     width: 0,
     ready: false,
   });
+
+  const isSm = size === "sm";
+  const trackPadding = isSm ? 2 : 3;
 
   const activeIndex = Math.max(
     0,
@@ -93,13 +103,22 @@ export function SegmentedControl({
     }
   };
 
+  const thumbBgClass =
+    thumbSurface === "background"
+      ? "bg-background"
+      : thumbSurface === "active"
+        ? "border border-input bg-seg-active"
+        : "bg-card";
+
   return (
     <div
       ref={containerRef}
       role="radiogroup"
       aria-label={ariaLabel}
       className={cn(
-        "relative inline-flex gap-[3px] rounded-[var(--radius-sm)] border border-input bg-muted p-[3px]",
+        "relative inline-flex rounded-[var(--radius-sm)] border",
+        isSm ? "gap-0.5 p-0.5" : "gap-[3px] p-[3px]",
+        trackVariant === "seg" ? "border-border bg-seg-track" : "border-input bg-muted",
         className
       )}
     >
@@ -109,11 +128,12 @@ export function SegmentedControl({
           aria-hidden="true"
           style={{
             width: `${indicator.width}px`,
-            transform: `translateX(${indicator.left - 3}px)`,
+            transform: `translateX(${indicator.left - trackPadding}px)`,
           }}
           className={cn(
-            "pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] rounded-[calc(var(--radius-sm)-2px)] shadow-[0_1px_2px_rgba(0,0,0,0.28)]",
-            thumbSurface === "background" ? "bg-background" : "bg-card",
+            "pointer-events-none absolute rounded-[calc(var(--radius-sm)-2px)] shadow-[0_1px_2px_rgba(0,0,0,0.28)]",
+            isSm ? "top-0.5 bottom-0.5 left-0.5" : "top-[3px] bottom-[3px] left-[3px]",
+            thumbBgClass,
             hasAnimatedRef.current &&
               "transition-[transform,width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
           )}
@@ -136,16 +156,12 @@ export function SegmentedControl({
             disabled={disabled}
             onClick={() => onValueChange(opt.value)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
+            {...(opt.dataAttributes ?? {})}
             className={cn(
-              "relative z-10 inline-flex min-h-[30px] items-center justify-center gap-1.5 rounded-[calc(var(--radius-sm)-2px)] px-3 text-[12px] font-semibold whitespace-nowrap transition-colors duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              "relative z-10 inline-flex items-center justify-center rounded-[calc(var(--radius-sm)-2px)] font-semibold whitespace-nowrap transition-colors duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              isSm ? "min-h-[26px] gap-1 px-2 text-xs" : "min-h-[30px] gap-1.5 px-3 text-[12px]",
               active
-                ? cn(
-                    "text-foreground",
-                    !indicator.ready &&
-                      (thumbSurface === "background"
-                        ? "bg-background shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
-                        : "bg-card shadow-[0_1px_2px_rgba(0,0,0,0.28)]")
-                  )
+                ? cn("text-foreground", !indicator.ready && cn(thumbBgClass, "shadow-[0_1px_2px_rgba(0,0,0,0.28)]"))
                 : "text-muted-foreground hover:text-foreground",
               itemClassName
             )}

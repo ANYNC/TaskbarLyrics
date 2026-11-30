@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Settings } from "lucide-react";
+import { Folder, FolderPlus, Settings, X } from "lucide-react";
 import {
   PlayerIconGlyph,
   PlayerSettingsSheet,
@@ -13,7 +13,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { useSettings } from "@/context/SettingsContext";
 import { postHostMessage } from "@/lib/bridge";
 import { formatText, t } from "@/lib/i18n";
@@ -84,14 +83,11 @@ export function SourcesPage() {
     setGridHeight((prev) => (prev <= 204 && fullHeight > 204 ? fullHeight : 200));
   };
 
-  const [foldersDraft, setFoldersDraft] = useState("");
-
   const enableLocalLyrics = Boolean(settings?.enableLocalLyrics);
-
-  useEffect(() => {
-    const folders = Array.isArray(settings?.localMusicFolders) ? settings.localMusicFolders : [];
-    setFoldersDraft(folders.join("\n"));
-  }, [settings?.localMusicFolders]);
+  const localMusicFolders = useMemo(
+    () => (Array.isArray(settings?.localMusicFolders) ? settings.localMusicFolders.filter(Boolean) : []),
+    [settings?.localMusicFolders]
+  );
 
   useEffect(() => {
     if (openAddPlayerToken > 0) {
@@ -128,12 +124,11 @@ export function SourcesPage() {
     setOrderAnnouncement(formatText("UI_MovedToPositionOf", moved.name, toIdx + 1, next.length));
   };
 
-  const commitFolders = (raw: string) => {
-    const folders = raw
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-    commitSetting("localMusicFolders", folders);
+  const removeLocalFolder = (indexToRemove: number) => {
+    commitSetting(
+      "localMusicFolders",
+      localMusicFolders.filter((_, idx) => idx !== indexToRemove)
+    );
   };
 
   return (
@@ -197,7 +192,7 @@ export function SourcesPage() {
                     setDragOverId(null);
                   }}
                   className={cn(
-                    "grid min-h-[82px] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-[10px] rounded-[9px] border p-3 transition-[border-color,background-color,box-shadow,transform] duration-150",
+                    "grid min-h-[82px] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-[10px] rounded-[var(--radius-sm)] border p-3 transition-[border-color,background-color,box-shadow,transform] duration-150",
                     source.enabled
                       ? "border-input bg-accent"
                       : "border-border bg-background hover:border-input hover:bg-accent",
@@ -327,38 +322,66 @@ export function SourcesPage() {
 
           <div
             className={cn(
-              "mt-0.5 mb-1.5 ml-6 grid min-h-[54px] grid-cols-1 items-center gap-6 py-[9px] pr-[18px] transition-opacity md:grid-cols-[minmax(0,1fr)_minmax(180px,300px)]",
+              "grid gap-3 px-[18px] py-3.5 transition-opacity",
               !enableLocalLyrics && "opacity-[0.46]"
             )}
           >
-            <div className="grid min-w-0 gap-[3px]">
-              <strong className="text-[13px] font-semibold text-foreground">
-                {t("UI_LocalMusicFolders")}
-              </strong>
-              <small className="text-[11px] leading-[1.45] text-muted-foreground">
-                {t("UI_OneFolderPerLineFoldersAreRetainedWhenThe")}
-              </small>
-            </div>
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-stretch gap-2">
-              <Textarea
-                rows={3}
-                disabled={!enableLocalLyrics}
-                value={foldersDraft}
-                onChange={(e) => setFoldersDraft(e.target.value)}
-                onBlur={() => commitFolders(foldersDraft)}
-                aria-label={t("UI_LocalMusicFolders")}
-                className="min-h-[66px] resize-y rounded-lg border border-input bg-secondary px-2.5 py-2 text-[12px] leading-[1.5] text-foreground shadow-none"
-              />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="grid min-w-0 gap-[3px]">
+                <strong className="text-[13px] font-semibold text-foreground">
+                  {t("UI_LocalMusicFolders")}
+                </strong>
+                <small className="text-[11px] leading-[1.45] text-muted-foreground">
+                  {t("UI_LocalFoldersRetainedWhenOff")}
+                </small>
+              </div>
               <Button
                 type="button"
                 variant="secondary"
+                size="sm"
                 disabled={!enableLocalLyrics}
                 onClick={() => postHostMessage({ type: "pickLocalFolder" })}
-                className="h-auto min-h-[34px] rounded-[var(--radius-sm)] border border-input bg-secondary px-3 text-[12px] font-semibold text-foreground hover:bg-surface-hover"
+                className="h-8 gap-1.5 rounded-[var(--radius-sm)] border border-input bg-secondary px-2.5 text-[12px] font-semibold text-foreground hover:bg-surface-hover"
               >
-                {t("UI_Browse")}
+                <FolderPlus className="size-3.5 shrink-0" />
+                <span>{t("UI_AddFolder")}</span>
               </Button>
             </div>
+
+            {localMusicFolders.length === 0 ? (
+              <div className="rounded-[var(--radius-sm)] border border-dashed border-border px-3 py-4 text-center text-[11px] text-muted-foreground">
+                {t("UI_NoLocalFoldersAdded")}
+              </div>
+            ) : (
+              <ul
+                aria-label={t("UI_LocalMusicFolders")}
+                className="m-0 grid list-none gap-1.5 p-0"
+              >
+                {localMusicFolders.map((folder, idx) => (
+                  <li
+                    key={`${folder}-${idx}`}
+                    className="flex min-h-[38px] min-w-0 items-center justify-between gap-2.5 rounded-[var(--radius-sm)] border border-border bg-background px-3 py-1.5"
+                  >
+                    <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span
+                      className="min-w-0 flex-1 truncate font-mono text-[12px] text-foreground"
+                      title={folder}
+                    >
+                      {folder}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!enableLocalLyrics}
+                      aria-label={`${t("UI_RemoveFolder")} ${folder}`}
+                      onClick={() => removeLocalFolder(idx)}
+                      className="grid size-6 shrink-0 place-items-center rounded-[5px] text-muted-foreground transition-colors hover:bg-destructive/12 hover:text-destructive disabled:pointer-events-none"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </CardContent>
       </Card>

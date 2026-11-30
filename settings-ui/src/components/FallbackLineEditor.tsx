@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { Check, Info } from "lucide-react";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { Badge } from "@/components/ui/badge";
 import {
   FALLBACK_SPECTRUM_BARS,
@@ -149,39 +150,23 @@ function LineColumn({
         )}
       </legend>
 
-      {/* 3-option segmented radio */}
-      <div
-        role="radiogroup"
-        aria-label={`${stateLabel} ${lineLabel}`}
-        className="grid grid-cols-3 gap-0.5 rounded-[7px] border border-border bg-seg-track p-0.5"
-      >
-        {kinds.map(({ kind, labelKey, a11yKey }) => {
-          const checked = line.kind === kind;
-          return (
-            <label
-              key={kind}
-              className={cn(
-                "relative inline-flex min-h-[26px] cursor-pointer items-center justify-center rounded-[5px] border border-transparent px-1.5 text-xs font-semibold whitespace-nowrap transition-all",
-                checked
-                  ? "border-input bg-seg-active text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <input
-                type="radio"
-                name={`fallback-${stateKey}-${lineKey}`}
-                value={kind}
-                checked={checked}
-                data-fallback-kind={kind}
-                aria-label={formatText("UI_FallbackControlLabel", stateLabel, lineLabel, t(a11yKey))}
-                onChange={() => handleKindSelect(kind)}
-                className="sr-only"
-              />
-              <span>{t(labelKey)}</span>
-            </label>
-          );
-        })}
-      </div>
+      {/* 3-option animated segmented radio */}
+      <SegmentedControl
+        size="sm"
+        trackVariant="seg"
+        thumbSurface="active"
+        ariaLabel={`${stateLabel} ${lineLabel}`}
+        value={line.kind}
+        className="grid w-full grid-cols-3"
+        itemClassName="px-1.5"
+        options={kinds.map(({ kind, labelKey, a11yKey }) => ({
+          value: kind,
+          label: t(labelKey),
+          ariaLabel: formatText("UI_FallbackControlLabel", stateLabel, lineLabel, t(a11yKey)),
+          dataAttributes: { "data-fallback-kind": kind },
+        }))}
+        onValueChange={(nextKind) => handleKindSelect(nextKind as FallbackLineKind)}
+      />
 
       {/* On-demand sub-control */}
       {line.kind === "Metadata" && (
