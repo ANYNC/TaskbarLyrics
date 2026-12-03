@@ -488,10 +488,9 @@ internal sealed class LyricsWindowHost : IDisposable
         {
             if (_mirrorWindows.TryGetValue(display.Id, out var existingMirror) &&
                 (existingMirror.NeedsWindowReplacement ||
-                 (_currentSettings.UseFloatingWindow && existingMirror.IsEmbeddedInTaskbar)))
+                 (_currentSettings.UseFloatingWindow ? existingMirror.IsEmbeddedInTaskbar : existingMirror.HasPresentedFloatingSurface)))
             {
-                // A mirror that leaves cross-process taskbar embedding can no longer
-                // composite as a top-level layered window; replace it with a fresh one.
+                // A presented layered window can lose composition when it changes native parents.
                 _mirrorWindows.Remove(display.Id);
                 _window?.CloseControlPanel();
                 existingMirror.Close();

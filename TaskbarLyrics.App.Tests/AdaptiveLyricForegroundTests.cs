@@ -55,7 +55,7 @@ public sealed class AdaptiveLyricForegroundTests
     [Fact]
     public async Task DisabledSamplerDoesNotRequestScreenGeometryOrPublishColors()
     {
-        var sampler = new LyricBackgroundSampler(_ => throw new InvalidOperationException());
+        var sampler = new LyricBackgroundSampler(null!);
         var request = new LyricBackgroundRequest(Rect.Empty, [], [], false);
         await sampler.SampleAsync(null!, request, () => throw new InvalidOperationException());
 

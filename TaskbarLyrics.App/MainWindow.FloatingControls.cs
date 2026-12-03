@@ -18,7 +18,7 @@ public partial class MainWindow
     private void InitializeFloatingControls()
     {
         _floatingControls = new FloatingLyricsPanelController(Dispatcher, CreateFloatingControls);
-        _floatingControls.Register(this, () => PlacementDisplay, () => _isLyricsContentVisible && _isWebDocumentReady && _regionVisibility.IsInteractive,
+        _floatingControls.Register(this, () => PlacementDisplay, () => _isLyricsContentVisible && _surfaceReady && _regionVisibility.IsInteractive,
             SetFloatingControlSurface, DragFloatingWindow,
             () => NativeWindowInteraction.GetScreenBounds(CoverHitSurface), SetFloatingLockState, _regionVisibility, _backgroundSampler);
         _floatingControls.RegisterSizeAdjustment(this, () => FloatingWindowSize.FromSettings(_currentSettings),
@@ -56,8 +56,8 @@ public partial class MainWindow
 
     private void SetFloatingLockState(bool locked, bool hovered)
     {
-        if (_isWebDocumentReady && Volatile.Read(ref _isDisposed) == 0)
-            TaskObserver.Observe(ExecuteWebScriptAsync(LyricsWebViewScriptFactory.SetFloatingLockState(locked, hovered)), "floating lyric lock state");
+        if (_surfaceReady && Volatile.Read(ref _isDisposed) == 0)
+            _surface.SetFloatingLockState(locked, hovered);
     }
 
     private void DragFloatingWindow()
@@ -65,10 +65,9 @@ public partial class MainWindow
         _floatingPlacement.Drag();
         ApplyDisplayLayoutRefresh();
         if (_currentSettings.ForegroundColorMode == ForegroundColorMode.Background &&
-            _isWebDocumentReady && Volatile.Read(ref _isDisposed) == 0)
+            _surfaceReady && Volatile.Read(ref _isDisposed) == 0)
         {
-            TaskObserver.Observe(ExecuteWebScriptAsync(LyricsStyleScriptFactory.RequestLyricBackgroundSample()),
-                "refresh background sample after moving lyrics");
+            _surface.RequestBackgroundSample();
         }
     }
 
@@ -94,9 +93,7 @@ public partial class MainWindow
         RootBorder.Background = _currentSettings.UseFloatingWindow
             ? new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)) : Brushes.Transparent;
         RootBorder.CornerRadius = new CornerRadius(8);
-        if (_isWebDocumentReady) TaskObserver.Observe(ExecuteWebScriptAsync(
-            LyricsWebViewScriptFactory.SetFloatingControlSurface(open, _backgroundSampler.HeldDarkText ?? FloatingControlsLight)),
-            "floating lyric surface");
+        if (_surfaceReady) _surface.SetFloatingControls(open, _backgroundSampler.HeldDarkText ?? FloatingControlsLight);
         SetPrimaryControlPanelOpen(open);
     }
 }

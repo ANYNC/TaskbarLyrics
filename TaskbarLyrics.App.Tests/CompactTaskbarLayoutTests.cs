@@ -187,7 +187,7 @@ public sealed class CompactTaskbarLayoutTests
     }
 
     [Fact]
-    public void LineCountUpdatesBothHostLayoutAndWebStyleWithoutRebuildingLyricServices()
+    public void LineCountUpdatesBothHostLayoutAndNativeStyleWithoutRebuildingLyricServices()
     {
         var settings = new AppSettings();
         var next = settings.Clone();
@@ -196,8 +196,8 @@ public sealed class CompactTaskbarLayoutTests
         Assert.True(changes.LyricsLayoutChanged);
         Assert.True(changes.VisualStyleChanged);
         Assert.False(changes.LyricSyncServiceChanged);
-        var script = LyricsStyleScriptFactory.Create(next, 1.5, new TaskbarBounds(0, 0, 48, 1080));
-        Assert.Contains("\"singleLine\":true", script);
-        Assert.Contains("\"verticalTaskbar\":true", script);
+        var layout = LyricsLayoutMetrics.Create(next, 1.5, new TaskbarBounds(0, 0, 48, 1080));
+        Assert.True(layout.IsSingleLine);
+        Assert.True(layout.IsVertical);
     }
 }

@@ -4,14 +4,14 @@ namespace TaskbarLyrics.App;
 
 internal enum LyricsRegionVisibilityPhase { Visible, Hidden, Preparing, Entering, Exiting }
 
-// Coordinates native visibility with a separately animated WebView surface.
-// All calls and completion messages belong to the lyrics window's dispatcher.
+// Coordinates window visibility with the animated lyrics surface.
+// All calls and animation completions belong to the lyrics window's dispatcher.
 internal sealed class LyricsRegionVisibilityController : IDisposable
 {
     private readonly Action<int, LyricsRegionVisibilityPhase> _send;
     private readonly Action<bool, bool> _setSurface;
     private readonly DispatcherTimer _fallback;
-    private bool _documentReady;
+    private bool _surfaceReady;
     private bool _targetVisible = true;
     private bool _surfaceVisible = true;
     private bool _disposed;
@@ -19,7 +19,7 @@ internal sealed class LyricsRegionVisibilityController : IDisposable
 
     public LyricsRegionVisibilityPhase Phase { get; private set; } = LyricsRegionVisibilityPhase.Visible;
     public bool IsInteractive => Phase == LyricsRegionVisibilityPhase.Visible;
-    public bool IsSurfaceVisible => _documentReady && _surfaceVisible;
+    public bool IsSurfaceVisible => _surfaceReady && _surfaceVisible;
     internal event EventHandler? SurfaceChanged;
 
     public LyricsRegionVisibilityController(Dispatcher dispatcher,
@@ -40,11 +40,11 @@ internal sealed class LyricsRegionVisibilityController : IDisposable
         _targetVisible = visible;
         ++_generation;
         _fallback.Stop();
-        if (!_documentReady || (!visible && !_surfaceVisible))
+        if (!_surfaceReady || (!visible && !_surfaceVisible))
         {
             Phase = visible ? LyricsRegionVisibilityPhase.Preparing : LyricsRegionVisibilityPhase.Hidden;
             SetSurface(false, false);
-            if (_documentReady) _send(_generation, Phase);
+            if (_surfaceReady) _send(_generation, Phase);
             return;
         }
 
@@ -54,10 +54,10 @@ internal sealed class LyricsRegionVisibilityController : IDisposable
         _send(_generation, Phase);
     }
 
-    public void OnDocumentReady()
+    public void OnSurfaceReady()
     {
         if (_disposed) return;
-        _documentReady = true;
+        _surfaceReady = true;
         ++_generation;
         _fallback.Stop();
         Phase = _targetVisible ? LyricsRegionVisibilityPhase.Preparing : LyricsRegionVisibilityPhase.Hidden;
@@ -69,7 +69,7 @@ internal sealed class LyricsRegionVisibilityController : IDisposable
     // cannot become the first frame of an entrance.
     public void OnFrameDispatched()
     {
-        if (_disposed || !_documentReady || !_targetVisible || Phase != LyricsRegionVisibilityPhase.Preparing) return;
+        if (_disposed || !_surfaceReady || !_targetVisible || Phase != LyricsRegionVisibilityPhase.Preparing) return;
         Phase = LyricsRegionVisibilityPhase.Entering;
         SetSurface(true, false);
         _fallback.Start();
@@ -96,7 +96,7 @@ internal sealed class LyricsRegionVisibilityController : IDisposable
     {
         if (_disposed || Phase is not (LyricsRegionVisibilityPhase.Entering or LyricsRegionVisibilityPhase.Exiting)) return;
         Complete(_generation, _targetVisible);
-        // Recover the page as well if its completion event was lost.
+        // Settle the surface if its completion event was lost.
         _send(_generation, Phase);
     }
 

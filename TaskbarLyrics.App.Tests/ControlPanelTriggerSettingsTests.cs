@@ -107,8 +107,6 @@ public sealed class ControlPanelTriggerSettingsTests
         Assert.Equal(!floating, changes.RequiresLyricsWindowApply);
         Assert.False(changes.LyricSyncServiceChanged);
         Assert.False(changes.WindowLayoutChanged);
-        var script = LyricsStyleScriptFactory.Create(next, 1.5);
-        Assert.Contains("\"controlPanelTriggerMethod\":\"Hover\"", script);
-        Assert.Contains("\"controlPanelTriggerLyrics\":true", script);
+        Assert.Equal(!floating, next.CanTriggerControlPanel(ControlPanelTriggerArea.Lyrics, ControlPanelActivation.Hover));
     }
 }

@@ -16,12 +16,8 @@ public sealed partial class FloatingPanelInputTests
         RunSta(() =>
         {
             var owner = CreateOwner(layered: true);
-            var messages = new List<string>();
-            var sampler = new LyricBackgroundSampler(script =>
-            {
-                messages.Add(script);
-                return Task.CompletedTask;
-            });
+            using var surface = new NativeLyricsSurface();
+            var sampler = new LyricBackgroundSampler(surface);
             sampler.Configure(true);
             using var controller = new FloatingLyricsPanelController(owner.Dispatcher,
                 () => new FloatingLyricsControlWindow(_ => { }, _ => { }), () => null);
@@ -47,8 +43,7 @@ public sealed partial class FloatingPanelInputTests
                 }
 
                 Assert.Equal(holdsPalette ? systemLight : (bool?)null, sampler.HeldDarkText);
-                if (holdsPalette) Assert.Contains("\"samplingPaused\":true", Assert.Single(messages));
-                else Assert.Empty(messages);
+                Assert.Equal(holdsPalette, surface.IsBackgroundSamplingPaused);
 
                 PumpMessages(TimeSpan.FromMilliseconds(240));
                 controller.Close(suppressUntilLeave: false);
@@ -58,17 +53,12 @@ public sealed partial class FloatingPanelInputTests
                     controller.Open(display.Id, owner);
                     PumpMessages(TimeSpan.FromMilliseconds(250));
                     Assert.Equal(systemLight, sampler.HeldDarkText);
-                    Assert.Single(messages);
+                    Assert.True(surface.IsBackgroundSamplingPaused);
                     controller.Close();
                 }
                 PumpMessages(TimeSpan.FromMilliseconds(260));
                 Assert.Null(sampler.HeldDarkText);
-                if (holdsPalette)
-                {
-                    Assert.Equal(2, messages.Count);
-                    Assert.Contains("\"resumeSampling\":true", messages[1]);
-                }
-                else Assert.Empty(messages);
+                Assert.False(surface.IsBackgroundSamplingPaused);
             }
             finally { controller.Enabled = false; owner.Close(); }
         });
@@ -267,7 +257,7 @@ public sealed partial class FloatingPanelInputTests
                 controller.Register(owner, () => display, () => region.IsInteractive, (_, _) => { }, regionVisibility: region);
                 controller.ShowBackground = true;
                 controller.Enabled = true;
-                region.OnDocumentReady();
+                region.OnSurfaceReady();
                 Assert.Empty(controller.Panels);
                 region.OnFrameDispatched();
                 var material = ReadFloatingBackground(controller);

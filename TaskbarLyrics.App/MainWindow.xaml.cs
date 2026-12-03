@@ -1,15 +1,11 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using Media = System.Windows.Media;
 using System.Windows.Threading;
-using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.Wpf;
 using TaskbarLyrics.Core.Abstractions;
 using TaskbarLyrics.Core.Models;
 using TaskbarLyrics.Core.Services;
@@ -40,8 +36,6 @@ public partial class MainWindow : Window, IDisposable
     private LocalMediaCoverProvider? _localMediaCoverProvider;
     private Media.Color _primaryTextColor = Media.Colors.White;
     private readonly LyricBackgroundSampler _backgroundSampler;
-    private Media.Color _secondaryTextColor = ForegroundColorPolicy.CreateSecondaryColor(Media.Colors.White);
-    private Media.Color _translationTextColor = ForegroundColorPolicy.CreateTranslationColor(Media.Colors.White);
     private LyricSyncService _lyricSyncService;
     private string _currentLine = Text.T("UI_TaskbarLyricsStarted");
     private string _nextLine = Text.T("UI_WaitingForLyrics");
@@ -64,25 +58,15 @@ public partial class MainWindow : Window, IDisposable
     private bool _spectrumPreviewEnabled;
     private bool _isSpectrumCaptureRequested;
     private SmtcTimelineMonitorWindow? _smtcTimelineMonitorWindow;
-    private bool _isWebViewReady;
-    private bool _isWebViewInitializing;
-    private bool _isWebDocumentReady;
-    private bool _isShowingWebErrorPage;
+    private bool _surfaceReady;
+    private readonly NativeLyricsSurface _surface = new();
     private bool _isTimerTickRunning;
-    private bool _isSpectrumScriptPending;
     private bool _isCurrentFramePureMusic;
     private bool _isCurrentPlaybackPlaying;
     private LyricsPresentationScene _lyricsPresentationScene = LyricsPresentationScene.Message;
-    private string? _pendingSpectrumValuesJson;
     private SpectrumTuningSettings _spectrumTuningSettings = SpectrumTuningSettings.CreateDefault();
-    private int _lastWebCurrentLineIndex = -1;
-    private string _lastWebTrackId = string.Empty;
-    private FrameworkElement? _lyricsWebViewElement;
-    private object? _lyricsWebViewControl;
-    private CoreWebView2? _lyricsCoreWebView2;
-    private CoreWebView2Controller? _lyricsWebViewController;
-    private EventInfo? _lyricsNavigationCompletedEvent;
-    private Delegate? _lyricsNavigationCompletedHandler;
+    private int _lastLineIndex = -1;
+    private string _lastTrackId = string.Empty;
     private string _lastCoverVisualDiagnosticsKey = string.Empty;
     private string? _lastDiagnosticsTrackId;
     private bool? _lastDiagnosticsIsPlaying;
@@ -99,7 +83,6 @@ public partial class MainWindow : Window, IDisposable
     private bool _hasAppliedSettings;
     private bool _isLyricsContentVisible = true;
     private bool _awaitingPlaybackEntryFrame;
-    private bool _hasReportedWebViewControllerMonitoringFailure;
     private int _displayLayoutRefreshPending;
     private int _isDisposed;
     private bool _windowRecreationRequested;
@@ -120,12 +103,13 @@ public partial class MainWindow : Window, IDisposable
         Action openSettings, Action toggleTranslation)
     {
         InitializeComponent();
-        _backgroundSampler = new(ExecuteWebScriptAsync);
+        LyricsSurfaceHost.Children.Add(_surface);
+        _backgroundSampler = new(_surface);
+        _surface.PanelTriggered += OnCoverClick;
         _displayDiagnostics = new LyricsDisplayDiagnostics(this);
         _embeddedTaskbarAnchor.AttachmentLost += OnEmbeddedAttachmentLost;
         _regionVisibility = new LyricsRegionVisibilityController(Dispatcher,
-            (generation, phase) => TaskObserver.Observe(ExecuteWebScriptAsync(LyricsWebViewScriptFactory.SetRegionVisibility(
-                generation, phase, TaskbarPlacementService.GetTaskbarEdge(PlacementDisplay))), "lyrics region visibility"),
+            (generation, phase) => _surface.SetRegion(generation, phase, TaskbarPlacementService.GetTaskbarEdge(PlacementDisplay)),
             (visible, interactive) =>
             {
                 RootBorder.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
@@ -134,10 +118,15 @@ public partial class MainWindow : Window, IDisposable
                 if (visible) UpdateLayout();
                 if (!interactive) CloseControlPanel();
             });
+        _surface.RegionCompleted += _regionVisibility.Complete;
         _compositionRoot = compositionRoot;
         _floatingPlacement = compositionRoot.CreateFloatingWindowPlacement(this);
         _smartTopmostController = new SmartTopmostController(this);
         InitializeFloatingControls();
+        _surface.BackgroundRequested += sample => TaskObserver.Observe(_backgroundSampler.SampleAsync(_surface, sample,
+            () => _isLyricsContentVisible && _regionVisibility.IsInteractive && _surfaceReady &&
+                !_floatingPlacement.IsDragging && !SystemParameters.HighContrast), "adaptive lyric color");
+
 
         _trackLyricOffsetStore = trackLyricOffsetStore;
         _openSettings = openSettings;
@@ -177,6 +166,14 @@ public partial class MainWindow : Window, IDisposable
     public void ApplySettings(AppSettings settings, bool keepControlPanelOpen = false, bool preserveFloatingPosition = false,
         Rect? floatingResizeAnchor = null)
     {
+        if (_windowRecreationRequested || Volatile.Read(ref _isDisposed) != 0) return;
+        if (_currentSettings.UseFloatingWindow && !settings.UseFloatingWindow && IsLoaded)
+        {
+            // A shown floating lyrics surface can go blank after SetParent succeeds.
+            // Attach a fresh HWND before its first paint instead.
+            DetachAndRequestRecreation("Switching from floating to embedded lyrics; requesting a fresh window before attaching.");
+            return;
+        }
         var snapshot = settings.Clone();
         var changes = AppSettingsChangeSet.Create(_currentSettings, snapshot, !_hasAppliedSettings);
         var panelTriggersChanged = _currentSettings.ControlPanelTriggerMethod != snapshot.ControlPanelTriggerMethod ||
@@ -247,7 +244,7 @@ public partial class MainWindow : Window, IDisposable
             LyricsFallbackPresentationPolicy.ShouldSkipLyricSearch(snapshot))
         {
             _lyricSyncService.Reset();
-            _lastWebCurrentLineIndex = -1;
+            _lastLineIndex = -1;
         }
 
         if (changes.SpectrumDisplayChanged)
@@ -285,10 +282,10 @@ public partial class MainWindow : Window, IDisposable
 
         if (changes.VisualStyleChanged || changes.SearchStatusDisplayChanged)
         {
-            PushStyleToWebView(snapshot);
+            PresentStyle(snapshot);
         }
 
-        PushCurrentLyricsToWebView(animateLyricsTransition);
+        PresentLyrics(animateLyricsTransition);
     }
 
     internal void SetDisplayMonitor(DisplayMonitor displayMonitor)
@@ -317,7 +314,7 @@ public partial class MainWindow : Window, IDisposable
         ApplyHostLayout(CreateLayoutMetrics(_currentSettings));
         AnchorToTaskbar();
         AttachToTaskbarHost();
-        PushStyleToWebView(_currentSettings);
+        PresentStyle(_currentSettings);
     }
 
     internal static bool RequiresDisplayReposition(DisplayMonitor? current, DisplayMonitor next) =>
@@ -329,10 +326,10 @@ public partial class MainWindow : Window, IDisposable
 
     internal void ReplayPresentationState()
     {
-        PushStyleToWebView(_currentSettings);
-        PushCurrentLyricsToWebView();
-        PushCoverToWebView();
-        PushSpectrumTuningToWebView(_spectrumTuningSettings);
+        PresentStyle(_currentSettings);
+        PresentLyrics();
+        PresentCover();
+        PresentSpectrumTuning(_spectrumTuningSettings);
     }
 
     private DisplayMonitor? PlacementDisplay => _currentSettings.UseFloatingWindow ? _floatingPlacement.Display ?? _displayMonitor : _displayMonitor;
@@ -376,9 +373,6 @@ public partial class MainWindow : Window, IDisposable
             _primaryTextColor = Media.Colors.White;
         }
 
-        _secondaryTextColor = ForegroundColorPolicy.CreateSecondaryColor(_primaryTextColor);
-        _translationTextColor = ForegroundColorPolicy.CreateTranslationColor(_primaryTextColor);
-        // Keep the WPF host transparent; the WebView draws the optional surface.
         RootBorder.Background = keepControlPanelOpen
             ? new Media.SolidColorBrush(Media.Color.FromArgb(1, 0, 0, 0)) : Media.Brushes.Transparent;
         RootBorder.BorderBrush = Media.Brushes.Transparent;
@@ -414,7 +408,7 @@ public partial class MainWindow : Window, IDisposable
             : new Thickness(metrics.LayoutHorizontalPadding, 0, 0, 0);
         CoverHitSurface.Visibility = _currentSettings.ShowCover ? Visibility.Visible : Visibility.Collapsed;
         LyricsControlPanelInputSurface.Apply(LyricsHitSurface, _currentSettings, metrics);
-        LyricsWebHost.Margin = new Thickness(0, 0, 0, -metrics.ViewportDescenderBuffer);
+        LyricsSurfaceHost.Margin = new Thickness(0, 0, 0, -metrics.ViewportDescenderBuffer);
     }
 
     private void RebuildLyricSyncService(AppSettings settings)
@@ -464,7 +458,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
         var hover = activation == ControlPanelActivation.Hover;
-        // A source click can deactivate the panel before its WebView message arrives.
+        // A source click can deactivate the panel before its click handler runs.
         // Consume that click while the exit animation is already in progress.
         if (!hover && _controlPanelWindow is { IsClosing: true }) return;
         if (_controlPanelWindow is { IsClosing: false } currentPanel && (currentPanel.IsVisible || currentPanel.IsOpening))
@@ -537,46 +531,26 @@ public partial class MainWindow : Window, IDisposable
         _lastControlPanelClosedUtc = DateTimeOffset.UtcNow;
     }
 
-    private void SetPrimaryControlPanelOpen(bool open)
-    {
-        if (_isWebViewReady && _isWebDocumentReady && !_isShowingWebErrorPage)
-        {
-            TaskObserver.Observe(
-                ExecuteWebScriptAsync(LyricsWebViewScriptFactory.SetControlPanelOpen(open)),
-                "lyrics cover panel state");
-        }
-    }
+    private void SetPrimaryControlPanelOpen(bool open) => _surface.SetPanelOpen(open);
 
-    private void OnCoverClick(LyricsCoverClickBounds click, ControlPanelTriggerArea area, ControlPanelActivation activation)
+    private void OnCoverClick(Rect bounds, ControlPanelTriggerArea area, ControlPanelActivation activation)
     {
-        if (_displayMonitor is null || _lyricsWebViewElement is null)
-        {
-            return;
-        }
-
-        var inHost = click.InHost(new Size(_lyricsWebViewElement.ActualWidth, _lyricsWebViewElement.ActualHeight));
-        var topLeft = _lyricsWebViewElement.PointToScreen(inHost.TopLeft);
-        var bottomRight = _lyricsWebViewElement.PointToScreen(inHost.BottomRight);
-        Log.Diagnostic("CONTROL_PANEL", "Primary cover click received by WebView");
-        ToggleControlPanelNear(new Rect(topLeft, bottomRight), PlacementDisplay!, SetPrimaryControlPanelOpen, this, area, activation);
+        if (PlacementDisplay is { } display)
+            ToggleControlPanelNear(bounds, display, SetPrimaryControlPanelOpen, this, area, activation);
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        TaskObserver.Observe(InitializeLyricsWindowAsync(), "lyrics window initialization");
-    }
-
-    private async Task InitializeLyricsWindowAsync()
-    {
-        if (Volatile.Read(ref _isDisposed) != 0) return;
+        if (Volatile.Read(ref _isDisposed) != 0 || _surfaceReady) return;
         AnchorToTaskbar();
         AttachToTaskbarHost();
-        await EnsureLyricsWebViewReadyAsync();
-        if (Volatile.Read(ref _isDisposed) != 0) return;
-        ApplySpectrumTuning(_spectrumTuningSettings);
-        PushCurrentLyricsToWebView();
+        _surfaceReady = true;
+        _regionVisibility.OnSurfaceReady();
+        ReplayPresentationState();
+        _backgroundSampler.ReplayPanelHold();
         _timer.Start();
         UpdateSpectrumCaptureState();
+        RecordDisplayDiagnostics("SurfaceReady", capture: true);
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -675,17 +649,9 @@ public partial class MainWindow : Window, IDisposable
             source.RemoveHook(WndProc);
         }
 
-        DetachWebViewMessageHandler();
-        DetachLyricsWebViewController();
-        DetachWebViewNavigationHandler();
-        _isWebViewReady = false;
-        _isWebDocumentReady = false;
-        _pendingSpectrumValuesJson = null;
-        var webViewControl = _lyricsWebViewControl;
-        _lyricsWebViewControl = null;
-        _lyricsWebViewElement = null;
-        LyricsWebHost.Children.Clear();
-        (webViewControl as IDisposable)?.Dispose();
+        _surfaceReady = false;
+        _surface.Dispose();
+        LyricsSurfaceHost.Children.Clear();
 
         _lyricSyncService.Dispose();
         _localMediaCoverProvider?.Dispose();
@@ -751,7 +717,7 @@ public partial class MainWindow : Window, IDisposable
         if (Dispatcher.HasShutdownStarted) return;
         Dispatcher.BeginInvoke(() =>
         {
-            if (Volatile.Read(ref _isDisposed) == 0) PushStyleToWebView(_currentSettings);
+            if (Volatile.Read(ref _isDisposed) == 0) PresentStyle(_currentSettings);
         });
     }
 
@@ -826,7 +792,7 @@ public partial class MainWindow : Window, IDisposable
                 if (visibilityTransition.PresentationChanged)
                 {
                     ApplyNoPlaybackPresentation(visibilityTransition);
-                    PushCurrentLyricsToWebView(visibilityTransition.EnteredNoPlayback);
+                    PresentLyrics(visibilityTransition.EnteredNoPlayback);
                 }
 
                 return;
@@ -879,8 +845,8 @@ public partial class MainWindow : Window, IDisposable
                 : searching ? fallbackRules.Searching
                 : frame.IsPureMusic ? fallbackRules.Instrumental
                 : IsLyricsNotFoundFrame(frame) ? fallbackRules.NotFound : null;
-            _lastWebCurrentLineIndex = fallback is null ? frame.CurrentLineIndex : -1;
-            _lastWebTrackId = snapshot.Track is null
+            _lastLineIndex = fallback is null ? frame.CurrentLineIndex : -1;
+            _lastTrackId = snapshot.Track is null
                 ? string.Empty
                 : LyricSyncService.BuildStableTrackIdentity(snapshot.Track);
 
@@ -916,7 +882,7 @@ public partial class MainWindow : Window, IDisposable
                 fallback is null && frame.HasTrackTranslation,
                 frame.LineProgress,
                 wordScanProgress);
-            PushCurrentLyricsToWebView(isPlaybackFrame: true);
+            PresentLyrics(isPlaybackFrame: true);
         }
         catch (Exception ex)
         {
@@ -932,7 +898,7 @@ public partial class MainWindow : Window, IDisposable
             _isCurrentPlaybackPlaying = false;
             _lyricsPresentationScene = LyricsPresentationScene.Message;
             UpdateSpectrumCaptureState();
-            PushCurrentLyricsToWebView(isPlaybackFrame: true);
+            PresentLyrics(isPlaybackFrame: true);
             Debug.WriteLine(ex);
         }
         finally
@@ -967,7 +933,7 @@ public partial class MainWindow : Window, IDisposable
         }
         _audioSpectrumService.ApplyTuning(snapshot);
         _spectrumTimer.Interval = TimeSpan.FromMilliseconds(Math.Clamp(snapshot.UpdateIntervalMs, 16, 100));
-        PushSpectrumTuningToWebView(snapshot);
+        PresentSpectrumTuning(snapshot);
     }
 
     public void SetSpectrumPreviewEnabled(bool enabled)
@@ -1040,7 +1006,7 @@ public partial class MainWindow : Window, IDisposable
             return LyricsPresentationScene.Searching;
         }
 
-        return _lastWebCurrentLineIndex >= 0
+        return _lastLineIndex >= 0
             ? LyricsPresentationScene.Lyrics
             : LyricsPresentationScene.Message;
     }
@@ -1095,7 +1061,7 @@ public partial class MainWindow : Window, IDisposable
         PublishSpectrumDiagnostics(bars, captureDiagnostics);
         if (shouldRenderLyricsSpectrum)
         {
-            PushSpectrumToWebView(bars);
+            PresentSpectrum(bars);
         }
     }
 
@@ -1223,7 +1189,7 @@ public partial class MainWindow : Window, IDisposable
             _currentCoverFallbackIconDataUri = string.Empty;
             _lastPushedFallbackCoverIdentity = string.Empty;
             LogCoverVisualState(coverIdentity, "SMTC", bytes.Length, DetectImageMimeType(bytes));
-            PushCoverToWebView();
+            PresentCover();
             return;
         }
 
@@ -1242,7 +1208,7 @@ public partial class MainWindow : Window, IDisposable
             _lastPushedFallbackCoverIdentity = string.Empty;
             _coverVisualTransition.AcceptArtwork(coverIdentity, localCoverBytes);
             LogCoverVisualState(coverIdentity, "Local", localCoverBytes.Length, DetectImageMimeType(localCoverBytes));
-            PushCoverToWebView();
+            PresentCover();
             return;
         }
 
@@ -1259,12 +1225,12 @@ public partial class MainWindow : Window, IDisposable
             : _coverFallbackIconResolver.Resolve(snapshot.SourceAppUserModelId, snapshot.Track.SourceApp);
         _coverVisualTransition.MarkVisual(coverIdentity);
         LogCoverVisualState(coverIdentity, "Fallback", 0, string.Empty);
-        PushCoverFallbackToWebView(coverIdentity);
+        PresentFallbackCover(coverIdentity);
     }
 
     // The fallback visual is derived from the cover identity, so a repeated push only restarts the
-    // WebView fallback timer and resends the app icon payload.
-    private void PushCoverFallbackToWebView(string coverIdentity)
+    // cover fallback timer and resends the current app icon.
+    private void PresentFallbackCover(string coverIdentity)
     {
         if (string.Equals(coverIdentity, _lastPushedFallbackCoverIdentity, StringComparison.Ordinal))
         {
@@ -1272,7 +1238,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _lastPushedFallbackCoverIdentity = coverIdentity;
-        PushCoverToWebView();
+        PresentCover();
     }
 
     private void LogCoverVisualState(string? trackId, string visualSource, int byteLength, string mime)
@@ -1327,176 +1293,42 @@ public partial class MainWindow : Window, IDisposable
         return cover;
     }
 
-    private async Task EnsureLyricsWebViewReadyAsync()
+    private void PresentLyrics(bool animateTransition = true, bool isPlaybackFrame = false)
     {
-        if (Volatile.Read(ref _isDisposed) != 0 || _isWebViewReady || _isWebViewInitializing)
-        {
-            return;
-        }
+        if (!_surfaceReady || (_awaitingPlaybackEntryFrame && !isPlaybackFrame)) return;
 
-        _isWebViewInitializing = true;
-        try
-        {
-            var webViewControl = EnsureWebViewControlCreated();
-            var webViewUserDataFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "TaskbarLyrics",
-                "WebView2");
-            Directory.CreateDirectory(webViewUserDataFolder);
-            var webViewEnvironment = await CoreWebView2Environment.CreateAsync(
-                browserExecutableFolder: null,
-                userDataFolder: webViewUserDataFolder);
-
-            // Both awaits can finish after Close/Dispose on this dispatcher.
-            // Never initialize a disposed control or reattach its callbacks.
-            if (Volatile.Read(ref _isDisposed) != 0) return;
-
-            TrySetDefaultBackgroundColor(webViewControl, System.Drawing.Color.Transparent);
-            await EnsureCoreWebView2Async(webViewControl, webViewEnvironment);
-            if (Volatile.Read(ref _isDisposed) != 0) return;
-            var coreWebView2 = TryGetCoreWebView2(webViewControl);
-            if (coreWebView2 is not null)
-            {
-                coreWebView2.Settings.IsStatusBarEnabled = false;
-                coreWebView2.Settings.AreDefaultContextMenusEnabled = false;
-                coreWebView2.Settings.AreDevToolsEnabled = false;
-                coreWebView2.Settings.IsZoomControlEnabled = false;
-                coreWebView2.Settings.IsBuiltInErrorPageEnabled = false;
-                AttachWebViewMessageHandler(coreWebView2);
-                AttachLyricsWebViewController(webViewControl);
-            }
-
-            AttachWebViewNavigationHandler(webViewControl);
-            NavigateWebViewToString(GetLyricsWebUiHtml());
-            _isWebViewReady = true;
-            _isShowingWebErrorPage = false;
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine(ex);
-            RecordDisplayDiagnostics($"WebInitializationFailed-{ex.GetType().Name}");
-            _isWebViewReady = false;
-            _isWebDocumentReady = false;
-            _isShowingWebErrorPage = false;
-        }
-        finally
-        {
-            _isWebViewInitializing = false;
-        }
-    }
-
-    private void PushCurrentLyricsToWebView(bool animateTransition = true, bool isPlaybackFrame = false)
-    {
-        if (!_isWebViewReady || !_isWebDocumentReady || _isShowingWebErrorPage ||
-            (_awaitingPlaybackEntryFrame && !isPlaybackFrame))
-        {
-            return;
-        }
-
-        var script = LyricsWebViewScriptFactory.SetLyrics(
-            _currentLine,
-            _nextLine,
-            _lastLineProgress,
-            _lastWebCurrentLineIndex,
-            _lastWebTrackId,
-            _isCurrentFramePureMusic,
-            _isCurrentPlaybackPlaying,
-            _lastWordScanProgress,
-            _currentTranslation,
-            _nextTranslation,
-            _currentSettings.ShowLyricTranslation && _hasTrackTranslation,
-            animateTransition && _regionVisibility.IsInteractive,
-            _lyricsPresentationScene);
-        PublishPresentationCommand("lyrics", script, "lyrics web view update");
+        var frame = new LyricsRenderFrame(_currentLine, _nextLine, Math.Clamp(_lastLineProgress, 0, 1),
+            _lastLineIndex, _lastTrackId, _isCurrentPlaybackPlaying, _lastWordScanProgress,
+            _currentTranslation, _nextTranslation, _currentSettings.ShowLyricTranslation && _hasTrackTranslation,
+            animateTransition && _regionVisibility.IsInteractive, _lyricsPresentationScene);
+        PublishPresentation(surface => surface.Present(frame), isFrame: true);
         _awaitingPlaybackEntryFrame = false;
         _regionVisibility.OnFrameDispatched();
     }
 
-    private void PushCoverToWebView()
+    private void PresentCover()
     {
-        if (!_isWebViewReady || !_isWebDocumentReady || _isShowingWebErrorPage)
-        {
-            return;
-        }
-
-        var script = LyricsWebViewScriptFactory.SetCover(
-            _currentCoverDataUri,
-            "TL",
-            string.Empty,
-            _currentCoverFallbackIconDataUri,
-            _coverVisualTransition.VisualIdentity);
-        PublishPresentationCommand("cover", script, "lyrics cover update");
+        if (!_surfaceReady) return;
+        var uri = _currentCoverDataUri;
+        var icon = _currentCoverFallbackIconDataUri;
+        var identity = _coverVisualTransition.VisualIdentity;
+        PublishPresentation(surface => surface.SetCover(uri, icon, identity));
     }
 
-    private void PushSpectrumToWebView(IReadOnlyList<float> bars)
+    private void PresentSpectrum(IReadOnlyList<float> bars)
     {
-        if (!_isWebViewReady || !_isWebDocumentReady || _isShowingWebErrorPage)
-        {
-            return;
-        }
-
-        var script = LyricsWebViewScriptFactory.SetSpectrum(bars);
-        if (_isSpectrumScriptPending)
-        {
-            _pendingSpectrumValuesJson = script;
-            return;
-        }
-
-        SendSpectrumToWebView(script);
+        if (_surfaceReady) PublishPresentation(surface => surface.SetSpectrum(bars));
     }
 
-    private void PushSpectrumTuningToWebView(SpectrumTuningSettings settings)
+    private void PresentSpectrumTuning(SpectrumTuningSettings settings)
     {
-        if (!_isWebViewReady || !_isWebDocumentReady || _isShowingWebErrorPage)
-        {
-            return;
-        }
-
-        var script = LyricsWebViewScriptFactory.SetSpectrumTuning(settings);
-        PublishPresentationCommand("spectrumTuning", script, "lyrics spectrum tuning update");
+        if (_surfaceReady) PublishPresentation(surface => surface.SetSpectrumTuning(settings));
     }
 
-    private void SendSpectrumToWebView(string script)
+    private void PublishPresentation(Action<NativeLyricsSurface> apply, bool isFrame = false)
     {
-        var task = ExecuteWebScriptAsync(script);
-        if (task is null)
-        {
-            return;
-        }
-
-        _isSpectrumScriptPending = true;
-        PresentationCommandCreated?.Invoke(new LyricsPresentationCommand("spectrum", script));
-        TaskObserver.Observe(CompleteSpectrumScriptAsync(task), "lyrics spectrum update");
-    }
-
-    private void PublishPresentationCommand(string slot, string script, string operation)
-    {
-        PresentationCommandCreated?.Invoke(new LyricsPresentationCommand(slot, script));
-        TaskObserver.Observe(ExecuteWebScriptAsync(script), operation);
-    }
-
-    private async Task CompleteSpectrumScriptAsync(Task scriptTask)
-    {
-        try
-        {
-            await scriptTask.ConfigureAwait(false);
-        }
-        finally
-        {
-            await Dispatcher.InvokeAsync(() =>
-            {
-                _isSpectrumScriptPending = false;
-                var pendingValuesJson = _pendingSpectrumValuesJson;
-                _pendingSpectrumValuesJson = null;
-                if (!string.IsNullOrEmpty(pendingValuesJson) &&
-                    _isWebViewReady &&
-                    _isWebDocumentReady &&
-                    !_isShowingWebErrorPage)
-                {
-                    SendSpectrumToWebView(pendingValuesJson);
-                }
-            });
-        }
+        apply(_surface);
+        PresentationCommandCreated?.Invoke(new LyricsPresentationCommand(apply, isFrame));
     }
 
     private static string BuildCoverDataUri(byte[] bytes)
@@ -1549,452 +1381,17 @@ public partial class MainWindow : Window, IDisposable
         return "image/jpeg";
     }
 
-    private void OnLyricsWebViewNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    private void PresentStyle(AppSettings settings)
     {
-        if (Volatile.Read(ref _isDisposed) != 0) return;
-        _backgroundSampler.Reset();
-        RecordDisplayDiagnostics($"NavigationCompleted-{e.IsSuccess}-{e.WebErrorStatus}");
-        if (!e.IsSuccess)
-        {
-            _isWebDocumentReady = false;
-            if (!_isShowingWebErrorPage)
-            {
-                _isShowingWebErrorPage = true;
-                NavigateWebViewToString(GetLyricsWebErrorHtml($"WebView navigation failed: {e.WebErrorStatus}"));
-            }
-            return;
-        }
-        _isWebDocumentReady = true;
-        if (_lyricsWebViewElement is not null)
-        {
-            _lyricsWebViewElement.Visibility = Visibility.Visible;
-        }
-
-        if (_isShowingWebErrorPage)
-        {
-            return;
-        }
-
-        // The WebView starts hidden to avoid a white native surface. Wait for its
-        // first visible WPF layout before sending content that measures the viewport.
-        Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (Volatile.Read(ref _isDisposed) != 0 || !_isWebDocumentReady || _isShowingWebErrorPage)
-            {
-                return;
-            }
-
-            RefreshLyricsWebViewLayout();
-            _regionVisibility.OnDocumentReady();
-            ReplayPresentationState();
-            _backgroundSampler.ReplayPanelHold();
-            RecordDisplayDiagnostics("DocumentReady", capture: true);
-        }), DispatcherPriority.Loaded);
-    }
-
-    private void AttachWebViewMessageHandler(CoreWebView2 coreWebView2)
-    {
-        DetachWebViewMessageHandler();
-        _lyricsCoreWebView2 = coreWebView2;
-        coreWebView2.WebMessageReceived += OnLyricsWebViewMessageReceived;
-    }
-
-    private void DetachWebViewMessageHandler()
-    {
-        if (_lyricsCoreWebView2 is null)
-        {
-            return;
-        }
-
-        _lyricsCoreWebView2.WebMessageReceived -= OnLyricsWebViewMessageReceived;
-        _lyricsCoreWebView2 = null;
-    }
-
-    private void AttachLyricsWebViewController(object webViewControl)
-    {
-        DetachLyricsWebViewController();
-
-        if (!TryGetLyricsWebViewController(webViewControl, out var controller, out var failureReason))
-        {
-            ReportWebViewControllerMonitoringFailure(webViewControl, failureReason);
-            return;
-        }
-
-        try
-        {
-            controller.ShouldDetectMonitorScaleChanges = true;
-            controller.RasterizationScaleChanged += OnLyricsWebViewRasterizationScaleChanged;
-            _lyricsWebViewController = controller;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
-        {
-            ReportWebViewControllerMonitoringFailure(webViewControl, ex.GetType().Name);
-        }
-    }
-
-    internal static bool TryGetLyricsWebViewController(
-        object webViewControl,
-        out CoreWebView2Controller controller,
-        out string failureReason)
-    {
-        controller = null!;
-        failureReason = string.Empty;
-        try
-        {
-            var webViewBaseField = webViewControl.GetType().GetField(
-                "m_webview2Base",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            var webViewBase = webViewBaseField?.GetValue(webViewControl);
-            var controllerProperty = webViewBase?.GetType().GetProperty(
-                "CoreWebView2Controller",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            if (controllerProperty?.GetValue(webViewBase) is CoreWebView2Controller resolvedController)
-            {
-                controller = resolvedController;
-                return true;
-            }
-
-            failureReason = "ControllerNotExposedByWpfHost";
-            return false;
-        }
-        catch (Exception ex) when (ex is TargetInvocationException or MemberAccessException or InvalidOperationException)
-        {
-            failureReason = ex.GetType().Name;
-            return false;
-        }
-    }
-
-    private void ReportWebViewControllerMonitoringFailure(object webViewControl, string failureReason)
-    {
-        if (_hasReportedWebViewControllerMonitoringFailure)
-        {
-            return;
-        }
-
-        _hasReportedWebViewControllerMonitoringFailure = true;
-        var assemblyVersion = webViewControl.GetType().Assembly.GetName().Version?.ToString() ?? "Unknown";
-        Log.Diagnostic(
-            "DPI-WEBVIEW",
-            $"ControllerMonitoringUnavailable Reason='{failureReason}' WebViewAssemblyVersion='{assemblyVersion}' " +
-            "Fallback='WpfDpiChangedAndDisplaySettingsRefresh'");
-    }
-
-    private void DetachLyricsWebViewController()
-    {
-        if (_lyricsWebViewController is null)
-        {
-            return;
-        }
-
-        _lyricsWebViewController.RasterizationScaleChanged -= OnLyricsWebViewRasterizationScaleChanged;
-        _lyricsWebViewController = null;
-    }
-
-    private void OnLyricsWebViewRasterizationScaleChanged(object? sender, object e)
-    {
-        QueueDisplayLayoutRefresh();
-    }
-
-    private void OnLyricsWebViewMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
-    {
-        try
-        {
-            var message = LyricsWebMessageRouter.Parse(e.TryGetWebMessageAsString());
-            if (LyricsWebMessageRouter.TryGetLyricBackground(message, out var sample))
-            {
-                if (_lyricsWebViewElement is { } webView)
-                    TaskObserver.Observe(_backgroundSampler.SampleAsync(webView, sample,
-                        () => _isLyricsContentVisible && _regionVisibility.IsInteractive &&
-                            _isWebDocumentReady && !_isShowingWebErrorPage && !_floatingPlacement.IsDragging &&
-                            !SystemParameters.HighContrast), "adaptive lyric color");
-                return;
-            }
-            if (LyricsWebMessageRouter.TryGetRegionVisibilityCompleted(message, out var regionGeneration, out var regionVisible))
-            {
-                _regionVisibility.Complete(regionGeneration, regionVisible);
-                return;
-            }
-            if (LyricsWebMessageRouter.TryGetControlPanelTrigger(message, out var click, out var area, out var activation))
-            {
-                OnCoverClick(click, area, activation);
-                return;
-            }
-            if (message?.Payload is not { ValueKind: JsonValueKind.Object } payload ||
-                !string.Equals(message.Type, "coverDecodeError", StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            var messageTrackId = payload.TryGetProperty("trackId", out var trackElement)
-                ? trackElement.GetString() ?? string.Empty
-                : string.Empty;
-            var mime = payload.TryGetProperty("mime", out var mimeElement)
-                ? mimeElement.GetString() ?? string.Empty
-                : string.Empty;
-            var uriLength = payload.TryGetProperty("uriLength", out var lengthElement) && lengthElement.TryGetInt32(out var length)
-                ? length
-                : 0;
-            var generation = payload.TryGetProperty("generation", out var generationElement) && generationElement.TryGetInt32(out var value)
-                ? value
-                : 0;
-            var activeTrack = _currentTrack;
-
-            Log.Diagnostic(
-                "COVER-WEB",
-                $"DecodeFailed MessageTrack='{ToDiagnosticLogValue(messageTrackId)}' " +
-                $"ActiveTrack='{ToDiagnosticLogValue(activeTrack?.Id)}' Source='{ToDiagnosticLogValue(activeTrack?.SourceApp)}' " +
-                $"Title='{ToDiagnosticLogValue(activeTrack?.Title)}' Mime='{ToDiagnosticLogValue(mime)}' " +
-                $"DataUriLength={uriLength} Generation={generation}");
-        }
-        catch (Exception ex)
-        {
-            Log.Diagnostic(
-                "COVER-WEB",
-                $"MessageParseFailed Exception='{ex.GetType().Name}' HResult=0x{ex.HResult:X8} " +
-                $"Message='{ToDiagnosticLogValue(ex.Message)}'");
-        }
-    }
-
-    private void PushStyleToWebView(AppSettings settings)
-    {
-        if (!_isWebViewReady || !_isWebDocumentReady || _isShowingWebErrorPage)
-        {
-            return;
-        }
-
-        var script = LyricsStyleScriptFactory.Create(
-            settings,
-            GetTargetPixelsPerDip(), GetTargetTaskbarBounds());
-        PublishPresentationCommand("style", script, "lyrics style update");
-    }
-
-    private object EnsureWebViewControlCreated()
-    {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _isDisposed) != 0, this);
-        if (_lyricsWebViewControl is not null && _lyricsWebViewElement is not null)
-        {
-            return _lyricsWebViewControl;
-        }
-
-        object control = new WebView2();
-
-        if (control is not FrameworkElement element || control is not UIElement uiElement)
-        {
-            throw new InvalidOperationException("WebView control is not a WPF element.");
-        }
-
-        element.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
-        element.VerticalAlignment = System.Windows.VerticalAlignment.Stretch;
-        element.Focusable = false;
-        element.IsHitTestVisible = true;
-        // A taskbar child may become visible before its first WebView document is ready.
-        // Keep the uninitialized native surface out of the taskbar until it has painted.
-        element.Visibility = Visibility.Hidden;
-
-        LyricsWebHost.Children.Clear();
-        LyricsWebHost.Children.Add(uiElement);
-
-        _lyricsWebViewControl = control;
-        _lyricsWebViewElement = element;
-        return control;
-    }
-
-    private static async Task EnsureCoreWebView2Async(object webViewControl, CoreWebView2Environment environment)
-    {
-        var ensureMethod = webViewControl.GetType().GetMethod(
-            "EnsureCoreWebView2Async",
-            new[] { typeof(CoreWebView2Environment) });
-        if (ensureMethod is null)
-        {
-            throw new MissingMethodException(
-                webViewControl.GetType().FullName,
-                "EnsureCoreWebView2Async");
-        }
-
-        var ensureTask = ensureMethod.Invoke(webViewControl, new object?[] { environment }) as Task;
-        if (ensureTask is null)
-        {
-            throw new InvalidOperationException("EnsureCoreWebView2Async did not return Task.");
-        }
-
-        await ensureTask.ConfigureAwait(true);
-    }
-
-    private static void TrySetDefaultBackgroundColor(object webViewControl, System.Drawing.Color color)
-    {
-        var property = webViewControl.GetType().GetProperty("DefaultBackgroundColor");
-        if (property is null || !property.CanWrite || property.PropertyType != typeof(System.Drawing.Color))
-        {
-            return;
-        }
-
-        property.SetValue(webViewControl, color);
-    }
-
-    private static CoreWebView2? TryGetCoreWebView2(object webViewControl)
-    {
-        var property = webViewControl.GetType().GetProperty("CoreWebView2");
-        return property?.GetValue(webViewControl) as CoreWebView2;
-    }
-
-    private void AttachWebViewNavigationHandler(object webViewControl)
-    {
-        DetachWebViewNavigationHandler();
-        var eventInfo = webViewControl.GetType().GetEvent("NavigationCompleted");
-        if (eventInfo?.EventHandlerType is null)
-        {
-            return;
-        }
-
-        var handlerMethod = GetType().GetMethod(
-            nameof(OnLyricsWebViewNavigationCompleted),
-            BindingFlags.Instance | BindingFlags.NonPublic);
-        if (handlerMethod is null)
-        {
-            return;
-        }
-
-        var handler = Delegate.CreateDelegate(
-            eventInfo.EventHandlerType,
-            this,
-            handlerMethod,
-            throwOnBindFailure: false);
-        if (handler is null)
-        {
-            return;
-        }
-
-        eventInfo.AddEventHandler(webViewControl, handler);
-        _lyricsNavigationCompletedEvent = eventInfo;
-        _lyricsNavigationCompletedHandler = handler;
-    }
-
-    private void DetachWebViewNavigationHandler()
-    {
-        if (_lyricsWebViewControl is null ||
-            _lyricsNavigationCompletedEvent is null ||
-            _lyricsNavigationCompletedHandler is null)
-        {
-            return;
-        }
-
-        _lyricsNavigationCompletedEvent.RemoveEventHandler(_lyricsWebViewControl, _lyricsNavigationCompletedHandler);
-        _lyricsNavigationCompletedEvent = null;
-        _lyricsNavigationCompletedHandler = null;
+        _surface.ApplyStyle(settings, CreateLayoutMetrics(settings));
     }
 
     internal void ReloadForUiLanguage()
     {
-        if (Volatile.Read(ref _isDisposed) != 0)
-        {
-            return;
-        }
-
+        if (Volatile.Read(ref _isDisposed) != 0) return;
         CloseControlPanel(animate: false);
         _smtcTimelineMonitorWindow?.ReloadForUiLanguage();
-        _isWebDocumentReady = false;
-        _isShowingWebErrorPage = false;
-        if (_isWebViewReady)
-        {
-            NavigateWebViewToString(GetLyricsWebUiHtml());
-        }
-    }
-
-    private void NavigateWebViewToString(string html)
-    {
-        if (_lyricsWebViewControl is null)
-        {
-            return;
-        }
-
-        var method = _lyricsWebViewControl.GetType().GetMethod("NavigateToString", new[] { typeof(string) });
-        method?.Invoke(_lyricsWebViewControl, new object?[] { html });
-    }
-
-    private Task? ExecuteWebScriptAsync(string script)
-    {
-        try
-        {
-            if (_lyricsWebViewControl is null)
-            {
-                return null;
-            }
-
-            var method = _lyricsWebViewControl.GetType().GetMethod("ExecuteScriptAsync", new[] { typeof(string) });
-            return method?.Invoke(_lyricsWebViewControl, new object?[] { script }) as Task;
-        }
-        catch (Exception exception)
-        {
-            Log.Error($"Lyrics web script dispatch failed: {exception}");
-            return null;
-        }
-    }
-
-    internal static string GetLyricsWebUiHtml()
-    {
-        try
-        {
-            var lyricsWebDir = Path.Combine(AppContext.BaseDirectory, "Web", "Lyrics");
-            var template = File.ReadAllText(Path.Combine(lyricsWebDir, "index.html"));
-            var style = File.ReadAllText(Path.Combine(lyricsWebDir, "style.css"));
-            var script = Text.CreateWebBootstrap() + "\nwindow.taskbarLyricsI18n.translateDocument();\n" + string.Join(Environment.NewLine, [
-                File.ReadAllText(Path.Combine(lyricsWebDir, "bridge.js")),
-                File.ReadAllText(Path.Combine(lyricsWebDir, "state.js")),
-                File.ReadAllText(Path.Combine(lyricsWebDir, "presentation.js")),
-                File.ReadAllText(Path.Combine(lyricsWebDir, "app.js"))
-            ]);
-
-            return template
-                .Replace("{{COVER_THEME}}", NativeWindowTheme.IsLight ? "light" : "dark", StringComparison.Ordinal)
-                .Replace("{{STYLE_CSS}}", style, StringComparison.Ordinal)
-                .Replace("{{APP_JS}}", script, StringComparison.Ordinal);
-        }
-        catch (Exception ex)
-        {
-            return GetLyricsWebErrorHtml($"Failed to load lyrics web UI: {ex.Message}");
-        }
-    }
-
-    private static string GetLyricsWebErrorHtml(string message)
-    {
-        var safeMessage = System.Net.WebUtility.HtmlEncode(message);
-        return $$"""
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <style>
-    html, body {
-      width: 100%;
-      height: 100%;
-      margin: 0;
-      padding: 0;
-      background: #121212;
-      color: #f8f8f8;
-      font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .error {
-      padding: 8px 10px;
-      font-size: 12px;
-      line-height: 1.25;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      background: rgba(255, 255, 255, 0.06);
-      max-width: 100%;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-  </style>
-</head>
-<body>
-  <div class="error">{{safeMessage}}</div>
-</body>
-</html>
-""";
+        _surface.RefreshAutomationName();
     }
 
     private void AnchorToTaskbar()
@@ -2037,19 +1434,16 @@ public partial class MainWindow : Window, IDisposable
         TaskbarPlacementService.Anchor(this, _currentSettings, PlacementDisplay);
     }
 
-    private void DetachAndRequestRecreation()
+    private void DetachAndRequestRecreation(string reason = "Established embedding left; requesting lyrics window recreation.")
     {
         if (_windowRecreationRequested || Volatile.Read(ref _isDisposed) != 0) return;
         _windowRecreationRequested = true;
         RecordDisplayDiagnostics("RecreationRequested");
         Hide();
-        // Leaving an established cross-process embedding permanently invalidates
-        // this HWND's layered composition surface: the window keeps its content
-        // but DWM never composites it as a top-level window again (verified with
-        // native probes; no style, visibility, or reparent sequence revives it).
-        // Delegate to the host to replace this window with a fresh one.
+        // Cross-process reparenting can leave a valid layered HWND without a composited surface.
+        // Close the retired window through the host and attach with a fresh HWND.
         _embeddedTaskbarAnchor.Detach(keepHidden: true);
-        Log.Diagnostic("EMBED", "Established embedding left; requesting lyrics window recreation.");
+        Log.Diagnostic("EMBED", reason);
         RecreateWindowRequested?.Invoke(this, EventArgs.Empty);
     }
 
@@ -2090,19 +1484,14 @@ public partial class MainWindow : Window, IDisposable
             Width = AppSettings.ClampEffectiveWindowWidth(_currentSettings.GetWindowWidth(), GetTargetWorkAreaWidth());
         ApplyHostLayout(CreateLayoutMetrics(_currentSettings));
         AnchorToTaskbar();
-        RefreshLyricsWebViewLayout();
+        RefreshLyricsSurfaceLayout();
         AttachToTaskbarHost();
-        PushStyleToWebView(_currentSettings);
+        PresentStyle(_currentSettings);
     }
 
-    private void RefreshLyricsWebViewLayout()
+    private void RefreshLyricsSurfaceLayout()
     {
-        if (_lyricsWebViewControl is null || _lyricsWebViewElement is null)
-        {
-            return;
-        }
-
-        _lyricsWebViewElement.InvalidateArrange();
+        _surface.InvalidateArrange();
         UpdateLayout();
     }
 
@@ -2203,8 +1592,8 @@ public partial class MainWindow : Window, IDisposable
         _hasTrackTranslation = false;
         _lastLineProgress = 0;
         _lastWordScanProgress = null;
-        _lastWebCurrentLineIndex = -1;
-        _lastWebTrackId = string.Empty;
+        _lastLineIndex = -1;
+        _lastTrackId = string.Empty;
         _isCurrentFramePureMusic = false;
         _isCurrentPlaybackPlaying = false;
         _lyricsPresentationScene = LyricsPresentationScene.NoPlayback;

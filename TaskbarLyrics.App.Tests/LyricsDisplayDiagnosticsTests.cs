@@ -25,7 +25,7 @@ public sealed partial class FloatingPanelInputTests
                 {
                     window.Dispatcher.VerifyAccess();
                     reads++;
-                    return new(surface, null, null, null, "Test");
+                    return new(surface, null, "Test");
                 }
                 var capture = diagnostics.CaptureAsync("First", Read);
                 Assert.Same(capture, diagnostics.CaptureAsync("Burst", Read));

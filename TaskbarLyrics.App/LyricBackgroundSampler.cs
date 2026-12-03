@@ -10,7 +10,7 @@ internal readonly record struct LyricBackgroundText(Rect Bounds, double Opacity)
 internal sealed record LyricBackgroundRequest(
     Rect Region, IReadOnlyList<LyricBackgroundText> Text, IReadOnlyList<Rect> InkBounds, bool IsSpectrum);
 
-internal sealed class LyricBackgroundSampler(Func<string, Task?> publish)
+internal sealed class LyricBackgroundSampler(NativeLyricsSurface surface)
 {
     private const int InlineBands = 24;
     private const int CrossSamples = 20;
@@ -55,8 +55,7 @@ internal sealed class LyricBackgroundSampler(Func<string, Task?> publish)
     internal void ReplayPanelHold()
     {
         if (HeldDarkText is { } darkText)
-            TaskObserver.Observe(publish(LyricsStyleScriptFactory.SetAdaptiveForeground(
-                darkText, confirming: false, samplingPaused: true)), "hold adaptive lyric color");
+            surface.SetAdaptiveForeground(darkText, confirming: false, samplingPaused: true);
     }
 
     internal void ResumeAfterPanel()
@@ -64,18 +63,17 @@ internal sealed class LyricBackgroundSampler(Func<string, Task?> publish)
         if (!HeldDarkText.HasValue) return;
         HeldDarkText = null;
         _lastSampleTime = 0;
-        TaskObserver.Observe(publish(LyricsStyleScriptFactory.RequestLyricBackgroundSample(resumeSampling: true)),
-            "resume adaptive lyric color");
+        surface.RequestBackgroundSample(resume: true);
     }
 
     public async Task SampleAsync(
-        FrameworkElement webView,
+        FrameworkElement view,
         LyricBackgroundRequest request,
         Func<bool> canSample)
     {
         var now = Environment.TickCount64;
         if (!_enabled || HeldDarkText.HasValue || _sampling || now - _lastSampleTime < MinimumSampleInterval ||
-            !canSample() || !TryGetScreenBounds(webView, out var host))
+            !canSample() || !TryGetScreenBounds(view, out var host))
         {
             return;
         }
@@ -92,21 +90,20 @@ internal sealed class LyricBackgroundSampler(Func<string, Task?> publish)
                 System.Windows.Forms.SystemInformation.VirtualScreen);
             var text = request.Text.Select(line => line with { Bounds = ToScreen(line.Bounds, host) }).ToArray();
             var ink = request.InkBounds.Select(bounds => ToScreen(bounds, host)).ToArray();
-            var scale = System.Windows.Media.VisualTreeHelper.GetDpi(webView).PixelsPerDip;
+            var scale = System.Windows.Media.VisualTreeHelper.GetDpi(view).PixelsPerDip;
             var background = await Task.Run(() => ReadContrast(capture, text, ink, scale, request.IsSpectrum));
             if (!_enabled || _generation != generation || !canSample() ||
-                !TryGetScreenBounds(webView, out var currentHost) || currentHost != host)
+                !TryGetScreenBounds(view, out var currentHost) || currentHost != host)
             {
                 return;
             }
 
             var useDarkText = _policy.Observe(background, Environment.TickCount64, App.IsSystemUiUsingLightTheme());
             var result = (DarkText: useDarkText, Confirming: _policy.IsConfirmingChange);
-            if (result != _published &&
-                publish(LyricsStyleScriptFactory.SetAdaptiveForeground(result.DarkText, result.Confirming)) is { } sent)
+            if (result != _published)
             {
-                await sent;
-                if (_generation == generation) _published = result;
+                surface.SetAdaptiveForeground(result.DarkText, result.Confirming);
+                _published = result;
             }
         }
         finally

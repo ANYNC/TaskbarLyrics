@@ -15,7 +15,7 @@ public sealed class LyricsRegionVisibilityTests
             var surface = (Visible: true, Interactive: true);
             using var controller = new LyricsRegionVisibilityController(Dispatcher.CurrentDispatcher,
                 (generation, phase) => commands.Add((generation, phase)), (visible, interactive) => surface = (visible, interactive));
-            controller.OnDocumentReady();
+            controller.OnSurfaceReady();
             Assert.Equal(LyricsRegionVisibilityPhase.Preparing, controller.Phase);
             Assert.Equal((false, false), surface);
             controller.Complete(commands[^1].Generation, true);
@@ -41,7 +41,7 @@ public sealed class LyricsRegionVisibilityTests
             var surface = (Visible: true, Interactive: true);
             using var controller = new LyricsRegionVisibilityController(Dispatcher.CurrentDispatcher,
                 (generation, phase) => commands.Add((generation, phase)), (visible, interactive) => surface = (visible, interactive));
-            controller.OnDocumentReady();
+            controller.OnSurfaceReady();
             controller.OnFrameDispatched();
             controller.Complete(commands[^1].Generation, true);
             controller.SetVisible(false);
@@ -70,7 +70,7 @@ public sealed class LyricsRegionVisibilityTests
             controller.SetVisible(false);
             Assert.False(visible);
             Assert.Empty(commands);
-            controller.OnDocumentReady();
+            controller.OnSurfaceReady();
             Assert.Equal(LyricsRegionVisibilityPhase.Hidden, commands[^1].Phase);
             controller.OnFrameDispatched();
             controller.SetVisible(false);
@@ -81,7 +81,7 @@ public sealed class LyricsRegionVisibilityTests
             Assert.False(visible);
             controller.Dispose();
             var count = commands.Count;
-            controller.OnDocumentReady();
+            controller.OnSurfaceReady();
             controller.OnFrameDispatched();
             Assert.Equal(count, commands.Count);
         });
@@ -98,7 +98,7 @@ public sealed class LyricsRegionVisibilityTests
             var surface = (Visible: true, Interactive: true);
             using var controller = new LyricsRegionVisibilityController(Dispatcher.CurrentDispatcher,
                 (generation, phase) => commands.Add((generation, phase)), (shown, interactive) => surface = (shown, interactive));
-            controller.OnDocumentReady();
+            controller.OnSurfaceReady();
             controller.OnFrameDispatched();
             if (!visible) controller.SetVisible(false);
             var frame = new DispatcherFrame();
@@ -125,7 +125,7 @@ public sealed class LyricsRegionVisibilityTests
                     if (phase == LyricsRegionVisibilityPhase.Entering) active!.Complete(generation, true);
                 }, (_, _) => { });
             active = controller;
-            controller.OnDocumentReady();
+            controller.OnSurfaceReady();
             controller.OnFrameDispatched();
             Assert.True(controller.IsInteractive);
             var frame = new DispatcherFrame();
@@ -149,25 +149,6 @@ public sealed class LyricsRegionVisibilityTests
             new NativeRect(left - 1920, top - 200, right - 1920, bottom - 200), 1.5);
         var edge = TaskbarPlacementService.GetTaskbarEdge(display);
         Assert.Equal(expected, edge);
-        var script = LyricsWebViewScriptFactory.SetRegionVisibility(7, LyricsRegionVisibilityPhase.Exiting, edge);
-        Assert.Contains("\"version\":1", script);
-        Assert.Contains("\"phase\":\"exiting\"", script);
-        Assert.Contains($"\"edge\":\"{expected}\"", script);
-    }
-
-    [Theory]
-    [InlineData("{\"version\":1,\"type\":\"regionVisibilityCompleted\",\"payload\":{\"generation\":1,\"visible\":true}}", true)]
-    [InlineData("{\"version\":1,\"type\":\"regionVisibilityCompleted\",\"payload\":{\"generation\":2,\"visible\":false}}", true)]
-    [InlineData("{\"version\":2,\"type\":\"regionVisibilityCompleted\",\"payload\":{\"generation\":1,\"visible\":true}}", false)]
-    [InlineData("{\"version\":1,\"type\":\"unknown\",\"payload\":{\"generation\":1,\"visible\":true}}", false)]
-    [InlineData("{\"version\":1,\"type\":\"regionVisibilityCompleted\",\"payload\":{\"generation\":-1,\"visible\":true}}", false)]
-    [InlineData("{\"version\":1,\"type\":\"regionVisibilityCompleted\",\"payload\":{\"generation\":\"1\",\"visible\":true}}", false)]
-    [InlineData("{\"version\":1,\"type\":\"regionVisibilityCompleted\",\"payload\":{\"generation\":1,\"visible\":\"false\"}}", false)]
-    [InlineData("{\"version\":1,\"type\":\"regionVisibilityCompleted\",\"payload\":{}}", false)]
-    [InlineData("{\"version\":1,\"type\":\"regionVisibilityCompleted\",\"payload\":null}", false)]
-    public void CompletionMessagesRequireAValidVersionGenerationAndBoolean(string json, bool expected)
-    {
-        Assert.Equal(expected, LyricsWebMessageRouter.TryGetRegionVisibilityCompleted(LyricsWebMessageRouter.Parse(json), out _, out _));
     }
 
     private static void RunSta(Action action)

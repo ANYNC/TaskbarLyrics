@@ -23,9 +23,12 @@ public sealed partial class FloatingPanelInputTests
             {
                 var parentHandle = new WindowInteropHelper(parent).Handle;
                 var childHandle = new WindowInteropHelper(child).Handle;
+                // Keep the simulated taskbar height independent of the test desktop's window size limit.
                 Assert.True(TaskbarNativeMethods.SetWindowPos(parentHandle, IntPtr.Zero, left, top,
                     (int)(60 * scale), (int)(1000 * scale),
-                    TaskbarNativeMethods.SWP_NOZORDER | TaskbarNativeMethods.SWP_NOACTIVATE));
+                    TaskbarNativeMethods.SWP_NOZORDER | TaskbarNativeMethods.SWP_NOACTIVATE |
+                    TaskbarNativeMethods.SWP_NOSENDCHANGING));
+                Assert.Equal(new Rect(left, top, 60 * scale, 1000 * scale), FloatingLyricsPanelController.GetBounds(parent));
                 SetTaskbarSpaceParent(childHandle, parentHandle);
                 var style = TaskbarNativeMethods.GetWindowLongPtr(childHandle, -16).ToInt64();
                 TaskbarNativeMethods.SetWindowLongPtr(childHandle, -16, new IntPtr((style & ~0x80000000L) | 0x40000000L));

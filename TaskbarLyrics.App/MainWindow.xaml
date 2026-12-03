@@ -34,7 +34,7 @@
             <Border x:Name="LyricsHitSurface"
                     Background="#01000000"
                     Visibility="Collapsed" />
-            <Grid x:Name="LyricsWebHost"
+            <Grid x:Name="LyricsSurfaceHost"
                   HorizontalAlignment="Stretch"
                   VerticalAlignment="Stretch"
                   Margin="0,0,0,-2" />

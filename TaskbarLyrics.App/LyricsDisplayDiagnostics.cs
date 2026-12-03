@@ -2,16 +2,15 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
-using Microsoft.Web.WebView2.Core;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using TaskbarLyrics.Core.Utilities;
 using Drawing = System.Drawing;
 
 namespace TaskbarLyrics.App;
 
-internal sealed record LyricsDisplaySnapshot(FrameworkElement Surface, FrameworkElement? WebElement,
-    CoreWebView2? Core, CoreWebView2Controller? Controller, string State);
+internal sealed record LyricsDisplaySnapshot(FrameworkElement Surface, FrameworkElement? Renderer, string State);
 
-// Opt-in, bounded observations only: never change controller visibility, styles or layout.
 internal sealed class LyricsDisplayDiagnostics : IDisposable
 {
     internal static readonly bool Enabled = Environment.GetEnvironmentVariable("TASKBARLYRICS_DISPLAY_DIAGNOSTICS") == "1";
@@ -76,17 +75,12 @@ internal sealed class LyricsDisplayDiagnostics : IDisposable
                 {
                     var snapshot = readSnapshot();
                     Record($"Snapshot-{pass}", $"Reason={reason} {snapshot.State} " +
-                        $"Surface={DescribeElement(snapshot.Surface)} Web={DescribeElement(snapshot.WebElement)}");
-                    if (snapshot.Controller is { } controller)
-                        Log.Diagnostic("DISPLAY_CONTROLLER", $"Window={Id} Pass={pass} Visible={controller.IsVisible} " +
-                            $"Parent=0x{controller.ParentWindow:X} Bounds={controller.Bounds} " +
-                            $"Scale={controller.RasterizationScale} Zoom={controller.ZoomFactor}");
-                    if (snapshot.Core is not { } core) continue;
-                    var page = await core.ExecuteScriptAsync(ReadPageScript).WaitAsync(TimeSpan.FromSeconds(2), cancellationToken);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    Log.Diagnostic("DISPLAY_PAGE", $"Window={Id} Pass={pass} State={page}");
-                    if (_captureImages && Interlocked.Increment(ref _imageSamples) <= 16)
-                        await CaptureImagesAsync(core, pass, cancellationToken);
+                        $"Surface={DescribeElement(snapshot.Surface)} Renderer={DescribeElement(snapshot.Renderer)}");
+                    if (snapshot.Renderer is NativeLyricsSurface native)
+                        Log.Diagnostic("DISPLAY_RENDERER", $"Window={Id} Pass={pass} {native.Describe()}");
+                    if (_captureImages && snapshot.Renderer is { ActualWidth: > 0, ActualHeight: > 0 } render &&
+                        Interlocked.Increment(ref _imageSamples) <= 16)
+                        await CaptureImagesAsync(render, pass, cancellationToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
                 catch (Exception exception)
@@ -98,13 +92,11 @@ internal sealed class LyricsDisplayDiagnostics : IDisposable
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
     }
 
-    private async Task CaptureImagesAsync(CoreWebView2 core, int pass, CancellationToken cancellationToken)
+    private async Task CaptureImagesAsync(FrameworkElement renderer, int pass, CancellationToken cancellationToken)
     {
         var directory = Path.Combine(Log.GetLogsDirectory(), "DisplayDiagnostics", Session);
         Directory.CreateDirectory(directory);
         var prefix = Path.Combine(directory, $"w{Id}-p{pass}-{DateTime.Now:HHmmssfff}");
-        // CapturePreview owns its stream until the native callback finishes, including
-        // when the diagnostic wait times out or the owning window closes first.
         var hwnd = new WindowInteropHelper(_window).Handle;
         var screenCaptured = false;
         try
@@ -123,21 +115,21 @@ internal sealed class LyricsDisplayDiagnostics : IDisposable
         catch (Exception exception)
         {
             // A monitor may vanish between reading its bounds and copying pixels.
-            // Still collect the independent WebView output for this sample.
+            // Still collect the independent renderer output for this sample.
             Log.Diagnostic("DISPLAY_IMAGE", $"Window={Id} Pass={pass} ScreenFailed={exception.GetType().Name}");
         }
         Log.Diagnostic("DISPLAY_IMAGE", $"Window={Id} Pass={pass} ScreenCaptured={screenCaptured} Prefix='{prefix}'");
-        var png = await CapturePreviewAsync(core).WaitAsync(TimeSpan.FromSeconds(2), cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        await File.WriteAllBytesAsync(prefix + "-web.png", png, cancellationToken);
-        Log.Diagnostic("DISPLAY_IMAGE", $"Window={Id} Pass={pass} WebBytes={png.Length} ScreenCaptured={screenCaptured} Prefix='{prefix}'");
-    }
-
-    private static async Task<byte[]> CapturePreviewAsync(CoreWebView2 core)
-    {
+        var dpi = VisualTreeHelper.GetDpi(renderer);
+        var width = (int)Math.Ceiling(renderer.ActualWidth * dpi.DpiScaleX);
+        var height = (int)Math.Ceiling(renderer.ActualHeight * dpi.DpiScaleY);
+        if (width <= 0 || height <= 0 || (long)width * height > 4_000_000) return;
+        var image = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        image.Render(renderer);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
         using var stream = new MemoryStream();
-        await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
-        return stream.ToArray();
+        encoder.Save(stream);
+        await File.WriteAllBytesAsync(prefix + "-renderer.png", stream.ToArray(), cancellationToken);
     }
 
     private static string DescribeElement(FrameworkElement? element) => element is null ? "Missing" :
@@ -150,27 +142,6 @@ internal sealed class LyricsDisplayDiagnostics : IDisposable
         _shutdown.Cancel();
         _shutdown.Dispose();
     }
-
-    internal const string ReadPageScript = """
-        (() => {
-          const selectors = ['html','body','#layout','.shell','.lyrics-pane','#lyricsLayer','#viewport','#track','#currentLine','#currentLineText','#cover','#coverImage'];
-          return {
-            visibility: document.visibilityState, hidden: document.hidden,
-            viewport: [innerWidth, innerHeight, devicePixelRatio],
-            paint: performance.getEntriesByType('paint').map(e => ({name:e.name, time:e.startTime})),
-            elements: selectors.map(selector => {
-              const el = document.querySelector(selector);
-              if (!el) return {selector, missing:true};
-              const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-              return {selector, rect:[r.x,r.y,r.width,r.height], display:s.display, visibility:s.visibility,
-                opacity:s.opacity, transform:s.transform, clipPath:s.clipPath, overflow:s.overflow,
-                color:s.color, fontSize:s.fontSize, textLength:el.textContent.length,
-                imageComplete:el.complete, naturalWidth:el.naturalWidth,
-                animations:typeof el.getAnimations === 'function' ? el.getAnimations().slice(0,8).map(a => ({state:a.playState,time:a.currentTime})) : []};
-            })
-          };
-        })()
-        """;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct WindowRect
