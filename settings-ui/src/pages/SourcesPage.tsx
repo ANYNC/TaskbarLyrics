@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { createPortal } from "react-dom";
 import { Folder, FolderPlus, Settings, X } from "lucide-react";
 import {
   PlayerIconGlyph,
@@ -14,12 +22,14 @@ import {
 } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { useSettings } from "@/context/SettingsContext";
+import { useSortableFlip } from "@/hooks/useSortableFlip";
 import { postHostMessage } from "@/lib/bridge";
 import { formatText, t } from "@/lib/i18n";
 import {
   buildSourceCatalog,
   formatPlayerOffset,
   getPlayerOffset,
+  type SourceCatalogItem,
 } from "@/lib/sourceCatalog";
 import { cn } from "@/lib/utils";
 
@@ -36,8 +46,6 @@ export function SourcesPage() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetMode, setSheetMode] = useState<"edit" | "add">("edit");
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
-  const [draggedId, setDraggedId] = useState<string | null>(null);
-  const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [orderAnnouncement, setOrderAnnouncement] = useState("");
   const [gridHeight, setGridHeight] = useState<number>(200);
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -104,25 +112,29 @@ export function SourcesPage() {
 
   const enabledCount = sourceCatalog.filter((s) => s.enabled).length;
 
-  const commitReorder = (fromId: string, toId: string) => {
-    if (fromId === toId) return;
-    const fromIdx = sourceCatalog.findIndex((s) => s.id === fromId);
-    const toIdx = sourceCatalog.findIndex((s) => s.id === toId);
-    if (fromIdx < 0 || toIdx < 0) return;
+  const getSourceId = useCallback((item: SourceCatalogItem) => item.id, []);
 
-    const next = [...sourceCatalog];
-    const [moved] = next.splice(fromIdx, 1);
-    next.splice(toIdx, 0, moved);
-    const adapters = next.map((s) => s.adapter);
+  const sourceSortable = useSortableFlip({
+    items: sourceCatalog,
+    getId: getSourceId,
+    axis: "both",
+    enabled: !sheetOpen,
+    overlayScale: 1.025,
+    onCommitOrder: (nextItems, moved, toIdx) => {
+      const adapters = nextItems.map((s) => s.adapter);
+      updateLocalSettings((prev) => ({
+        ...prev,
+        sourceRecognitionOrder: adapters,
+      }));
+      markApplying();
+      postHostMessage({ type: "reorderSources", value: adapters });
+      setOrderAnnouncement(formatText("UI_MovedToPositionOf", moved.name, toIdx + 1, nextItems.length));
+    },
+  });
 
-    updateLocalSettings((prev) => ({
-      ...prev,
-      sourceRecognitionOrder: adapters,
-    }));
-    markApplying();
-    postHostMessage({ type: "reorderSources", value: adapters });
-    setOrderAnnouncement(formatText("UI_MovedToPositionOf", moved.name, toIdx + 1, next.length));
-  };
+  const activeOverlaySource = sourceSortable.overlay
+    ? sourceCatalog.find((s) => s.id === sourceSortable.overlay?.id) ?? null
+    : null;
 
   const removeLocalFolder = (indexToRemove: number) => {
     commitSetting(
@@ -168,50 +180,27 @@ export function SourcesPage() {
             style={{ maxHeight: `${gridHeight}px` }}
             className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] content-start gap-[10px] overflow-x-hidden overflow-y-auto pr-0.5"
           >
-            {sourceCatalog.map((source, idx) => {
+            {sourceSortable.displayItems.map((source, idx) => {
               const offsetLabel = formatPlayerOffset(getPlayerOffset(settings, source));
+              const isDragging = sourceSortable.activeId === source.id;
               return (
                 <article
                   key={source.id}
+                  ref={sourceSortable.setItemRef(source.id)}
                   data-player-card={source.id}
-                  onDragOver={(e) => {
-                    if (!draggedId) return;
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = "move";
-                    if (draggedId !== source.id && dragOverId !== source.id) {
-                      setDragOverId(source.id);
-                    }
-                  }}
-                  onDragLeave={() => {
-                    if (dragOverId === source.id) setDragOverId(null);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (draggedId) commitReorder(draggedId, source.id);
-                    setDraggedId(null);
-                    setDragOverId(null);
-                  }}
+                  data-dragging={isDragging ? "true" : undefined}
                   className={cn(
-                    "grid min-h-[82px] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-[10px] rounded-[var(--radius-sm)] border p-3 transition-[border-color,background-color,box-shadow,transform] duration-150",
-                    source.enabled
-                      ? "border-input bg-accent"
-                      : "border-border bg-background hover:border-input hover:bg-accent",
-                    draggedId === source.id && "scale-[0.98] border-ring opacity-50",
-                    dragOverId === source.id && "border-primary ring-2 ring-primary/35"
+                    "grid min-h-[82px] min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-[10px] rounded-[var(--radius-sm)] border p-3 transition-[border-color,background-color,box-shadow,opacity] duration-150 select-none",
+                    isDragging
+                      ? "border-dashed border-ring/60 bg-accent/35 opacity-35"
+                      : source.enabled
+                        ? "border-input bg-accent"
+                        : "border-border bg-background hover:border-input hover:bg-accent"
                   )}
                 >
                   <button
                     type="button"
-                    draggable
-                    onDragStart={(e) => {
-                      setDraggedId(source.id);
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData("text/plain", source.id);
-                    }}
-                    onDragEnd={() => {
-                      setDraggedId(null);
-                      setDragOverId(null);
-                    }}
+                    onPointerDown={(e) => sourceSortable.handlePointerDown(source.id, e)}
                     onKeyDown={(e) => {
                       if (
                         !e.altKey ||
@@ -221,14 +210,12 @@ export function SourcesPage() {
                       }
                       e.preventDefault();
                       const delta = e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 1;
-                      const targetIdx = idx + delta;
-                      if (targetIdx < 0 || targetIdx >= sourceCatalog.length) return;
-                      commitReorder(source.id, sourceCatalog[targetIdx].id);
+                      sourceSortable.reorderByIndex(idx, idx + delta);
                     }}
                     aria-label={`${t("UI_Drag")} ${source.name} ${t("UI_ToChangePriorityDuringSimultaneousPlayback")}`}
                     aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight"
                     title={t("UI_DragToChangePlayerPriorityOrPressAltArrow")}
-                    className="grid min-w-0 cursor-grab grid-cols-[36px_minmax(0,1fr)] items-center gap-[10px] bg-transparent p-0 text-left outline-none focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring active:cursor-grabbing"
+                    className="grid min-w-0 cursor-grab touch-none grid-cols-[36px_minmax(0,1fr)] items-center gap-[10px] bg-transparent p-0 text-left outline-none focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring active:cursor-grabbing"
                   >
                     <span className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-input bg-secondary">
                       <PlayerIconGlyph
@@ -393,6 +380,49 @@ export function SourcesPage() {
         sourceCatalog={sourceCatalog}
         onOpenChange={setSheetOpen}
       />
+
+      {!sheetOpen && sourceSortable.overlay && activeOverlaySource
+        ? createPortal(
+            <div
+              ref={sourceSortable.setOverlayRef}
+              data-drag-overlay="player"
+              aria-hidden="true"
+              style={{
+                position: "fixed",
+                left: 0,
+                top: 0,
+                width: `${sourceSortable.overlay.width}px`,
+                height: `${sourceSortable.overlay.height}px`,
+                transform: `translate3d(${sourceSortable.overlay.left}px, ${sourceSortable.overlay.top}px, 0) scale(1.025)`,
+              }}
+              className="pointer-events-none z-[100] grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[10px] rounded-[var(--radius-sm)] border border-ring bg-card p-3 shadow-[0_14px_34px_rgba(0,0,0,0.45)] will-change-transform"
+            >
+              <div className="grid min-w-0 grid-cols-[36px_minmax(0,1fr)] items-center gap-[10px]">
+                <span className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-input bg-secondary">
+                  <PlayerIconGlyph
+                    icon={activeOverlaySource.icon}
+                    presetIconId={activeOverlaySource.presetIconId}
+                    presetIconColor={activeOverlaySource.presetIconColor}
+                    className="size-6 rounded-[5px]"
+                  />
+                </span>
+                <span className="grid min-w-0 gap-[3px]">
+                  <strong className="break-words text-[12px] font-semibold text-foreground">
+                    {activeOverlaySource.name}
+                  </strong>
+                  <small className="break-words text-[11px] text-subtle">
+                    {activeOverlaySource.enabled ? t("UI_Enabled") : t("UI_Disabled")} ·{" "}
+                    {formatPlayerOffset(getPlayerOffset(settings, activeOverlaySource))}
+                  </small>
+                </span>
+              </div>
+              <span className="grid size-8 shrink-0 place-items-center rounded-[7px] text-muted-foreground">
+                <Settings className="size-[17px] stroke-[1.7]" />
+              </span>
+            </div>,
+            document.body
+          )
+        : null}
     </div>
   );
 }

@@ -532,6 +532,137 @@ describe("shadcn/ui Settings Pages Integration", () => {
       payload: { key: "localMusicFolders", value: [] },
     });
 
+    // Edit existing player sheet: compatibility details removed, small offset stepper, no provider index badges
+    const qqCard = document.querySelector('[data-player-card="qqmusic"]') as HTMLElement;
+    await user.click(within(qqCard).getAllByRole("button")[1]);
+    const editSheet = screen.getByRole("dialog");
+    expect(within(editSheet).queryByText("兼容性参考")).not.toBeInTheDocument();
+    expect(editSheet.querySelector('[data-size="sm"]')).not.toBeNull();
+    const providerRows = editSheet.querySelectorAll("[data-provider-row]");
+    expect(providerRows.length).toBeGreaterThanOrEqual(4);
+    expect(providerRows[0].textContent).not.toMatch(/^\s*1\b/);
+    // Keyboard reorder inside lyric provider list
+    const firstProviderHandle = within(providerRows[0] as HTMLElement).getByRole("button");
+    firstProviderHandle.focus();
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: { key: "playerLyricProviders:QQMusic" },
+    });
+
+    // Pointer drag reorder inside lyric provider list + cleanup when Sheet closes mid-drag
+    const mockRect = (left: number, top: number, width: number, height: number): DOMRect =>
+      ({
+        left,
+        top,
+        width,
+        height,
+        right: left + width,
+        bottom: top + height,
+        x: left,
+        y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const dispatchPointer = (
+      target: Element | Window,
+      type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
+      init: { button?: number; pointerId?: number; clientX?: number; clientY?: number }
+    ) => {
+      const ev = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: init.button ?? 0,
+        clientX: init.clientX ?? 0,
+        clientY: init.clientY ?? 0,
+      });
+      Object.defineProperty(ev, "pointerId", { value: init.pointerId ?? 1 });
+      fireEvent(target, ev);
+    };
+
+    const currentProviderRows = Array.from(editSheet.querySelectorAll("[data-provider-row]")) as HTMLElement[];
+    currentProviderRows.forEach((row, idx) => {
+      vi.spyOn(row, "getBoundingClientRect").mockImplementation(() => mockRect(100, idx * 46, 300, 40));
+    });
+    const dragRow0Id = currentProviderRows[0].dataset.providerRow;
+    const dragRow1Id = currentProviderRows[1].dataset.providerRow;
+    const dragHandle0 = within(currentProviderRows[0]).getByRole("button");
+    const row0Label = currentProviderRows[0].querySelector("span") as HTMLElement;
+
+    // Dragging on the label text does NOT activate sorting; only the grip handle initiates drag
+    dispatchPointer(row0Label, "pointerdown", { button: 0, pointerId: 10, clientX: 160, clientY: 20 });
+    dispatchPointer(window, "pointermove", { pointerId: 10, clientX: 160, clientY: 66 });
+    expect(document.querySelector('[data-drag-overlay="provider"]')).toBeNull();
+    dispatchPointer(window, "pointerup", { pointerId: 10, clientX: 160, clientY: 66 });
+
+    dispatchPointer(dragHandle0, "pointerdown", { button: 0, pointerId: 1, clientX: 120, clientY: 20 });
+    dispatchPointer(window, "pointermove", { pointerId: 1, clientX: 120, clientY: 66 });
+    expect(document.querySelector('[data-drag-overlay="provider"]')).not.toBeNull();
+    expect(currentProviderRows[1].style.transform).toContain("translate3d");
+
+    dispatchPointer(window, "pointerup", { pointerId: 1, clientX: 120, clientY: 66 });
+    expect(document.querySelector('[data-drag-overlay="provider"]')).toBeNull();
+    expect(currentProviderRows[1].style.transform).toBe("");
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: {
+        key: "playerLyricProviders:QQMusic",
+        value: expect.arrayContaining([
+          expect.objectContaining({ providerId: dragRow1Id }),
+          expect.objectContaining({ providerId: dragRow0Id }),
+        ]),
+      },
+    });
+    const committedProviders = (sent.at(-1)?.payload as { value: Array<{ providerId: string }> }).value;
+    expect(committedProviders[0].providerId).toBe(dragRow1Id);
+    expect(committedProviders[1].providerId).toBe(dragRow0Id);
+
+    // Mid-drag Escape cancels the drag without leaving a floating overlay, and closing the Sheet mid-drag also cleans up
+    const rowsAfterCommit = Array.from(editSheet.querySelectorAll("[data-provider-row]")) as HTMLElement[];
+    rowsAfterCommit.forEach((row, idx) => {
+      vi.spyOn(row, "getBoundingClientRect").mockImplementation(() => mockRect(100, idx * 46, 300, 40));
+    });
+    const dragHandleAgain = within(rowsAfterCommit[0]).getByRole("button");
+    dispatchPointer(dragHandleAgain, "pointerdown", { button: 0, pointerId: 2, clientX: 120, clientY: 20 });
+    dispatchPointer(window, "pointermove", { pointerId: 2, clientX: 120, clientY: 50 });
+    expect(document.querySelector('[data-drag-overlay="provider"]')).not.toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.querySelector('[data-drag-overlay="provider"]')).toBeNull();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    // Start dragging again, then close the Sheet directly mid-drag -> no ghost overlay remains on SourcesPage
+    dispatchPointer(dragHandleAgain, "pointerdown", { button: 0, pointerId: 3, clientX: 120, clientY: 20 });
+    dispatchPointer(window, "pointermove", { pointerId: 3, clientX: 120, clientY: 55 });
+    expect(document.querySelector('[data-drag-overlay="provider"]')).not.toBeNull();
+    const sheetCloseBtn = within(editSheet).getByRole("button", { name: "Close" });
+    fireEvent.click(sheetCloseBtn);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.querySelector('[data-drag-overlay="provider"]')).toBeNull();
+
+    // Pointer drag reorder outer player cards in 2D grid
+    const playerCards = Array.from(document.querySelectorAll("[data-player-card]")) as HTMLElement[];
+    playerCards.forEach((card, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      vi.spyOn(card, "getBoundingClientRect").mockImplementation(() =>
+        mockRect(col * 250, row * 92, 240, 82)
+      );
+    });
+    const firstCardDragBtn = within(playerCards[0]).getAllByRole("button")[0];
+    dispatchPointer(firstCardDragBtn, "pointerdown", { button: 0, pointerId: 4, clientX: 100, clientY: 40 });
+    dispatchPointer(window, "pointermove", { pointerId: 4, clientX: 350, clientY: 40 });
+    expect(document.querySelector('[data-drag-overlay="player"]')).not.toBeNull();
+    dispatchPointer(window, "pointerup", { pointerId: 4, clientX: 350, clientY: 40 });
+    expect(document.querySelector('[data-drag-overlay="player"]')).toBeNull();
+    expect(sent.at(-1)?.type).toBe("reorderSources");
+
+    // Keyboard reorder outer player cards
+    const qqCardAfterPointer = document.querySelector('[data-player-card="qqmusic"]') as HTMLElement;
+    const qqDragBtn = within(qqCardAfterPointer).getAllByRole("button")[0];
+    qqDragBtn.focus();
+    await user.keyboard("{Alt>}{ArrowRight}{/Alt}");
+    expect(sent.at(-1)?.type).toBe("reorderSources");
+
     await user.click(screen.getByRole("button", { name: "添加播放器" }));
     expect(sent.at(-1)?.type).toBe("discoverPlayerSessions");
 

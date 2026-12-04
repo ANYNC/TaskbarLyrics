@@ -9,6 +9,7 @@ interface NumberStepperProps {
   step?: number;
   delta?: number;
   unit?: string;
+  size?: "default" | "sm";
   disabled?: boolean;
   inputAriaLabel: string;
   decreaseLabel: string;
@@ -32,6 +33,7 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberStepperProps>(
       step = 1,
       delta = 1,
       unit,
+      size = "default",
       disabled = false,
       inputAriaLabel,
       decreaseLabel,
@@ -42,6 +44,7 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberStepperProps>(
     },
     ref
   ) {
+    const isSmall = size === "sm";
     const [draft, setDraft] = useState(String(value));
     const innerRef = useRef<HTMLInputElement | null>(null);
 
@@ -67,8 +70,10 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberStepperProps>(
 
     return (
       <div
+        data-size={size}
         className={cn(
-          "inline-flex h-9 min-w-0 items-center overflow-hidden rounded-[var(--radius-sm)] border border-input bg-secondary transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/20",
+          "inline-flex min-w-0 items-center overflow-hidden rounded-[var(--radius-sm)] border border-input bg-secondary transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/20",
+          isSmall ? "h-8" : "h-9",
           disabled && "pointer-events-none opacity-50",
           className
         )}
@@ -78,16 +83,22 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberStepperProps>(
           disabled={disabled || value <= min}
           onClick={() => onCommit(clamp(value - delta, min, max))}
           aria-label={decreaseLabel}
-          className="grid h-full w-9 shrink-0 place-items-center border-r border-border text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40"
+          className={cn(
+            "grid h-full shrink-0 place-items-center border-r border-border text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40",
+            isSmall ? "w-7" : "w-9"
+          )}
         >
-          <Minus className="size-3.5" />
+          <Minus className={isSmall ? "size-3" : "size-3.5"} />
         </button>
 
         <div
           onClick={() => {
             if (!disabled) innerRef.current?.focus();
           }}
-          className="flex h-full min-w-0 flex-1 cursor-text items-center justify-center px-2"
+          className={cn(
+            "flex h-full min-w-0 flex-1 cursor-text items-center justify-center",
+            isSmall ? "px-1.5" : "px-2"
+          )}
         >
           <input
             ref={setInputRef}
@@ -108,13 +119,19 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberStepperProps>(
             }}
             style={unit ? { width: `${Math.max(2, draft.length)}ch` } : undefined}
             className={cn(
-              "h-full border-0 bg-transparent font-mono text-[12px] tabular-nums text-foreground outline-none",
+              "h-full border-0 bg-transparent font-mono tabular-nums text-foreground outline-none",
+              isSmall ? "text-[11.5px]" : "text-[12px]",
               unit ? "max-w-full min-w-[2ch] text-right" : "w-full min-w-[44px] text-center",
               inputClassName
             )}
           />
           {unit ? (
-            <span className="ml-1 shrink-0 text-[11px] text-muted-foreground select-none">
+            <span
+              className={cn(
+                "ml-1 shrink-0 text-muted-foreground select-none",
+                isSmall ? "text-[10.5px]" : "text-[11px]"
+              )}
+            >
               {unit}
             </span>
           ) : null}
@@ -125,9 +142,12 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberStepperProps>(
           disabled={disabled || value >= max}
           onClick={() => onCommit(clamp(value + delta, min, max))}
           aria-label={increaseLabel}
-          className="grid h-full w-9 shrink-0 place-items-center border-l border-border text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40"
+          className={cn(
+            "grid h-full shrink-0 place-items-center border-l border-border text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40",
+            isSmall ? "w-7" : "w-9"
+          )}
         >
-          <Plus className="size-3.5" />
+          <Plus className={isSmall ? "size-3" : "size-3.5"} />
         </button>
       </div>
     );

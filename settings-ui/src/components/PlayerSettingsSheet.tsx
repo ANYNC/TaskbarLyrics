@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   GripVertical,
   Loader2,
@@ -8,7 +9,6 @@ import {
   Upload,
 } from "lucide-react";
 import { NumberStepper } from "@/components/NumberStepper";
-import { PlayerCompatibilityCard } from "@/components/PlayerCompatibilityCard";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,9 +29,9 @@ import {
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { useSettings } from "@/context/SettingsContext";
+import { useSortableFlip } from "@/hooks/useSortableFlip";
 import { postHostMessage } from "@/lib/bridge";
 import { formatText, t } from "@/lib/i18n";
-import { resolveSourceProfile } from "@/lib/playerCompatibility";
 import {
   formatPlayerOffset,
   getLyricProviderDefaults,
@@ -148,7 +148,6 @@ export function PlayerSettingsSheet({
     normalizeLyricProviders(undefined)
   );
   const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
-  const [draggedProviderId, setDraggedProviderId] = useState<string | null>(null);
   const [providerAnnouncement, setProviderAnnouncement] = useState("");
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -289,39 +288,50 @@ export function PlayerSettingsSheet({
     return normalizeLyricProviders(settings?.playerLyricProviders?.[source.adapter], source.adapter);
   }, [mode, newPlayerProviders, settings?.playerLyricProviders, source]);
 
-  const commitProviders = (nextProviders: LyricProviderPreference[]) => {
-    if (mode === "add") {
-      setNewPlayerProviders(nextProviders);
-      return;
-    }
-    if (!source) return;
-    updateLocalSettings((prev) => ({
-      ...prev,
-      playerLyricProviders: {
-        ...(prev.playerLyricProviders ?? {}),
-        [source.adapter]: nextProviders,
-      },
-    }));
-    markApplying();
-    postHostMessage({
-      type: "update",
-      key: `playerLyricProviders:${source.adapter}`,
-      value: nextProviders,
-    });
-  };
+  const commitProviders = useCallback(
+    (nextProviders: LyricProviderPreference[]) => {
+      if (mode === "add") {
+        setNewPlayerProviders(nextProviders);
+        return;
+      }
+      if (!source) return;
+      updateLocalSettings((prev) => ({
+        ...prev,
+        playerLyricProviders: {
+          ...(prev.playerLyricProviders ?? {}),
+          [source.adapter]: nextProviders,
+        },
+      }));
+      markApplying();
+      postHostMessage({
+        type: "update",
+        key: `playerLyricProviders:${source.adapter}`,
+        value: nextProviders,
+      });
+    },
+    [markApplying, mode, source, updateLocalSettings]
+  );
 
-  const reorderProvider = (fromId: string, toId: string) => {
-    if (fromId === toId) return;
-    const fromIdx = currentProviders.findIndex((p) => p.providerId === fromId);
-    const toIdx = currentProviders.findIndex((p) => p.providerId === toId);
-    if (fromIdx < 0 || toIdx < 0) return;
-    const next = [...currentProviders];
-    const [moved] = next.splice(fromIdx, 1);
-    next.splice(toIdx, 0, moved);
-    commitProviders(next);
-    const label = providerDefaults.find((d) => d.providerId === fromId)?.name ?? fromId;
-    setProviderAnnouncement(formatText("UI_MovedToPositionOf", label, toIdx + 1, next.length));
-  };
+  const getProviderId = useCallback((item: LyricProviderPreference) => item.providerId, []);
+
+  const providerSortable = useSortableFlip({
+    items: currentProviders,
+    getId: getProviderId,
+    axis: "y",
+    enabled: open,
+    overlayScale: 1.02,
+    onCommitOrder: (nextProviders, movedItem, toIndex) => {
+      commitProviders(nextProviders);
+      const label =
+        providerDefaults.find((d) => d.providerId === movedItem.providerId)?.name ??
+        movedItem.providerId;
+      setProviderAnnouncement(formatText("UI_MovedToPositionOf", label, toIndex + 1, nextProviders.length));
+    },
+  });
+
+  useEffect(() => {
+    providerSortable.cancelDrag();
+  }, [open, mode, source?.id, providerSortable.cancelDrag]);
 
   const commitPlayerOffset = (rawVal: number) => {
     if (!source) return;
@@ -462,11 +472,9 @@ export function PlayerSettingsSheet({
 
   const awaitingSession = mode === "add" && !selectedSessionId;
   const currentOffset = source ? getPlayerOffset(settings, source) : 0;
-  const compatibilityProfileId = source
-    ? source.custom
-      ? resolveSourceProfile(source.adapter)
-      : source.id
-    : "other";
+  const activeOverlayProvider = providerSortable.overlay
+    ? currentProviders.find((p) => p.providerId === providerSortable.overlay?.id) ?? null
+    : null;
 
   return (
     <>
@@ -498,13 +506,6 @@ export function PlayerSettingsSheet({
           </SheetHeader>
 
           <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
-            {/* Compatibility reference (Edit mode) */}
-            {mode === "edit" && source ? (
-              <PlayerCompatibilityCard
-                playerId={compatibilityProfileId}
-                onOpenLink={(url) => postHostMessage({ type: "openExternalLink", value: url })}
-              />
-            ) : null}
 
             {/* Media Sessions Discovery (Add mode) */}
             {mode === "add" ? (
@@ -719,13 +720,13 @@ export function PlayerSettingsSheet({
 
             {/* Per-player Lyric Sync Offset (Edit mode) */}
             {mode === "edit" && source ? (
-              <section className="flex flex-col gap-3 rounded-[var(--radius)] border border-border bg-background p-3.5">
+              <section className="flex flex-col gap-2.5 rounded-[var(--radius)] border border-border bg-background p-3.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex flex-col gap-0.5">
-                    <strong className="text-sm font-medium">
+                    <strong className="text-[13px] font-semibold">
                       {t("UI_LyricSynchronizationOffset")}
                     </strong>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-[11px] leading-[1.45] text-muted-foreground">
                       {t("UI_PositiveValuesAdvanceLyricsNegativeValuesDelayThem")}
                     </span>
                   </div>
@@ -736,6 +737,7 @@ export function PlayerSettingsSheet({
 
                 <div className="flex flex-wrap items-center gap-2">
                   <NumberStepper
+                    size="sm"
                     value={currentOffset}
                     min={-5000}
                     max={5000}
@@ -746,13 +748,14 @@ export function PlayerSettingsSheet({
                     decreaseLabel={t("UI_DelayBy100Milliseconds")}
                     increaseLabel={t("UI_AdvanceBy100Milliseconds")}
                     onCommit={commitPlayerOffset}
-                    className="w-[172px]"
+                    className="w-[144px]"
                   />
 
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
+                    className="h-8"
                     disabled={currentOffset === source.defaultOffset}
                     onClick={() => commitPlayerOffset(source.defaultOffset)}
                   >
@@ -764,69 +767,56 @@ export function PlayerSettingsSheet({
             ) : null}
 
             {/* Online Lyric Provider Trust Order */}
-            <section className="flex flex-col gap-3 rounded-[var(--radius)] border border-border bg-background p-3.5">
+            <section className="flex flex-col gap-2.5 rounded-[var(--radius)] border border-border bg-background p-3.5">
               <div className="flex flex-col gap-0.5">
-                <strong className="text-sm font-medium">{t("UI_OnlineLyricSourceTrustOrder")}</strong>
-                <span className="text-xs text-muted-foreground">
+                <strong className="text-[13px] font-semibold">
+                  {t("UI_OnlineLyricSourceTrustOrder")}
+                </strong>
+                <span className="text-[11px] leading-[1.45] text-muted-foreground">
                   {t("UI_DragHandlesOnTheLeftToSortTrustedSources")}
                 </span>
               </div>
 
               <div className="flex flex-col gap-1.5" aria-label={t("UI_OnlineLyricSourceTrustOrder")}>
-                {currentProviders.map((item, idx) => {
+                {providerSortable.displayItems.map((item, idx) => {
                   const providerName =
                     providerDefaults.find((p) => p.providerId === item.providerId)?.name ??
                     item.providerId;
+                  const isDragging = providerSortable.activeId === item.providerId;
                   return (
                     <div
                       key={item.providerId}
-                      draggable
-                      onDragStart={(e) => {
-                        setDraggedProviderId(item.providerId);
-                        e.dataTransfer.effectAllowed = "move";
-                        e.dataTransfer.setData("text/plain", item.providerId);
-                      }}
-                      onDragOver={(e) => {
-                        if (!draggedProviderId) return;
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = "move";
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        if (draggedProviderId) {
-                          reorderProvider(draggedProviderId, item.providerId);
-                        }
-                        setDraggedProviderId(null);
-                      }}
-                      onDragEnd={() => setDraggedProviderId(null)}
+                      ref={providerSortable.setItemRef(item.providerId)}
+                      data-provider-row={item.providerId}
+                      data-dragging={isDragging ? "true" : undefined}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-[var(--radius-sm)] border border-border bg-muted/20 px-2.5 py-2 transition-opacity",
-                        !item.enabled && "opacity-60",
-                        draggedProviderId === item.providerId && "opacity-40"
+                        "flex items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-2 transition-[border-color,background-color,opacity,box-shadow] duration-150 select-none",
+                        isDragging
+                          ? "border-dashed border-ring/60 bg-accent/30 opacity-35"
+                          : "border-border bg-muted/20 hover:border-input hover:bg-muted/35",
+                        !isDragging && !item.enabled && "opacity-60"
                       )}
                     >
                       <button
                         type="button"
                         aria-label={`${t("UI_Drag")} ${providerName} ${t("UI_AdjustTrustOrder")}`}
                         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                        onPointerDown={(e) => providerSortable.handlePointerDown(item.providerId, e)}
                         onKeyDown={(e) => {
                           if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
                           e.preventDefault();
                           const targetIdx = idx + (e.key === "ArrowUp" ? -1 : 1);
-                          if (targetIdx < 0 || targetIdx >= currentProviders.length) return;
-                          reorderProvider(item.providerId, currentProviders[targetIdx].providerId);
+                          providerSortable.reorderByIndex(idx, targetIdx);
                         }}
-                        className="cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing"
+                        className="-ml-1 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-[5px] bg-transparent p-0 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring active:cursor-grabbing"
                       >
                         <GripVertical className="size-4" />
                       </button>
 
-                      <span className="flex size-5 shrink-0 items-center justify-center rounded bg-muted font-mono text-[11px] font-medium text-muted-foreground">
-                        {idx + 1}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-xs font-medium">
+                      <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
                         {providerName}
                       </span>
+
                       <Switch
                         size="sm"
                         checked={item.enabled}
@@ -904,6 +894,33 @@ export function PlayerSettingsSheet({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {open && providerSortable.overlay && activeOverlayProvider
+        ? createPortal(
+            <div
+              ref={providerSortable.setOverlayRef}
+              data-drag-overlay="provider"
+              aria-hidden="true"
+              style={{
+                position: "fixed",
+                left: 0,
+                top: 0,
+                width: `${providerSortable.overlay.width}px`,
+                height: `${providerSortable.overlay.height}px`,
+                transform: `translate3d(${providerSortable.overlay.left}px, ${providerSortable.overlay.top}px, 0) scale(1.02)`,
+              }}
+              className="pointer-events-none z-[100] flex items-center gap-2.5 rounded-[var(--radius-sm)] border border-ring bg-card px-2.5 py-2 shadow-[0_12px_28px_rgba(0,0,0,0.42)] will-change-transform"
+            >
+              <GripVertical className="size-4 shrink-0 text-foreground" />
+              <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+                {providerDefaults.find((p) => p.providerId === activeOverlayProvider.providerId)
+                  ?.name ?? activeOverlayProvider.providerId}
+              </span>
+              <Switch size="sm" checked={activeOverlayProvider.enabled} tabIndex={-1} />
+            </div>,
+            document.body
+          )
+        : null}
     </>
   );
 }
