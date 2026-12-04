@@ -1814,23 +1814,72 @@ function clearRollEdgeMask() {
   lyricsLayerEl.style.removeProperty("--roll-fade-bottom-end");
 }
 
+function measureRollLineBounds(lineEl, textEl, maskTop) {
+  if (textEl && textEl.textContent.trim()) {
+    const box = textEl.getBoundingClientRect();
+    const style = window.getComputedStyle(textEl);
+    if (box.height > 0 && Number.isFinite(box.top) && Number.isFinite(box.bottom)) {
+      // Measure the resting line box without its descender padding, before promotion changes its metrics.
+      return {
+        top: box.top + (Number.parseFloat(style.paddingTop) || 0) - maskTop,
+        bottom: box.bottom - (Number.parseFloat(style.paddingBottom) || 0) - maskTop,
+        height: box.height
+      };
+    }
+  }
+
+  if (!lineEl) return null;
+  const lineBox = lineEl.getBoundingClientRect();
+  if (!lineBox || lineBox.height <= 0 || !Number.isFinite(lineBox.top) || !Number.isFinite(lineBox.bottom)) {
+    return null;
+  }
+
+  // When a row is empty right before a roll (e.g. end of track or single-line searching status),
+  // fall back to the row slot's resting text metrics so the entering row is not masked out.
+  const lineStyle = window.getComputedStyle(lineEl);
+  const textStyle = textEl ? window.getComputedStyle(textEl) : null;
+  const padTop = Number.parseFloat(textStyle?.paddingTop) || 0;
+  const padBottom = Number.parseFloat(textStyle?.paddingBottom) || 0;
+  const fontSize = Number.parseFloat(lineStyle.fontSize);
+  const lineHeightPx = typeof lineStyle.lineHeight === "string" && lineStyle.lineHeight.endsWith("px")
+    ? Number.parseFloat(lineStyle.lineHeight)
+    : NaN;
+  const contentHeight = Number.isFinite(lineHeightPx) && lineHeightPx > 0
+    ? lineHeightPx
+    : (Number.isFinite(fontSize) && fontSize > 0 ? fontSize * 1.12 : lineBox.height);
+  const outerHeight = Math.max(padTop + padBottom, Math.min(lineBox.height, contentHeight + padTop + padBottom));
+  const outerTop = ((lineBox.top + lineBox.bottom - outerHeight) / 2) - maskTop;
+  return {
+    top: outerTop + padTop,
+    bottom: outerTop + outerHeight - padBottom,
+    height: outerHeight
+  };
+}
+
 function captureRollEdgeMask() {
   clearRollEdgeMask();
   if (root.classList.contains("vertical-taskbar") || prefersReducedMotion()) return;
   const maskBounds = lyricsLayerEl.getBoundingClientRect();
   if (!Number.isFinite(maskBounds.height) || maskBounds.height <= 0) return;
   const isSingleLine = root.classList.contains("single-line");
-  const texts = isSingleLine ? [currentLineTextEl] : [currentLineTextEl, nextLineTextEl];
-  const bounds = texts.filter(text => text?.textContent.trim()).map(text => {
-    const box = text.getBoundingClientRect();
-    const style = window.getComputedStyle(text);
-    // Measure the resting line box without its descender padding, before promotion changes its metrics.
-    return {
-      top: box.top + (Number.parseFloat(style.paddingTop) || 0) - maskBounds.top,
-      bottom: box.bottom - (Number.parseFloat(style.paddingBottom) || 0) - maskBounds.top,
-      height: box.height
-    };
-  }).filter(box => box.height > 0 && Number.isFinite(box.top) && Number.isFinite(box.bottom));
+  let firstBounds = measureRollLineBounds(currentLineEl, currentLineTextEl, maskBounds.top);
+  let secondBounds = isSingleLine ? null : measureRollLineBounds(nextLineEl, nextLineTextEl, maskBounds.top);
+  if (!isSingleLine && linePitchPx > 0) {
+    if (firstBounds && !secondBounds) {
+      secondBounds = {
+        top: firstBounds.top + linePitchPx,
+        bottom: firstBounds.bottom + linePitchPx,
+        height: firstBounds.height
+      };
+    } else if (!firstBounds && secondBounds) {
+      firstBounds = {
+        top: secondBounds.top - linePitchPx,
+        bottom: secondBounds.bottom - linePitchPx,
+        height: secondBounds.height
+      };
+    }
+  }
+  const bounds = [firstBounds, secondBounds].filter(Boolean);
   if (!bounds.length) return;
   const topGap = Math.max(0, Math.min(maskBounds.height, Math.min(...bounds.map(box => box.top))));
   const bottomEdge = Math.max(topGap, Math.min(maskBounds.height, Math.max(...bounds.map(box => box.bottom))));

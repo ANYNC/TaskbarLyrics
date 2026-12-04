@@ -116,6 +116,53 @@ describe("taskbar line layout", () => {
       dom.window.close();
     });
 
+  it("keeps the second row unmasked when rolling from a single-populated row into two-line lyrics", async () => {
+    const { dom, flushFrames, flushTimers } = await createHarness({ deferAnimationFrames: true });
+    const document = dom.window.document;
+    const lyricsLayer = document.querySelector("#lyricsLayer");
+    const currentText = document.querySelector("#currentLineText");
+    const nextLine = document.querySelector("#nextLine");
+    const nextText = document.querySelector("#nextLineText");
+    const box = (top, bottom) => ({ top, bottom, height: bottom - top, left: 0, right: 200, width: 200 });
+    lyricsLayer.getBoundingClientRect = () => box(100, 140);
+    currentText.getBoundingClientRect = () => box(102, 118);
+    // Empty second row collapses its text span height to 0, while its row slot remains laid out.
+    nextText.getBoundingClientRect = () => box(122, 122);
+    nextLine.getBoundingClientRect = () => box(120, 140);
+    nextLine.style.fontSize = "12.5px";
+    currentText.style.paddingBottom = nextText.style.paddingBottom = "2px";
+
+    const receive = (type, payload) => dom.window.taskbarLyrics.receive({ version: 1, type, payload });
+    receive("style", { singleLine: false });
+    receive("lyrics", {
+      scene: "searching",
+      current: "Landslide - Duce / Courtney Storm",
+      next: " ",
+      currentLineIndex: -1,
+      trackId: "track-next",
+      isPlaying: true,
+      animateTransition: false
+    });
+    receive("lyrics", {
+      scene: "lyrics",
+      current: "Courtney Storm、Duce - Landslide",
+      next: "Written by: Adam Patrick Ducey",
+      currentLineIndex: 0,
+      trackId: "track-next",
+      isPlaying: true
+    });
+
+    // Must cover row 2 (~36px), NOT collapse to row 1's bottom (16px).
+    const bottom = Number.parseFloat(lyricsLayer.style.getPropertyValue("--roll-fade-bottom"));
+    const bottomEnd = Number.parseFloat(lyricsLayer.style.getPropertyValue("--roll-fade-bottom-end"));
+    expect(bottom).toBeGreaterThan(30);
+    expect(bottomEnd).toBeGreaterThanOrEqual(bottom);
+    expect(bottomEnd).toBeLessThanOrEqual(40);
+    flushFrames();
+    flushTimers();
+    dom.window.close();
+  });
+
   it("clamps text bounds to the lyrics layer and clears fade stops when the roll is cancelled", async () => {
     const { dom } = await createHarness({ deferAnimationFrames: true });
     const document = dom.window.document;
