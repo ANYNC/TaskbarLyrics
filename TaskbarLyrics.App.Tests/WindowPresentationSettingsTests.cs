@@ -70,7 +70,16 @@ public sealed class WindowPresentationSettingsTests
             CoverGap = 12,
             CoverCornerRadius = 9,
             ShowCover = false,
+            FontFamily = "Segoe UI",
+            FloatingFontFamily = "Microsoft YaHei UI",
+            FontWeight = "Light",
+            FloatingFontWeight = "Medium",
+            ForegroundColorMode = ForegroundColorMode.Custom,
+            FloatingForegroundColorMode = ForegroundColorMode.Dark,
+            ForegroundColor = "#FF112233",
+            FloatingForegroundColor = "#FF445566",
             ShowTextShadow = true,
+            FloatingShowTextShadow = true,
             LyricsDisplayMode = LyricsDisplayMode.Selected,
             SelectedDisplayIds = ["monitor-A"]
         };
@@ -78,9 +87,11 @@ public sealed class WindowPresentationSettingsTests
         var defaults = JsonSerializer.SerializeToElement(new AppSettings());
         string[] resetKeys = floating
             ? ["FloatingWindowWidth", "FloatingLyricsLayoutScalePercent", "EnableFloatingControlPanel", "ShowFloatingBackground", "ForceAlwaysOnTop", "FloatingWindowLayer",
-                "FloatingPanelBlurAmount", "FloatingPanelBrightness", "FloatingPanelTintOpacity"]
+                "FloatingPanelBlurAmount", "FloatingPanelBrightness", "FloatingPanelTintOpacity",
+                "FloatingFontFamily", "FloatingFontWeight", "FloatingForegroundColorMode", "FloatingForegroundColor", "FloatingShowTextShadow"]
             : ["WindowWidth", "LyricsLayoutScalePercent", "EnableControlPanel", "HorizontalAnchor", "XOffset", "YOffset",
-                "ShowBackground", "BackgroundOpacity", "ShowBorder", "EmbeddedPanelBlurAmount", "EmbeddedPanelBrightness", "EmbeddedPanelTintOpacity"];
+                "ShowBackground", "BackgroundOpacity", "ShowBorder", "EmbeddedPanelBlurAmount", "EmbeddedPanelBrightness", "EmbeddedPanelTintOpacity",
+                "FontFamily", "FontWeight", "ForegroundColorMode", "ForegroundColor", "ShowTextShadow"];
         settings.ResetWindowPresentation(floating);
         foreach (var property in JsonSerializer.SerializeToElement(settings).EnumerateObject())
         {
@@ -139,5 +150,83 @@ public sealed class WindowPresentationSettingsTests
         Assert.False(result.Changed);
         Assert.Equal(100, settings.LyricsLayoutScalePercent);
         Assert.Equal(300, settings.FloatingLyricsLayoutScalePercent);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExistingTextStyleSeedsFloatingOnlyWhenFieldsAreAbsent(bool explicitFloatingFields)
+    {
+        var directory = Path.Combine(AppContext.BaseDirectory, $"text-style-mode-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var path = Path.Combine(directory, "settings.json");
+            var floatingJson = explicitFloatingFields
+                ? ",\"FloatingFontFamily\":\"KaiTi\",\"FloatingFontWeight\":\"Light\",\"FloatingForegroundColorMode\":4,\"FloatingForegroundColor\":\"#FF224466\",\"FloatingShowTextShadow\":false"
+                : string.Empty;
+            File.WriteAllText(
+                path,
+                "{\"FontFamily\":\"Segoe UI\",\"FontWeight\":\"Medium\",\"ForegroundColorMode\":2,\"ForegroundColor\":\"#FF112233\",\"ShowTextShadow\":true" + floatingJson + "}");
+            var store = new SettingsStore(path);
+            var loaded = store.Load();
+
+            Assert.Equal("Segoe UI", loaded.FontFamily);
+            Assert.Equal("Medium", loaded.FontWeight);
+            Assert.Equal(ForegroundColorMode.Custom, loaded.ForegroundColorMode);
+            Assert.Equal("#FF112233", loaded.ForegroundColor);
+            Assert.True(loaded.ShowTextShadow);
+
+            Assert.Equal(explicitFloatingFields ? "KaiTi" : "Segoe UI", loaded.FloatingFontFamily);
+            Assert.Equal(explicitFloatingFields ? "Light" : "Medium", loaded.FloatingFontWeight);
+            Assert.Equal(explicitFloatingFields ? ForegroundColorMode.Background : ForegroundColorMode.Custom, loaded.FloatingForegroundColorMode);
+            Assert.Equal(explicitFloatingFields ? "#FF224466" : "#FF112233", loaded.FloatingForegroundColor);
+            Assert.Equal(!explicitFloatingFields, loaded.FloatingShowTextShadow);
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void OnlyActiveTextStyleAppliesToLyrics(bool floating, bool editFloating)
+    {
+        var current = new AppSettings { UseFloatingWindow = floating };
+        var next = current.Clone();
+        if (editFloating)
+        {
+            next.FloatingFontFamily = "KaiTi";
+            next.FloatingFontWeight = "Normal";
+            next.FloatingForegroundColorMode = ForegroundColorMode.Custom;
+            next.FloatingForegroundColor = "#FF22C55E";
+            next.FloatingShowTextShadow = true;
+        }
+        else
+        {
+            next.FontFamily = "Segoe UI";
+            next.FontWeight = "Light";
+            next.ForegroundColorMode = ForegroundColorMode.Dark;
+            next.ForegroundColor = AppSettings.DarkForegroundColor;
+            next.ShowTextShadow = true;
+        }
+
+        var changes = AppSettingsChangeSet.Create(current, next);
+        Assert.Equal(floating == editFloating, changes.VisualStyleChanged);
+        Assert.Equal(floating == editFloating, changes.RequiresLyricsWindowApply);
+
+        var script = LyricsStyleScriptFactory.Create(next, pixelsPerDip: 1.0);
+        if (floating == editFloating)
+        {
+            Assert.Contains(editFloating ? "\"fontFamily\":\"KaiTi\"" : "\"fontFamily\":\"Segoe UI\"", script);
+            Assert.Contains(editFloating ? "\"fontWeight\":\"Normal\"" : "\"fontWeight\":\"Light\"", script);
+            Assert.Contains("\"textShadow\":\"0 1px 3px rgba(0, 0, 0, 0.2)\"", script);
+        }
+        else
+        {
+            Assert.Contains($"\"fontFamily\":\"{AppSettings.BundledFontFamily}\"", script);
+            Assert.Contains("\"textShadow\":\"none\"", script);
+        }
     }
 }

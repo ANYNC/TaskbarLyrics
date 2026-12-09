@@ -39,7 +39,12 @@ public sealed class LyricsStyleScriptFactoryTests
     [InlineData(true, true, "0 1px 3px rgba(0, 0, 0, 0.2)")]
     public void CreatePreservesShadowSwitchWithSharedBlur(bool floating, bool enabled, string expected)
     {
-        var settings = new AppSettings { UseFloatingWindow = floating, ShowTextShadow = enabled };
+        var settings = new AppSettings
+        {
+            UseFloatingWindow = floating,
+            ShowTextShadow = !floating && enabled,
+            FloatingShowTextShadow = floating && enabled
+        };
         var script = LyricsStyleScriptFactory.Create(settings, 1);
         Assert.Contains($"\"textShadow\":\"{expected}\"", script);
     }

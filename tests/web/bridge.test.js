@@ -8,8 +8,8 @@ const settingsPages = ["gettingStarted", "sources", "shortcuts", "lyrics", "trac
 const persistedSettings = [
   "enableLocalLyrics", "localMusicFolders", "enableGlobalMediaHotkeys", "showLyricsOnStartup", "autoHideWhenNoPlayback",
   "showLyricTranslation", "enableWordScanning", "lyricsLayoutScalePercent", "fontSize", "showCover", "singleLineLyrics",
-  "enableControlPanel", "controlPanelTriggerMethod", "controlPanelTriggerCover", "controlPanelTriggerLyrics", "enableFloatingControlPanel", "floatingPanelBrightness", "floatingPanelTintOpacity", "floatingPanelBlurAmount", "embeddedPanelBrightness", "embeddedPanelTintOpacity", "embeddedPanelBlurAmount", "coverPosition", "coverSize", "coverGap", "coverCornerRadius", "fontFamily", "fontWeight", "lyricsTextAlignment", "foregroundColorMode",
-  "showTextShadow", "toolWindowTheme", "showBackground", "showFloatingBackground", "backgroundOpacity", "showBorder", "windowWidth",
+  "enableControlPanel", "controlPanelTriggerMethod", "controlPanelTriggerCover", "controlPanelTriggerLyrics", "enableFloatingControlPanel", "floatingPanelBrightness", "floatingPanelTintOpacity", "floatingPanelBlurAmount", "embeddedPanelBrightness", "embeddedPanelTintOpacity", "embeddedPanelBlurAmount", "coverPosition", "coverSize", "coverGap", "coverCornerRadius", "fontFamily", "floatingFontFamily", "fontWeight", "floatingFontWeight", "lyricsTextAlignment", "foregroundColorMode", "floatingForegroundColorMode",
+  "showTextShadow", "floatingShowTextShadow", "toolWindowTheme", "showBackground", "showFloatingBackground", "backgroundOpacity", "showBorder", "windowWidth",
   "taskbarAvoidanceEnabled", "taskbarXAnchorPercent", "taskbarYAnchorPercent", "floatingWindowLayer", "startWithWindows"
 ];
 
@@ -817,16 +817,17 @@ describe("settings WebView bridge", () => {
       expect(control.closest(".embedded-window-mode-settings")).not.toBeNull();
       expect(control.disabled).toBe(floating);
     }
-    for (const key of ["embeddedPanelBlurAmount", "embeddedPanelBrightness", "embeddedPanelTintOpacity"]) {
+    for (const key of ["embeddedPanelBlurAmount", "embeddedPanelBrightness", "embeddedPanelTintOpacity", "fontFamily", "fontWeight", "foregroundColorMode", "showTextShadow"]) {
       const control = document.querySelector(`[data-setting="${key}"]`);
       expect(control.closest(".embedded-window-mode-settings")).not.toBeNull();
       expect(control.disabled).toBe(floating);
     }
-    for (const key of ["floatingPanelBlurAmount", "floatingPanelBrightness", "floatingPanelTintOpacity"]) {
+    for (const key of ["floatingPanelBlurAmount", "floatingPanelBrightness", "floatingPanelTintOpacity", "floatingFontFamily", "floatingFontWeight", "floatingForegroundColorMode", "floatingShowTextShadow"]) {
       const control = document.querySelector(`[data-setting="${key}"]`);
       expect(control.closest(".floating-window-mode-settings")).not.toBeNull();
       expect(control.disabled).toBe(!floating);
     }
+    expect(document.querySelector('[data-display-group="text-style"]')).not.toBeNull();
     for (const key of ["fontFamily", "lyricsTextAlignment"]) {
       expect(document.querySelector(`[data-setting="${key}"]`).closest(".window-mode-card")).toBeNull();
     }
@@ -3430,6 +3431,50 @@ describe("settings WebView bridge", () => {
     color.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     expect(color.getAttribute("aria-invalid")).toBe("false");
     expect(document.querySelector("#foregroundColorError").hidden).toBe(true);
+  });
+
+  it("edits floating text style independently from embedded text style", async () => {
+    const { dom, sent, script } = await createSettingsDom();
+    const document = dom.window.document;
+    dom.window.eval(script);
+    dom.window.settingsApp.receive({
+      version: 1,
+      type: "settingsState",
+      payload: {
+        settings: {
+          useFloatingWindow: true,
+          fontFamily: "Segoe UI",
+          floatingFontFamily: "Source Han Sans SC",
+          fontWeight: "Normal",
+          floatingFontWeight: "Bold",
+          foregroundColorMode: "Dark",
+          foregroundColor: "#FF111827",
+          floatingForegroundColorMode: "Custom",
+          floatingForegroundColor: "#FF224466",
+          showTextShadow: false,
+          floatingShowTextShadow: true
+        },
+        fonts: [
+          { value: "Source Han Sans SC", label: "Source Han Sans SC" },
+          { value: "Segoe UI", label: "Segoe UI" }
+        ]
+      }
+    });
+
+    const floatingShadow = document.querySelector('[data-setting="floatingShowTextShadow"]');
+    expect(floatingShadow.checked).toBe(true);
+    expect(floatingShadow.disabled).toBe(false);
+    expect(document.querySelector('[data-setting="showTextShadow"]').disabled).toBe(true);
+
+    const floatingColorInput = document.querySelector('[data-color-text="floatingForegroundColor"]');
+    expect(floatingColorInput.value).toBe("#224466");
+    floatingColorInput.value = "#AABBCC";
+    floatingColorInput.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    expect(sent.at(-1)).toEqual({
+      version: 1,
+      type: "update",
+      payload: { key: "floatingForegroundColor", value: "#FFAABBCC" }
+    });
   });
 
   it("normalizes invalid lyrics text alignment to left and posts only supported values", async () => {

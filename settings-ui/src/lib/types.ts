@@ -189,11 +189,17 @@ export interface SettingsState {
   coverPosition?: "Left" | "Right";
   lyricsTextAlignment?: "Left" | "Center" | "Right";
   fontFamily?: string;
+  floatingFontFamily?: string;
   fontWeight?: string;
+  floatingFontWeight?: string;
   foregroundColorMode?: "System" | "Background" | "Dark" | "Light" | "Custom";
+  floatingForegroundColorMode?: "System" | "Background" | "Dark" | "Light" | "Custom";
   foregroundColor?: string;
+  floatingForegroundColor?: string;
   customForegroundColor?: string;
+  customFloatingForegroundColor?: string;
   showTextShadow?: boolean;
+  floatingShowTextShadow?: boolean;
   lyricsDisplayMode?: "All" | "Selected";
   selectedDisplayIds?: string[];
   availableDisplays?: DisplayMonitorInfo[];

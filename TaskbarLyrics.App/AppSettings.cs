@@ -364,11 +364,27 @@ public sealed class AppSettings
 
     public string FontFamily { get; set; } = DefaultFontFamily;
 
+    public string FloatingFontFamily { get; set; } = DefaultFontFamily;
+
+    public string GetFontFamily() => UseFloatingWindow ? FloatingFontFamily : FontFamily;
+
     public string FontWeight { get; set; } = DefaultFontWeight;
+
+    public string FloatingFontWeight { get; set; } = DefaultFontWeight;
+
+    public string GetFontWeight() => UseFloatingWindow ? FloatingFontWeight : FontWeight;
 
     public ForegroundColorMode ForegroundColorMode { get; set; } = ForegroundColorMode.System;
 
+    public ForegroundColorMode FloatingForegroundColorMode { get; set; } = ForegroundColorMode.Background;
+
+    public ForegroundColorMode GetForegroundColorMode() => UseFloatingWindow ? FloatingForegroundColorMode : ForegroundColorMode;
+
     public string ForegroundColor { get; set; } = LightForegroundColor;
+
+    public string FloatingForegroundColor { get; set; } = LightForegroundColor;
+
+    public string GetForegroundColor() => UseFloatingWindow ? FloatingForegroundColor : ForegroundColor;
 
     public bool ShowBackground { get; set; }
 
@@ -377,6 +393,10 @@ public sealed class AppSettings
     public bool ShowBorder { get; set; }
 
     public bool ShowTextShadow { get; set; }
+
+    public bool FloatingShowTextShadow { get; set; }
+
+    public bool GetShowTextShadow() => UseFloatingWindow ? FloatingShowTextShadow : ShowTextShadow;
 
     // Keep the existing persisted name for the embedded presentation.
     public double WindowWidth { get; set; } = DefaultWindowWidth;
@@ -609,6 +629,11 @@ public sealed class AppSettings
             FloatingPanelBlurAmount = defaults.FloatingPanelBlurAmount;
             FloatingPanelBrightness = defaults.FloatingPanelBrightness;
             FloatingPanelTintOpacity = defaults.FloatingPanelTintOpacity;
+            FloatingFontFamily = defaults.FloatingFontFamily;
+            FloatingFontWeight = defaults.FloatingFontWeight;
+            FloatingForegroundColorMode = defaults.FloatingForegroundColorMode;
+            FloatingForegroundColor = defaults.FloatingForegroundColor;
+            FloatingShowTextShadow = defaults.FloatingShowTextShadow;
         }
         else
         {
@@ -631,6 +656,11 @@ public sealed class AppSettings
             ShowBackground = defaults.ShowBackground;
             BackgroundOpacity = defaults.BackgroundOpacity;
             ShowBorder = defaults.ShowBorder;
+            FontFamily = defaults.FontFamily;
+            FontWeight = defaults.FontWeight;
+            ForegroundColorMode = defaults.ForegroundColorMode;
+            ForegroundColor = defaults.ForegroundColor;
+            ShowTextShadow = defaults.ShowTextShadow;
         }
     }
 

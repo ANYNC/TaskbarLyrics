@@ -201,4 +201,29 @@ public sealed class ForegroundColorPolicyTests
         Assert.Equal(ForegroundColorMode.System, settings.ForegroundColorMode);
         Assert.Equal(AppSettings.DarkForegroundColor, settings.ForegroundColor);
     }
+
+    [Fact]
+    public void ApplyStartupAndSystemThemeTrackEmbeddedAndFloatingModesIndependently()
+    {
+        var settings = new AppSettings
+        {
+            UseFloatingWindow = true,
+            ForegroundColorMode = ForegroundColorMode.Custom,
+            ForegroundColor = "#FF336699",
+            FloatingForegroundColorMode = ForegroundColorMode.System,
+            FloatingForegroundColor = AppSettings.LightForegroundColor
+        };
+
+        ForegroundColorPolicy.ApplyStartup(settings, systemUsesLightTheme: true);
+        Assert.Equal(ForegroundColorMode.Custom, settings.ForegroundColorMode);
+        Assert.Equal("#FF336699", settings.ForegroundColor);
+        Assert.Equal(ForegroundColorMode.System, settings.FloatingForegroundColorMode);
+        Assert.Equal(AppSettings.DarkForegroundColor, settings.FloatingForegroundColor);
+        Assert.Equal(AppSettings.DarkForegroundColor, ForegroundColorPolicy.GetRenderColor(settings));
+
+        var changed = ForegroundColorPolicy.ApplySystemTheme(settings, systemUsesLightTheme: false);
+        Assert.True(changed);
+        Assert.Equal(AppSettings.LightForegroundColor, settings.FloatingForegroundColor);
+        Assert.Equal("#FF336699", settings.ForegroundColor);
+    }
 }

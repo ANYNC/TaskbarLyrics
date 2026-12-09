@@ -101,13 +101,13 @@ internal readonly record struct AppSettingsChangeSet(
             current.CoverGap != next.CoverGap ||
             current.CoverCornerRadius != next.CoverCornerRadius ||
             current.GetLyricsLayoutScalePercent() != next.GetLyricsLayoutScalePercent() ||
-            !string.Equals(current.FontFamily, next.FontFamily, StringComparison.Ordinal) ||
-            !string.Equals(current.FontWeight, next.FontWeight, StringComparison.Ordinal) ||
-            current.ForegroundColorMode != next.ForegroundColorMode ||
-            !string.Equals(current.ForegroundColor, next.ForegroundColor, StringComparison.Ordinal) ||
+            !string.Equals(current.GetFontFamily(), next.GetFontFamily(), StringComparison.Ordinal) ||
+            !string.Equals(current.GetFontWeight(), next.GetFontWeight(), StringComparison.Ordinal) ||
+            current.GetForegroundColorMode() != next.GetForegroundColorMode() ||
+            !string.Equals(current.GetForegroundColor(), next.GetForegroundColor(), StringComparison.Ordinal) ||
             (!next.UseFloatingWindow && (current.ShowBackground != next.ShowBackground ||
                 current.BackgroundOpacity != next.BackgroundOpacity || current.ShowBorder != next.ShowBorder)) ||
-            current.ShowTextShadow != next.ShowTextShadow ||
+            current.GetShowTextShadow() != next.GetShowTextShadow() ||
             current.LyricsTextAlignment != next.LyricsTextAlignment ||
             !Equals(current.LyricRollEasing.Normalized(), next.LyricRollEasing.Normalized()) ||
             current.LyricRollDurationMs != next.LyricRollDurationMs ||

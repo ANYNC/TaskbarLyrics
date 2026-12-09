@@ -129,7 +129,7 @@ internal partial class LyricsMirrorWindow : Window, IDisposable
         if (_isDisposed) return;
 
         ApplySettings(_settings, keepControlPanelOpen: true);
-        if (_settings.ForegroundColorMode == ForegroundColorMode.Background && _isWebReady)
+        if (_settings.GetForegroundColorMode() == ForegroundColorMode.Background && _isWebReady)
         {
             TaskObserver.Observe(LyricsWebView.ExecuteScriptAsync(LyricsStyleScriptFactory.RequestLyricBackgroundSample()),
                 "refresh background sample after moving mirror lyrics");
@@ -141,7 +141,7 @@ internal partial class LyricsMirrorWindow : Window, IDisposable
     {
         if (_isDisposed || NeedsWindowReplacement) return;
         _settings = settings.Clone();
-        BackgroundSampler.Configure(_settings.ForegroundColorMode == ForegroundColorMode.Background);
+        BackgroundSampler.Configure(_settings.GetForegroundColorMode() == ForegroundColorMode.Background);
         _floatingPlacement.Configure(_settings);
         if (_floatingPlacement.IsDragging) return;
         var display = DisplayMonitor;

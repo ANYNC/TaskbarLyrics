@@ -190,7 +190,7 @@ public partial class MainWindow : Window, IDisposable
             _compositionRoot.PlayerExtensions.VisibilityChanged(_currentSettings, snapshot);
         _currentSettings = snapshot;
         _controlPanelWindow?.ConfigurePlayerExtensions(snapshot);
-        _backgroundSampler.Configure(snapshot.ForegroundColorMode == ForegroundColorMode.Background);
+        _backgroundSampler.Configure(snapshot.GetForegroundColorMode() == ForegroundColorMode.Background);
         _floatingPlacement.Configure(snapshot);
         _hasAppliedSettings = true;
         var animateLyricsTransition = true;

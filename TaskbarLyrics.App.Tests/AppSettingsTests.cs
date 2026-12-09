@@ -40,7 +40,9 @@ public sealed class AppSettingsTests
     [Fact]
     public void NewSettingsFollowTheSystemForegroundByDefault()
     {
-        Assert.Equal(ForegroundColorMode.System, new AppSettings().ForegroundColorMode);
+        var settings = new AppSettings();
+        Assert.Equal(ForegroundColorMode.System, settings.ForegroundColorMode);
+        Assert.Equal(ForegroundColorMode.Background, settings.FloatingForegroundColorMode);
     }
 
     [Fact]
