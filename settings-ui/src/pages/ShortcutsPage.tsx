@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import { RotateCcw, X } from "lucide-react";
+import { HotkeyRecorderButton } from "@/components/HotkeyRecorderButton";
+import { useHotkeyRecorder } from "@/hooks/useHotkeyRecorder";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -15,37 +17,6 @@ import { postHostMessage } from "@/lib/bridge";
 import { t } from "@/lib/i18n";
 import type { MediaHotkeyDefinition } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const SPECIAL_KEYS: Record<string, string> = {
-  ArrowLeft: "Left",
-  ArrowUp: "Up",
-  ArrowRight: "Right",
-  ArrowDown: "Down",
-  Home: "Home",
-  End: "End",
-  PageUp: "PageUp",
-  PageDown: "PageDown",
-  Insert: "Insert",
-  Delete: "Delete",
-  " ": "Space",
-};
-
-function getRecordedHotkey(event: KeyboardEvent): string | null {
-  const modifiers: string[] = [];
-  if (event.ctrlKey) modifiers.push("Ctrl");
-  if (event.altKey) modifiers.push("Alt");
-  if (event.shiftKey) modifiers.push("Shift");
-  if (modifiers.length === 0) return null;
-
-  const key =
-    SPECIAL_KEYS[event.key] ??
-    (/^[a-z0-9]$/i.test(event.key)
-      ? event.key.toUpperCase()
-      : /^F(?:[1-9]|1\d|2[0-4])$/i.test(event.key)
-        ? event.key.toUpperCase()
-        : null);
-  return key ? [...modifiers, key].join("+") : null;
-}
 
 function getHotkeyStatusLabel(status: string): string {
   switch (status) {
@@ -87,8 +58,6 @@ function getHotkeyVisualState(status: string): "ready" | "off" | "pending" | "wa
 
 export function ShortcutsPage() {
   const { settings, commitSetting, updateLocalSettings, markApplying } = useSettings();
-  const [recordingKey, setRecordingKey] = useState<string | null>(null);
-  const [recordingHint, setRecordingHint] = useState<string | null>(null);
 
   const masterEnabled = Boolean(settings?.enableGlobalMediaHotkeys);
   const hotkeys = settings?.mediaHotkeys ?? [];
@@ -102,10 +71,25 @@ export function ShortcutsPage() {
         ]
       : [{ id: "all", title: null as string | null, items: hotkeys }];
 
-  const cancelRecording = useCallback(() => {
-    setRecordingKey(null);
-    setRecordingHint(null);
-  }, []);
+  const commitBinding = useCallback(
+    (settingKey: string, binding: string) => {
+      updateLocalSettings((prev) => {
+        const def = prev.mediaHotkeys?.find((item) => item.settingKey === settingKey);
+        const statuses = { ...(prev.mediaHotkeyStatuses ?? {}) };
+        if (def) statuses[def.statusKey] = binding ? "pending" : "unassigned";
+        return {
+          ...prev,
+          [settingKey]: binding,
+          mediaHotkeyStatuses: statuses,
+        };
+      });
+      markApplying();
+      postHostMessage({ type: "update", key: settingKey, value: binding });
+    },
+    [markApplying, updateLocalSettings]
+  );
+
+  const { recordingKey, recordingHint, toggleRecording, cancelRecording } = useHotkeyRecorder(commitBinding);
 
   const toggleMasterEnabled = useCallback(
     (checked: boolean) => {
@@ -131,24 +115,6 @@ export function ShortcutsPage() {
       commitSetting("enableGlobalMediaHotkeys", checked);
     },
     [cancelRecording, commitSetting, updateLocalSettings]
-  );
-
-  const commitBinding = useCallback(
-    (settingKey: string, binding: string) => {
-      updateLocalSettings((prev) => {
-        const def = prev.mediaHotkeys?.find((item) => item.settingKey === settingKey);
-        const statuses = { ...(prev.mediaHotkeyStatuses ?? {}) };
-        if (def) statuses[def.statusKey] = binding ? "pending" : "unassigned";
-        return {
-          ...prev,
-          [settingKey]: binding,
-          mediaHotkeyStatuses: statuses,
-        };
-      });
-      markApplying();
-      postHostMessage({ type: "update", key: settingKey, value: binding });
-    },
-    [markApplying, updateLocalSettings]
   );
 
   const toggleHotkeyEnabled = useCallback(
@@ -197,50 +163,6 @@ export function ShortcutsPage() {
     },
     [cancelRecording, markApplying, updateLocalSettings]
   );
-
-  useEffect(() => {
-    if (!recordingKey) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.key === "Escape") {
-        cancelRecording();
-        return;
-      }
-      if (
-        !event.ctrlKey &&
-        !event.altKey &&
-        !event.shiftKey &&
-        !event.metaKey &&
-        (event.key === "Backspace" || event.key === "Delete")
-      ) {
-        const key = recordingKey;
-        cancelRecording();
-        commitBinding(key, "");
-        return;
-      }
-      const binding = getRecordedHotkey(event);
-      if (!binding) {
-        if (!["Control", "Alt", "Shift", "Meta"].includes(event.key)) {
-          setRecordingHint(t("UI_UseCtrlAltOrShift"));
-        }
-        return;
-      }
-      const key = recordingKey;
-      cancelRecording();
-      commitBinding(key, binding);
-    };
-
-    const handleBlur = () => cancelRecording();
-
-    window.addEventListener("keydown", handleKeyDown, true);
-    window.addEventListener("blur", handleBlur);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown, true);
-      window.removeEventListener("blur", handleBlur);
-    };
-  }, [cancelRecording, commitBinding, recordingKey]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -313,57 +235,9 @@ export function ShortcutsPage() {
                         <div className="flex flex-wrap items-center justify-end gap-3">
                           {/* Keybinding recorder + tightly paired key actions */}
                           <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              data-hotkey-binding={def.settingKey}
-                              onClick={() => {
-                                if (isRecording) {
-                                  cancelRecording();
-                                } else {
-                                  setRecordingKey(def.settingKey);
-                                  setRecordingHint(null);
-                                }
-                              }}
-                              aria-label={`${t("UI_Record")}${def.displayName}${t("UI_Shortcuts")}`}
-                              className={cn(
-                                "inline-flex h-8 w-[216px] min-w-0 items-center gap-1 overflow-hidden rounded-[var(--radius-sm)] border border-input bg-secondary px-2.5 text-left font-mono text-[12px] text-foreground transition-[border-color,background-color,box-shadow,opacity] duration-150 hover:border-ring/60 hover:bg-surface-hover outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                                !rowEnabled && !isRecording && "opacity-50",
-                                isRecording &&
-                                  "border-ring bg-accent shadow-[0_0_0_3px_color-mix(in_oklab,var(--ring)_20%,transparent)]"
-                              )}
-                            >
-                              {isRecording ? (
-                                <>
-                                  <span
-                                    aria-hidden="true"
-                                    className="mr-1 size-2 shrink-0 animate-pulse rounded-full bg-primary"
-                                  />
-                                  <span className="truncate">
-                                    {recordingHint || t("UI_PressAKeyCombination")}
-                                  </span>
-                                </>
-                              ) : binding ? (
-                                <span className="flex min-w-0 items-center gap-1 truncate">
-                                  {binding.split("+").map((part, idx) => (
-                                    <span
-                                      key={`${part}-${idx}`}
-                                      className="inline-flex items-center gap-1"
-                                    >
-                                      {idx > 0 && (
-                                        <span className="text-[10px] text-muted-foreground">+</span>
-                                      )}
-                                      <kbd className="rounded border border-border bg-background/85 px-1.5 py-0.5 font-mono text-[11px] leading-none font-medium text-foreground shadow-[0_1px_0_rgba(0,0,0,0.2)]">
-                                        {part}
-                                      </kbd>
-                                    </span>
-                                  ))}
-                                </span>
-                              ) : (
-                                <span className="truncate text-muted-foreground">
-                                  {t("UI_NotSet")}
-                                </span>
-                              )}
-                            </button>
+                            <HotkeyRecorderButton settingKey={def.settingKey} name={def.displayName} binding={binding}
+                              recording={isRecording} hint={recordingHint} dimmed={!rowEnabled}
+                              onClick={() => toggleRecording(def.settingKey)} />
 
                             <div className="flex items-center gap-0.5 opacity-40 transition-opacity group-hover/hk:opacity-100 group-focus-within/hk:opacity-100">
                               <Tooltip delayDuration={200}>

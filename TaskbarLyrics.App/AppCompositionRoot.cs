@@ -7,12 +7,14 @@ namespace TaskbarLyrics.App;
 internal sealed record MusicSessionServices(
     IMusicSessionProvider SessionProvider,
     IMediaPlaybackController PlaybackController,
-    IPlayerRecognitionController PlayerRecognitionController);
+    IPlayerRecognitionController PlayerRecognitionController,
+    PlayerExtensionController? PlayerExtensions = null);
 
 internal interface IAppCompositionRoot : IDisposable
 {
     FloatingWindowPlacement CreateFloatingWindowPlacement(System.Windows.Window window);
     MusicSessionServices CreateMusicSessionServices();
+    PlayerExtensionRegistry PlayerExtensions => PlayerExtensionRegistry.Empty;
 
     LyricSyncService CreateLyricSyncService(
         AppSettings settings,
@@ -35,6 +37,8 @@ internal interface IAppCompositionRoot : IDisposable
 
 internal sealed class AppCompositionRoot : IAppCompositionRoot
 {
+    internal static PlayerExtensionRegistry BuiltInPlayerExtensions { get; } = new([new NeteasePlayerExtensionAdapter()]);
+    public PlayerExtensionRegistry PlayerExtensions { get; } = BuiltInPlayerExtensions;
     public AppUpdateService Updates { get; } = new();
     private readonly Lazy<FloatingWindowPositionStore> _floatingWindowPositions = new(() => new FloatingWindowPositionStore(
         System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
@@ -61,7 +65,7 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
     public MusicSessionServices CreateMusicSessionServices()
     {
         var provider = new SmtcMusicSessionProvider();
-        return new MusicSessionServices(provider, provider, provider);
+        return new MusicSessionServices(provider, provider, provider, new PlayerExtensionController(PlayerExtensions, provider));
     }
 
     public LyricSyncService CreateLyricSyncService(

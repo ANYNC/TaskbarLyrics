@@ -276,6 +276,11 @@ public sealed class AppSettings
     public ControlPanelTriggerMethod ControlPanelTriggerMethod { get; set; } = ControlPanelTriggerMethod.Click;
     public bool ControlPanelTriggerCover { get; set; } = true;
     public bool ControlPanelTriggerLyrics { get; set; }
+    public bool ShowPlayerExtensions { get; set; }
+    public bool NeteaseOpenPlayerEnabled { get; set; } = true;
+    public bool NeteasePlaybackOrderEnabled { get; set; } = true;
+    public bool NeteaseFavoriteShortcutEnabled { get; set; } = true;
+    public string NeteaseFavoriteShortcut { get; set; } = NeteasePlayerExtension.DefaultFavoriteShortcut;
 
     public void NormalizeControlPanelTriggers()
     {
@@ -610,6 +615,7 @@ public sealed class AppSettings
             ControlPanelTriggerMethod = defaults.ControlPanelTriggerMethod;
             ControlPanelTriggerCover = defaults.ControlPanelTriggerCover;
             ControlPanelTriggerLyrics = defaults.ControlPanelTriggerLyrics;
+            ShowPlayerExtensions = defaults.ShowPlayerExtensions;
             HorizontalAnchor = defaults.HorizontalAnchor;
             TaskbarAvoidanceEnabled = defaults.TaskbarAvoidanceEnabled;
             XOffset = defaults.XOffset;

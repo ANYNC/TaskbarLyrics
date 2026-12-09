@@ -9,6 +9,8 @@ import {
   Upload,
 } from "lucide-react";
 import { NumberStepper } from "@/components/NumberStepper";
+import { PlayerExtensionsCard } from "@/components/PlayerExtensionsCard";
+import { findPlayerExtensionProfile } from "@/lib/playerExtensions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -127,7 +129,9 @@ export function PlayerSettingsSheet({
     requestPlayerSessions,
     playerSourceActionResult,
     showToast,
+    playerExtensionProfiles,
   } = useSettings();
+  const extensionProfile = findPlayerExtensionProfile(playerExtensionProfiles, source);
 
   const providerDefaults = useMemo(() => getLyricProviderDefaults(), []);
 
@@ -611,6 +615,10 @@ export function PlayerSettingsSheet({
                 aria-label={t("UI_EnablePlayerRecognition")}
               />
             </section>
+
+            {open && mode === "edit" && extensionProfile ? (
+              <PlayerExtensionsCard key={extensionProfile.settingsSourceId} profile={extensionProfile} onCloseSheet={() => onOpenChange(false)} />
+            ) : null}
 
             {/* Player Card Info (Add mode or Custom Player edit mode) */}
             {mode === "add" || source?.custom ? (

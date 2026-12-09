@@ -29,12 +29,14 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         private set => SetValue(ShowKeyboardFocusProperty, value);
     }
 
+    private static readonly SolidColorBrush FavoriteLikedBrush = CreateFrozenBrush(Color.FromRgb(225, 55, 90));
     private readonly Action<MediaHotkeyAction> _execute;
     private readonly Action<TimeSpan> _seek;
     private readonly TimeProvider _timeProvider = TimeProvider.System;
     private readonly DispatcherTimer _hoverTimer;
     private FloatingMaterialCompositor? _compositor;
     private IFloatingPanelMaterial? _material;
+    private IFloatingPanelMaterial? _extensionMaterial;
     private bool _retryMaterialOnNextOpen;
     private double _materialBrightness = AppSettings.DefaultEmbeddedPanelBrightness;
     private double _materialTintOpacity = AppSettings.DefaultEmbeddedPanelTintOpacity;
@@ -53,6 +55,8 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
     private long _pendingSeekStarted;
     private TimeSpan _position;
     private bool _canSeek;
+    private (Rect Anchor, Rect WorkArea, CoverPosition CoverPosition)? _placement;
+    private readonly PlayerExtensionController _extensions;
     private DateTimeOffset _lastTimelinePaintUtc;
     private int _showVersion;
     private CancellationTokenSource? _showCancellation;
@@ -62,23 +66,28 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
     internal event EventHandler? Hiding;
     internal event EventHandler? Hidden;
 
-    internal LyricsControlPanelWindow(Action<MediaHotkeyAction> execute, Action<TimeSpan> seek)
+    internal LyricsControlPanelWindow(Action<MediaHotkeyAction> execute, Action<TimeSpan> seek,
+        PlayerExtensionController? extensions = null)
     {
         InitializeComponent();
         _execute = execute;
         _seek = seek;
+        _extensions = extensions ?? new PlayerExtensionController(PlayerExtensionRegistry.Empty);
+        _extensions.Changed += PaintPlayerExtensions;
         var fontFolder = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts") + Path.DirectorySeparatorChar);
         FontFamily = new FontFamily(fontFolder, $"./#{AppSettings.BundledFontFamily}");
         _hoverTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(50) };
         _hoverTimer.Tick += OnHoverTick;
         SourceInitialized += OnSourceInitialized;
         Deactivated += OnDeactivated;
+        IsVisibleChanged += OnPanelVisibilityChanged;
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += OnPreviewMouseDown;
         NativeWindowTheme.ThemeChanged += OnThemeChanged;
         SeekSlider.AddHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(OnSeekStarted), true);
         SeekSlider.AddHandler(PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler(OnSeekFinished), true);
         ApplyTheme();
+        PaintPlayerExtensions();
     }
 
     internal void UpdateTrack(TrackInfo? track, bool isPlaying, string? coverDataUri,
@@ -86,7 +95,8 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
     {
         if (_disposed) return;
         var identity = track is null ? string.Empty : LyricSyncService.BuildStableTrackIdentity(track);
-        if (_trackIdentity != identity) { _trackIdentity = identity; _seeking = false; _pendingSeek = null; }
+        var trackChanged = _trackIdentity != identity;
+        if (trackChanged) { _trackIdentity = identity; _seeking = false; _pendingSeek = null; }
         var title = track is null ? Text.T("UI_NothingPlaying") : string.IsNullOrEmpty(track.Title) ? Text.T("UI_UnknownSong") : track.Title;
         var artist = track is null ? Text.T("UI_NoMediaIsCurrentlyPlaying") : string.IsNullOrEmpty(track.Artist) ? Text.T("UI_UnknownArtist") : track.Artist;
         if (TitleText.Text != title) { TitleText.Text = title; TitleText.ToolTip = title; }
@@ -96,6 +106,15 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         PreviousButton.IsEnabled = PlayButton.IsEnabled = NextButton.IsEnabled = track is not null;
         UpdateArtwork(coverDataUri, fallbackIconDataUri, sourceBadge);
         PaintPlayback(isPlaying);
+    }
+
+    internal void ConfigurePlayerExtensions(AppSettings settings) => _extensions.Configure(settings);
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     private string? _coverUri;
@@ -184,6 +203,7 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         _materialTintOpacity = tintOpacity;
         _materialBlurAmount = blurAmount;
         _material?.Configure(NativeWindowTheme.IsLight, brightness, tintOpacity, blurAmount);
+        _extensionMaterial?.Configure(NativeWindowTheme.IsLight, brightness, tintOpacity, blurAmount);
     }
 
     private void OnHoverTick(object? sender, EventArgs e)
@@ -194,12 +214,24 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         var hoveredRoot = GetAncestor(WindowFromPoint(cursor), 2);
         var sourceRoot = GetAncestor(new WindowInteropHelper(source).Handle, 2);
         var panelRoot = new WindowInteropHelper(this).Handle;
+        var panelBounds = NativeWindowInteraction.GetScreenBounds(this);
         if (hoveredRoot == sourceRoot && _hoverSourceBounds.Contains(point) ||
-            hoveredRoot == panelRoot && NativeWindowInteraction.GetScreenBounds(this).Contains(point) ||
+            hoveredRoot == panelRoot && panelBounds.Contains(point) ||
+            IsInExtensionBridge(panelBounds, panelRoot, point) ||
             IsActive && Mouse.LeftButton == MouseButtonState.Pressed)
         { _hoverLeftAt = null; return; }
         _hoverLeftAt ??= Environment.TickCount64;
         if (Environment.TickCount64 - _hoverLeftAt >= 200) HidePanel();
+    }
+
+    private bool IsInExtensionBridge(Rect panelBounds, IntPtr panelRoot, Point point)
+    {
+        if (PlayerExtensions.Visibility != Visibility.Visible || !panelBounds.Contains(point)) return false;
+        var scale = TaskbarNativeMethods.GetDpiForWindow(panelRoot) / 96.0;
+        if (scale <= 0) return false;
+        var bridgeLeft = panelBounds.Left + Surface.Width * scale;
+        var bridgeRight = bridgeLeft + PlayerExtensions.Margin.Left * scale;
+        return point.X >= bridgeLeft && point.X <= bridgeRight;
     }
 
     internal async Task ShowNearAsync(Rect anchor, DisplayMonitor display, CoverPosition coverPosition, bool activate = true)
@@ -218,10 +250,14 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
             if (_disposed || version != _showVersion) return;
             ApplyTheme();
+            AutomationProperties.SetName(OpenPlayerButton, Text.T("UI_OpenApp"));
             var work = display.WorkArea;
             var area = new Rect(work.Left, work.Top, work.Width, work.Height);
+            _placement = (anchor, area, coverPosition);
             var scale = display.PixelsPerDip;
-            var approximate = LyricsControlPanelPlacement.Place(anchor, area, new Size(Width * scale, Height * scale), scale, coverPosition);
+            var logicalWidth = double.IsFinite(Width) ? Width : ActualWidth;
+            var logicalHeight = double.IsFinite(Height) ? Height : ActualHeight;
+            var approximate = LyricsControlPanelPlacement.Place(anchor, area, new Size(logicalWidth * scale, logicalHeight * scale), scale, coverPosition);
             Left = approximate.X / scale; Top = approximate.Y / scale;
             Show();
             var hwnd = new WindowInteropHelper(this).Handle;
@@ -229,7 +265,9 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
             VisualRoot.IsHitTestVisible = false;
             scale = TaskbarNativeMethods.GetDpiForWindow(hwnd) / 96.0;
             if (scale <= 0) scale = display.PixelsPerDip;
-            var size = new Size(ActualWidth * scale, ActualHeight * scale);
+            logicalWidth = double.IsFinite(Width) ? Width : ActualWidth;
+            logicalHeight = double.IsFinite(Height) ? Height : ActualHeight;
+            var size = new Size(logicalWidth * scale, logicalHeight * scale);
             var position = LyricsControlPanelPlacement.Place(anchor, area, size, scale, coverPosition);
             TaskbarNativeMethods.SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(position.X), (int)Math.Round(position.Y),
                 (int)Math.Round(size.Width), (int)Math.Round(size.Height), TaskbarNativeMethods.SWP_NOZORDER | TaskbarNativeMethods.SWP_NOACTIVATE);
@@ -237,15 +275,33 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
             {
                 _material?.Dispose();
                 _material = null;
+                _extensionMaterial?.Dispose();
+                _extensionMaterial = null;
                 _retryMaterialOnNextOpen = false;
             }
             _material ??= CreateMaterial();
             // The material is decorative and must not receive focus or control input.
             _ = EnableWindow(_material.Handle, false);
-            await PrepareMaterialAsync(new Rect(position, size), scale, hwnd, cancellation.Token);
+            var showExtension = PlayerExtensions.Visibility == Visibility.Visible;
+            if (showExtension)
+            {
+                _extensionMaterial ??= CreateMaterial();
+                _ = EnableWindow(_extensionMaterial.Handle, false);
+            }
+            else
+            {
+                _extensionMaterial?.SetVisible(false, immediate: true);
+            }
+            await Task.WhenAll(
+                PrepareMaterialAsync(new Rect(position, new Size(Surface.Width * scale, size.Height)), scale, hwnd, cancellation.Token),
+                showExtension
+                    ? PrepareMaterialAsync(GetExtensionBounds(position, scale, size.Height), scale, hwnd, cancellation.Token, extension: true)
+                    : Task.CompletedTask);
             if (_disposed || version != _showVersion) return;
+            if (Math.Abs(Width * scale - size.Width) > 0.5) UpdateOpenPlacement();
             if (!_material.EnsureBelow(hwnd)) throw new InvalidOperationException("Cannot position taskbar panel material.");
             _material.SetVisible(true);
+            ShowExtensionMaterial(hwnd);
             NativeWindowInteraction.SetClickThrough(hwnd, false);
             VisualRoot.IsHitTestVisible = true;
             PaintTimeline();
@@ -262,14 +318,53 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         }
     }
 
-    private async Task PrepareMaterialAsync(Rect bounds, double scale, IntPtr hwnd, CancellationToken cancellationToken)
+    private void UpdateOpenPlacement()
+    {
+        if (_placement is not { } placement || _material is null) return;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        var scale = TaskbarNativeMethods.GetDpiForWindow(hwnd) / 96.0;
+        if (scale <= 0) return;
+
+        var size = new Size(Width * scale, Height * scale);
+        var position = LyricsControlPanelPlacement.Place(placement.Anchor, placement.WorkArea, size, scale, placement.CoverPosition);
+        TaskbarNativeMethods.SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(position.X), (int)Math.Round(position.Y),
+            (int)Math.Round(size.Width), (int)Math.Round(size.Height), TaskbarNativeMethods.SWP_NOZORDER | TaskbarNativeMethods.SWP_NOACTIVATE);
+        _material.Position(new Rect(position, new Size(Surface.Width * scale, size.Height)), scale, hwnd);
+        if (PlayerExtensions.Visibility == Visibility.Visible)
+        {
+            if (_extensionMaterial is null)
+            {
+                _extensionMaterial = CreateMaterial();
+                _ = EnableWindow(_extensionMaterial.Handle, false);
+            }
+            _extensionMaterial.Configure(NativeWindowTheme.IsLight, _materialBrightness, _materialTintOpacity, _materialBlurAmount);
+            _extensionMaterial.Position(GetExtensionBounds(position, scale, size.Height), scale, hwnd);
+        }
+        if (!IsOpening) ShowExtensionMaterial(hwnd);
+    }
+
+    private Rect GetExtensionBounds(Point position, double scale, double height) =>
+        new(position.X + (Surface.Width + PlayerExtensions.Margin.Left) * scale, position.Y, PlayerExtensions.Width * scale, height);
+
+    private void ShowExtensionMaterial(IntPtr hwnd)
+    {
+        if (_extensionMaterial is not { } material) return;
+        if (PlayerExtensions.Visibility != Visibility.Visible)
+        {
+            material.SetVisible(false, immediate: true);
+            return;
+        }
+        if (material.EnsureBelow(hwnd)) material.SetVisible(true);
+    }
+
+    private async Task PrepareMaterialAsync(Rect bounds, double scale, IntPtr hwnd, CancellationToken cancellationToken, bool extension = false)
     {
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var appearance = (Light: NativeWindowTheme.IsLight, Brightness: _materialBrightness,
                 TintOpacity: _materialTintOpacity, BlurAmount: _materialBlurAmount);
-            var material = _material!;
+            var material = (extension ? _extensionMaterial : _material)!;
             material.Configure(appearance.Light, appearance.Brightness, appearance.TintOpacity, appearance.BlurAmount);
             material.Position(bounds, scale, hwnd);
             using var preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -283,10 +378,12 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
                 ex is COMException or InvalidOperationException or NotSupportedException)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                _retryMaterialOnNextOpen = ex is OperationCanceledException;
+                _retryMaterialOnNextOpen |= ex is OperationCanceledException;
                 material.Dispose();
-                _material = new FloatingMaterialFallbackWindow();
-                _ = EnableWindow(_material.Handle, false);
+                var fallback = new FloatingMaterialFallbackWindow();
+                if (extension) _extensionMaterial = fallback;
+                else _material = fallback;
+                _ = EnableWindow(fallback.Handle, false);
                 Log.Diagnostic("CONTROL_PANEL", $"Material preparation unavailable; using themed fallback: {ex.GetType().Name}");
                 continue;
             }
@@ -332,7 +429,9 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         if (SeekSlider.IsMouseCaptureWithin) Mouse.Capture(null);
         if (IsKeyboardFocusWithin) Keyboard.ClearFocus();
         ShowKeyboardFocus = false;
+        _extensions.SetVisible(false);
         _material?.SetVisible(false, immediate);
+        _extensionMaterial?.SetVisible(false, immediate);
         if (immediate) { FinishHide(); return; }
         FadeTo(0, FinishHide);
     }
@@ -350,16 +449,19 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
     {
         FloatingPanelAnimation.Fade(VisualRoot, visible: false, immediate: true);
         _material?.SetVisible(false, immediate: true);
+        _extensionMaterial?.SetVisible(false, immediate: true);
         if (!IsVisible) return;
         Hide(); IsClosing = false; Hidden?.Invoke(this, EventArgs.Empty);
     }
     private void OnSourceInitialized(object? sender, EventArgs e) => TaskbarPlacementService.ApplyToolWindowStyle(new WindowInteropHelper(this).Handle);
+    private void OnPanelVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => _extensions.SetVisible(IsVisible);
     private void OnDeactivated(object? sender, EventArgs e) { if (_canDismissOnDeactivate) HidePanel(); }
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (!CanInteract) return;
+        if (e.Key == Key.Escape) { e.Handled = true; HidePanel(); return; }
+        if (IsSuppressedSyntheticFavoriteKey(e.Key)) return;
         ShowKeyboardFocus = true;
-        if (e.Key == Key.Escape) { e.Handled = true; HidePanel(); }
     }
     private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e) => ShowKeyboardFocus = false;
     private void OnThemeChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(ApplyTheme);
@@ -372,7 +474,9 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         Resources["PanelLine"] = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : new SolidColorBrush(light ? Color.FromRgb(186, 188, 192) : Color.FromRgb(98, 101, 106));
         Resources["PanelButton"] = SystemParameters.HighContrast ? SystemColors.HighlightBrush : new SolidColorBrush(light ? Color.FromRgb(41, 45, 52) : Color.FromRgb(238, 241, 245));
         Resources["PanelButtonText"] = SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : new SolidColorBrush(light ? Colors.White : Color.FromRgb(32, 33, 36));
+        PaintFavorite();
         _material?.Configure(light, _materialBrightness, _materialTintOpacity, _materialBlurAmount);
+        _extensionMaterial?.Configure(light, _materialBrightness, _materialTintOpacity, _materialBlurAmount);
     }
 
     private void OnPrevious(object sender, RoutedEventArgs e) { if (CanInteract && PreviousButton.IsEnabled) _execute(MediaHotkeyAction.PreviousTrack); }
@@ -447,11 +551,14 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         _hoverTimer.Tick -= OnHoverTick;
         FloatingPanelAnimation.Fade(VisualRoot, visible: false, immediate: true);
         SourceInitialized -= OnSourceInitialized; Deactivated -= OnDeactivated;
+        IsVisibleChanged -= OnPanelVisibilityChanged;
         PreviewKeyDown -= OnPreviewKeyDown; PreviewMouseDown -= OnPreviewMouseDown;
         NativeWindowTheme.ThemeChanged -= OnThemeChanged;
         SeekSlider.RemoveHandler(PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(OnSeekStarted));
         SeekSlider.RemoveHandler(PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler(OnSeekFinished));
-        _material?.Dispose(); _compositor?.Dispose(); _hoverSource = null;
+        _extensions.Changed -= PaintPlayerExtensions;
+        _extensions.Dispose();
+        _extensionMaterial?.Dispose(); _material?.Dispose(); _compositor?.Dispose(); _hoverSource = null;
         base.OnClosed(e);
     }
     [DllImport("user32.dll")][return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetCursorPos(out TaskbarNativeMethods.NativePoint point);

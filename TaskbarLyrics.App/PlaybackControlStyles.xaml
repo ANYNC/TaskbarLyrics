@@ -19,6 +19,7 @@
                     <Trigger Property="Tag" Value="round"><Setter TargetName="ButtonSurface" Property="CornerRadius" Value="18"/></Trigger>
                     <Trigger Property="IsPressed" Value="True"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.5"/></Trigger>
                     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.4"/></Trigger>
+                    <Trigger Property="Tag" Value="pending"><Setter TargetName="ButtonSurface" Property="Opacity" Value="1"/></Trigger>
                     <MultiDataTrigger>
                         <MultiDataTrigger.Conditions>
                             <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}" Value="True"/>

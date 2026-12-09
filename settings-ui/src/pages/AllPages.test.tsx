@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
@@ -147,6 +147,18 @@ function setupHostMock(initialPage: string) {
   };
   return sent;
 }
+
+const neteaseExtensionProfile = {
+  sourceApp: "Netease",
+  settingsSourceId: "netease",
+  capabilities: [
+    { id: "openApp", settingKey: "neteaseOpenPlayerEnabled" },
+    { id: "playbackOrder", settingKey: "neteasePlaybackOrderEnabled" },
+    { id: "favorite", settingKey: "neteaseFavoriteShortcutEnabled", shortcut: {
+      settingKey: "neteaseFavoriteShortcut", defaultValue: "Ctrl+Alt+L", hintKey: "UI_NeteaseFavoriteRequirement",
+    } },
+  ],
+};
 
 describe("shadcn/ui Settings Pages Integration", () => {
   afterEach(() => {
@@ -502,6 +514,124 @@ describe("shadcn/ui Settings Pages Integration", () => {
     });
   });
 
+  it("shows only host-declared support for a second player's extensions", async () => {
+    setupHostMock("sources");
+    const user = userEvent.setup();
+    render(<App />);
+    act(() => {
+      window.settingsApp?.receive({ version: 1, type: "settingsState", payload: {
+        settings: { enableSpotify: true },
+        playerExtensionProfiles: [{ sourceApp: "Spotify", settingsSourceId: "spotify", capabilities: [
+          { id: "openApp" }, { id: "playbackOrder" }, { id: "unknown" },
+        ] }],
+      } });
+    });
+    const spotify = document.querySelector('[data-player-card="spotify"]') as HTMLElement;
+    expect(spotify.querySelector("[data-player-extensions-badge]")).not.toBeNull();
+    expect(document.querySelector('[data-player-card="netease"] [data-player-extensions-badge]')).toBeNull();
+    await user.click(within(spotify).getAllByRole("button")[1]);
+    const extensions = within(screen.getByRole("dialog")).getByRole("region", { name: "UI_PlayerExtensions" });
+    expect(extensions.querySelector('[data-extension-capability="openApp"]')).toHaveAttribute("data-supported", "true");
+    expect(extensions.querySelector('[data-extension-capability="favorite"]')).toHaveAttribute("data-supported", "false");
+    expect(extensions.querySelector("[data-hotkey-binding]")).toBeNull();
+    act(() => {
+      window.settingsApp?.receive({ version: 1, type: "settingsState", payload: {
+        settings: { enableSpotify: true, otherFavoriteBinding: "Ctrl+Alt+G" },
+        playerExtensionProfiles: [{ sourceApp: "Spotify", settingsSourceId: "spotify", capabilities: [
+          { id: "favorite", shortcut: {
+            settingKey: "otherFavoriteBinding", defaultValue: "Ctrl+Alt+S", hintKey: "UI_PlayerFavoriteBinding",
+          } },
+        ] }],
+      } });
+    });
+    expect(extensions.querySelector('[data-hotkey-binding="otherFavoriteBinding"]')).toHaveTextContent("Ctrl+Alt+G");
+  });
+
+  it("opens the NetEase player card from host navigation and handles a second request", async () => {
+    setupHostMock("general");
+    const user = userEvent.setup();
+    render(<App />);
+    const navigate = () => window.settingsApp?.receive({
+      version: 1, type: "navigate", payload: { page: "sources", playerSourceId: "netease" },
+    });
+    act(navigate);
+    act(() => {
+      window.settingsApp?.receive({ version: 1, type: "settingsState", payload: { settings: { enableNetease: true }, playerExtensionProfiles: [neteaseExtensionProfile] } });
+    });
+    expect(within(await screen.findByRole("dialog")).getByRole("region", { name: "UI_PlayerExtensions" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    act(navigate);
+    expect(within(await screen.findByRole("dialog")).getByRole("region", { name: "UI_PlayerExtensions" })).toBeInTheDocument();
+  });
+
+  it("configures the favorite shortcut from the NetEase player sheet", async () => {
+    const sent = setupHostMock("sources");
+    const user = userEvent.setup();
+    render(<App />);
+    act(() => {
+      window.settingsApp?.receive({ version: 1, type: "settingsState", payload: { settings: { enableNetease: true }, playerExtensionProfiles: [neteaseExtensionProfile] } });
+    });
+    const card = document.querySelector('[data-player-card="netease"]') as HTMLElement;
+    expect(card.querySelector("[data-player-extensions-badge]")).not.toBeNull();
+    await user.click(within(card).getAllByRole("button")[1]);
+    const sheet = screen.getByRole("dialog");
+    const extensions = within(sheet).getByRole("region", { name: "UI_PlayerExtensions" });
+    expect(extensions).toHaveClass("shrink-0");
+    expect(within(sheet).queryByRole("switch", { name: "UI_NeteaseMemoryPlayback" })).not.toBeInTheDocument();
+    expect(within(extensions).getByRole("button", { name: "UI_GoToEnable" })).toBeInTheDocument();
+    expect(within(extensions).queryAllByRole("switch")).toHaveLength(0);
+    const capabilityTiles = extensions.querySelectorAll('[data-extension-capability]');
+    expect(capabilityTiles).toHaveLength(3);
+    capabilityTiles.forEach((tile) => expect(tile).toHaveAttribute("data-supported", "true"));
+    const recorder = extensions.querySelector('[data-hotkey-binding="neteaseFavoriteShortcut"]') as HTMLElement;
+    expect(recorder).toHaveTextContent("Ctrl+Alt+L");
+    expect(recorder).toHaveAttribute("aria-label", "录制UI_PlayerFavoriteBinding");
+    expect(recorder).toHaveAttribute("title", "Ctrl+Alt+L");
+    await user.click(recorder);
+    await user.keyboard("{Control>}{Shift>}k{/Shift}{/Control}");
+    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "neteaseFavoriteShortcut", value: "Ctrl+Shift+K" } });
+    await user.click(within(extensions).getByRole("button", { name: "UI_PlayerFavoriteEditBinding" }));
+    const typed = within(extensions).getByRole("textbox", { name: "UI_PlayerFavoriteBinding" });
+    await user.clear(typed);
+    await user.type(typed, "Win+M{Enter}");
+    expect(typed).toHaveAttribute("aria-invalid", "true");
+    expect(document.getElementById(typed.getAttribute("aria-describedby") ?? "")).toHaveAttribute("role", "alert");
+    expect(within(extensions).getByRole("alert")).toBeInTheDocument();
+    expect(sent.at(-1)).toMatchObject({ payload: { key: "neteaseFavoriteShortcut", value: "Ctrl+Shift+K" } });
+    // Escape cancels manual shortcut editing without closing the player sheet.
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(extensions.querySelector('[data-hotkey-binding="neteaseFavoriteShortcut"]')).not.toBeNull();
+    await user.click(within(extensions).getByRole("button", { name: "UI_PlayerFavoriteEditBinding" }));
+    const typedAgain = within(extensions).getByRole("textbox", { name: "UI_PlayerFavoriteBinding" });
+    await user.clear(typedAgain);
+    await user.type(typedAgain, "Ctrl+Alt+M{Enter}");
+    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "neteaseFavoriteShortcut", value: "Ctrl+Alt+M" } });
+    await user.click(within(extensions).getByRole("button", { name: "还原" }));
+    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "neteaseFavoriteShortcut", value: "Ctrl+Alt+L" } });
+    // When global extensions are enabled, the header link navigates to Display & Appearance and focuses the switch.
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: { enableNetease: true, enableControlPanel: true, showPlayerExtensions: true },
+          playerExtensionProfiles: [neteaseExtensionProfile],
+        },
+      });
+    });
+    const enabledJump = within(extensions).getByRole("button", { name: "UI_GoToSettings" });
+    await user.click(enabledJump);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(sent.at(-1)).toMatchObject({ type: "settingsPageChanged", payload: "displayArea" });
+    const extensionsSwitch = await screen.findByRole("switch", { name: "UI_PlayerExtensions" });
+    await waitFor(() => {
+      expect(extensionsSwitch).toHaveFocus();
+      expect(document.querySelector('[data-player-extensions-row]')).toHaveAttribute("data-highlight", "true");
+    });
+  });
+
   it("opens shadcn Sheet for player settings & add player on SourcesPage", async () => {
     const sent = setupHostMock("sources");
     const user = userEvent.setup();
@@ -534,9 +664,11 @@ describe("shadcn/ui Settings Pages Integration", () => {
 
     // Edit existing player sheet: compatibility details removed, small offset stepper, no provider index badges
     const qqCard = document.querySelector('[data-player-card="qqmusic"]') as HTMLElement;
+    expect(qqCard.querySelector("[data-player-extensions-badge]")).toBeNull();
     await user.click(within(qqCard).getAllByRole("button")[1]);
     const editSheet = screen.getByRole("dialog");
     expect(within(editSheet).queryByText("兼容性参考")).not.toBeInTheDocument();
+    expect(within(editSheet).queryByRole("switch", { name: "UI_PlayerFavorite" })).not.toBeInTheDocument();
     expect(editSheet.querySelector('[data-size="sm"]')).not.toBeNull();
     const providerRows = editSheet.querySelectorAll("[data-provider-row]");
     expect(providerRows.length).toBeGreaterThanOrEqual(4);
@@ -712,6 +844,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
             showCover: true,
             coverPosition: "Left",
             singleLineLyrics: false,
+            enableControlPanel: true,
             foregroundColorMode: "Custom",
             foregroundColor: "#FF3B82F6",
             lyricsDisplayMode: "Selected",
@@ -725,6 +858,11 @@ describe("shadcn/ui Settings Pages Integration", () => {
         },
       });
     });
+
+    const extensions = screen.getByRole("switch", { name: "UI_PlayerExtensions" });
+    expect(extensions).not.toBeChecked();
+    await user.click(extensions);
+    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "showPlayerExtensions", value: true } });
 
     // Compact Layout & Text Style card omits redundant preview and shows hidden-cover badge when cover is hidden
     expect(document.querySelector("[data-style-preview]")).toBeNull();

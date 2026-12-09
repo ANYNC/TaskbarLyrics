@@ -41,6 +41,14 @@ public sealed class ControlPanelTriggerWebSettingsTests
                     Update("controlPanelTriggerMethod", "Hover");
                     Update("controlPanelTriggerLyrics", true);
                     Update("controlPanelTriggerCover", false);
+                    Update("neteaseFavoriteShortcutEnabled", true);
+                    Update("neteaseFavoriteShortcutEnabled", "invalid");
+                    Assert.True(settings.NeteaseFavoriteShortcutEnabled);
+                    Update("neteaseOpenPlayerEnabled", false);
+                    Update("neteasePlaybackOrderEnabled", false);
+                    Update("neteaseFavoriteShortcut", "shift+ctrl+k");
+                    Update("neteaseFavoriteShortcut", "Win+L");
+                    Assert.Equal("Ctrl+Shift+K", settings.NeteaseFavoriteShortcut);
                     Update("embeddedPanelBrightness", 0.8);
                     Update("embeddedPanelTintOpacity", 0.3);
                     Update("embeddedPanelBlurAmount", 48);
@@ -69,6 +77,7 @@ public sealed class ControlPanelTriggerWebSettingsTests
                     Assert.True(settings.ControlPanelTriggerLyrics);
                     var dto = typeof(SettingsWindow).GetMethod("CreateSettingsPayload", flags)!.Invoke(window, null)!;
                     var payload = JsonSerializer.SerializeToElement(dto, SettingsWebJson.Options);
+                    Assert.False(payload.TryGetProperty("useNeteaseMemoryPlayback", out _));
                     Assert.Equal(floating ? "Desktop" : "Fullscreen", payload.GetProperty("floatingWindowLayer").GetString());
                     Assert.Equal(floating, payload.GetProperty("showFloatingBackground").GetBoolean());
                     Assert.Equal(settings.EmbeddedPanelBrightness, payload.GetProperty("embeddedPanelBrightness").GetDouble());
@@ -77,6 +86,11 @@ public sealed class ControlPanelTriggerWebSettingsTests
                     Assert.Equal(floating ? "Click" : "Hover", payload.GetProperty("controlPanelTriggerMethod").GetString());
                     Assert.Equal(settings.ControlPanelTriggerCover, payload.GetProperty("controlPanelTriggerCover").GetBoolean());
                     Assert.True(payload.GetProperty("controlPanelTriggerLyrics").GetBoolean());
+                    Assert.True(payload.GetProperty("neteaseFavoriteShortcutEnabled").GetBoolean());
+                    Assert.False(payload.GetProperty("neteaseOpenPlayerEnabled").GetBoolean());
+                    Assert.False(payload.GetProperty("neteasePlaybackOrderEnabled").GetBoolean());
+                    Assert.Equal("Ctrl+Shift+K", payload.GetProperty("neteaseFavoriteShortcut").GetString());
+                    Assert.Equal("Ctrl+Alt+L", payload.GetProperty("neteaseDefaultFavoriteShortcut").GetString());
                 }
                 finally { window.Close(); }
             }

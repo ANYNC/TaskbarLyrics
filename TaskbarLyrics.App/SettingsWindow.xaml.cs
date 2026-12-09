@@ -21,6 +21,7 @@ namespace TaskbarLyrics.App;
 public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly AppSettings _settings;
+    private readonly PlayerExtensionRegistry _playerExtensions;
     private readonly TrackLyricOffsetStore _trackLyricOffsetStore;
     private readonly Func<Task<CurrentTrackLyricsContext?>> _getCurrentTrackLyricsContext;
     private readonly Func<LyricDiagnosticRunner> _createLyricDiagnosticRunner;
@@ -47,6 +48,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
     private string? _initialBootstrapScriptId;
     private string? _localeBootstrapScriptId;
     private bool _pendingFocusCurrentTrack;
+    private string? _pendingPlayerSourceId;
     private bool _hasPendingPreviewChanges;
     private string? _taskbarEmbeddingStatus;
     private SpectrumDisplayMode? _pendingSpectrumDisplayMode;
@@ -65,11 +67,13 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         Func<LyricDiagnosticRunner> createLyricDiagnosticRunner,
         Func<TrackInfo, ResolvedLyrics, CancellationToken, Task<bool>> tryApplyResolvedLyrics,
         Func<TrackInfo, ResolvedLyrics, CancellationToken, Task<ResolvedLyricCacheStoreResult>> rememberResolvedLyrics,
-        Action clearLyricCache)
+        Action clearLyricCache,
+        PlayerExtensionRegistry? playerExtensions = null)
     {
         InitializeComponent();
         AppIconProvider.ApplyWindowIcon(this);
         _settings = settings;
+        _playerExtensions = playerExtensions ?? AppCompositionRoot.BuiltInPlayerExtensions;
         _trackLyricOffsetStore = trackLyricOffsetStore;
         _getCurrentTrackLyricsContext = getCurrentTrackLyricsContext;
         _createLyricDiagnosticRunner = createLyricDiagnosticRunner;
@@ -286,8 +290,9 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
 
         Title = Text.T("UI_TaskbarLyricsSettings_27");
         // The reload resets the web page to its default tab; render the current tab on first paint and keep it.
-        _pendingPage = _currentPage;
-        await RegisterBootstrapScriptsAsync(SettingsWebView.CoreWebView2, _currentPage);
+        _isNavigationReady = false;
+        _pendingPage ??= _currentPage;
+        await RegisterBootstrapScriptsAsync(SettingsWebView.CoreWebView2, _pendingPage);
         if (!_isClosed)
         {
             SettingsWebView.CoreWebView2.Reload();
@@ -589,6 +594,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             WebViewMessageScriptFactory.Dispatch("settingsApp", "settingsState", new
             {
                 settings = payload,
+                playerExtensionProfiles = _playerExtensions.Profiles,
                 fonts = FontCatalogService.GetOptions(),
                 uiLanguages = CreateUiLanguageOptions()
             }));
@@ -929,10 +935,11 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         await PushPendingSpectrumDisplayModeAsync();
     }
 
-    public async Task NavigateToPageAsync(string pageId, bool focusCurrentTrack = false)
+    public async Task NavigateToPageAsync(string pageId, bool focusCurrentTrack = false, string? playerSourceId = null)
     {
         _pendingPage = pageId;
         _pendingFocusCurrentTrack = focusCurrentTrack;
+        _pendingPlayerSourceId = pageId == "sources" ? playerSourceId : null;
         await PushPendingNavigationAsync();
     }
 
@@ -1146,14 +1153,13 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
 
         var page = _pendingPage;
         var focusCurrentTrack = _pendingFocusCurrentTrack;
+        var playerSourceId = _pendingPlayerSourceId;
         _pendingPage = null;
         _pendingFocusCurrentTrack = false;
+        _pendingPlayerSourceId = null;
+        object payload = playerSourceId is null ? new { page, focusCurrentTrack } : new { page, focusCurrentTrack, playerSourceId };
         await SettingsWebView.ExecuteScriptAsync(
-            WebViewMessageScriptFactory.Dispatch("settingsApp", "navigate", new
-            {
-                page,
-                focusCurrentTrack
-            }));
+            WebViewMessageScriptFactory.Dispatch("settingsApp", "navigate", payload));
     }
 
     private async Task HandleSettingsPageChangedAsync(JsonElement? value)
@@ -1470,6 +1476,12 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             EnableControlPanel = _settings.EnableControlPanel,
             ControlPanelTriggerMethod = _settings.ControlPanelTriggerMethod,
             ControlPanelTriggerCover = _settings.ControlPanelTriggerCover,
+            ShowPlayerExtensions = _settings.ShowPlayerExtensions,
+            NeteaseOpenPlayerEnabled = _settings.NeteaseOpenPlayerEnabled,
+            NeteasePlaybackOrderEnabled = _settings.NeteasePlaybackOrderEnabled,
+            NeteaseFavoriteShortcutEnabled = _settings.NeteaseFavoriteShortcutEnabled,
+            NeteaseFavoriteShortcut = _settings.NeteaseFavoriteShortcut ?? NeteasePlayerExtension.DefaultFavoriteShortcut,
+            NeteaseDefaultFavoriteShortcut = NeteasePlayerExtension.DefaultFavoriteShortcut,
             ControlPanelTriggerLyrics = _settings.ControlPanelTriggerLyrics,
             EnableFloatingControlPanel = _settings.EnableFloatingControlPanel,
             ShowFloatingBackground = _settings.ShowFloatingBackground,
@@ -1643,6 +1655,8 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         }
 
         var element = value.Value;
+        if (_playerExtensions.TryUpdateSetting(_settings, key, element)) return;
+
         const string playerLyricOffsetPrefix = "playerLyricOffset:";
         const string playerLyricProvidersPrefix = "playerLyricProviders:";
         const string customPlayerEnabledPrefix = "customPlayerEnabled:";
@@ -1863,6 +1877,9 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
                 break;
             case "controlPanelTriggerCover":
                 _settings.ControlPanelTriggerCover = ReadBool(element, _settings.ControlPanelTriggerCover);
+                break;
+            case "showPlayerExtensions":
+                _settings.ShowPlayerExtensions = ReadBool(element, _settings.ShowPlayerExtensions);
                 break;
             case "controlPanelTriggerLyrics":
                 _settings.ControlPanelTriggerLyrics = ReadBool(element, _settings.ControlPanelTriggerLyrics);
@@ -2519,6 +2536,11 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         target.EnableControlPanel = source.EnableControlPanel;
         target.ControlPanelTriggerMethod = source.ControlPanelTriggerMethod;
         target.ControlPanelTriggerCover = source.ControlPanelTriggerCover;
+        target.ShowPlayerExtensions = source.ShowPlayerExtensions;
+        target.NeteaseOpenPlayerEnabled = source.NeteaseOpenPlayerEnabled;
+        target.NeteasePlaybackOrderEnabled = source.NeteasePlaybackOrderEnabled;
+        target.NeteaseFavoriteShortcutEnabled = source.NeteaseFavoriteShortcutEnabled;
+        target.NeteaseFavoriteShortcut = source.NeteaseFavoriteShortcut;
         target.ControlPanelTriggerLyrics = source.ControlPanelTriggerLyrics;
         target.EnableFloatingControlPanel = source.EnableFloatingControlPanel;
         target.ShowFloatingBackground = source.ShowFloatingBackground;
@@ -2691,6 +2713,12 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         public bool EnableControlPanel { get; set; }
         public ControlPanelTriggerMethod ControlPanelTriggerMethod { get; set; }
         public bool ControlPanelTriggerCover { get; set; }
+        public bool ShowPlayerExtensions { get; set; }
+        public bool NeteaseOpenPlayerEnabled { get; set; }
+        public bool NeteasePlaybackOrderEnabled { get; set; }
+        public bool NeteaseFavoriteShortcutEnabled { get; set; }
+        public string NeteaseFavoriteShortcut { get; set; } = string.Empty;
+        public string NeteaseDefaultFavoriteShortcut { get; set; } = string.Empty;
         public bool ControlPanelTriggerLyrics { get; set; }
         public bool EnableFloatingControlPanel { get; set; }
         public bool ShowFloatingBackground { get; set; }

@@ -1,7 +1,9 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using TaskbarLyrics.Core.Models;
 using Xunit;
 
@@ -9,6 +11,403 @@ namespace TaskbarLyrics.App.Tests;
 
 public sealed partial class FloatingPanelInputTests
 {
+    [Fact]
+    public void TaskbarPlayerExtensionsShareOneToggleAndOnlyAppearForRegisteredPlayers()
+    {
+        RunSta(() =>
+        {
+            using var panel = CreateExtensionPanel();
+            var actions = (FrameworkElement)panel.FindName("PlayerExtensions");
+            var track = new TrackInfo("extensions", "Song", "Artist", "", "Netease", TimeSpan.FromMinutes(3));
+            panel.UpdateTrack(track, true, null, null, false, default);
+            panel.UpdatePlayerExtensions(ExtensionContext(track));
+            Assert.Equal(Visibility.Collapsed, actions.Visibility);
+            var originalWidth = panel.Width;
+            var root = (FrameworkElement)panel.FindName("VisualRoot");
+            var main = (FrameworkElement)panel.FindName("Surface");
+            var seek = (FrameworkElement)panel.FindName("SeekSlider");
+            Layout();
+            var originalSeekWidth = seek.ActualWidth;
+
+            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
+            panel.UpdateTrack(track, true, null, null, false, default);
+            Assert.Equal(Visibility.Visible, actions.Visibility);
+            Layout();
+            Assert.Equal(originalWidth, main.ActualWidth);
+            Assert.Equal(originalSeekWidth, seek.ActualWidth);
+            Assert.Equal(main.ActualHeight, actions.ActualHeight);
+            Assert.Equal(8, actions.TranslatePoint(new System.Windows.Point(), root).X - main.ActualWidth);
+            var firstAction = (Button)panel.FindName("OpenPlayerButton");
+            var lastAction = (Button)panel.FindName("PlaybackOrderButton");
+            var settingsButton = (Button)panel.FindName("OpenPlayerSettingsButton");
+            var top = firstAction.TranslatePoint(new System.Windows.Point(), actions).Y;
+            var bottom = lastAction.TranslatePoint(new System.Windows.Point(0, lastAction.ActualHeight), actions).Y;
+            Assert.Equal(6, top);
+            Assert.Equal(28, firstAction.ActualHeight);
+            Assert.Equal(28, lastAction.ActualHeight);
+            Assert.Equal(28, settingsButton.ActualHeight);
+            var settingsTop = settingsButton.TranslatePoint(new System.Windows.Point(), actions).Y;
+            Assert.True(settingsTop >= bottom);
+            Assert.Equal(6, actions.ActualHeight - settingsTop - settingsButton.ActualHeight);
+
+            panel.UpdatePlayerExtensions(ExtensionContext(track with { SourceApp = "Spotify" }));
+            Assert.Equal(Visibility.Collapsed, actions.Visibility);
+            Assert.Equal(originalWidth, panel.Width);
+
+            void Layout()
+            {
+                var size = new System.Windows.Size(panel.Width, panel.Height);
+                root.Measure(size);
+                root.Arrange(new Rect(size));
+            }
+        });
+    }
+
+    [Fact]
+    public void TaskbarNetEaseSettingsButtonClosesPanelAndOpensPlayerSettings()
+    {
+        RunSta(() =>
+        {
+            var openedCards = new List<string>();
+            using var panel = CreateExtensionPanel();
+            panel.OpenPlayerSettings = openedCards.Add;
+            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack()));
+            panel.Show();
+            var settingsButton = (Button)panel.FindName("OpenPlayerSettingsButton");
+            settingsButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Assert.Equal(["netease"], openedCards);
+            Assert.True(panel.IsClosing || !panel.IsVisible);
+            PumpMessages(TimeSpan.FromMilliseconds(260));
+            Assert.False(panel.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void PlayerExtensionButtonsReflectSessionStateAndShortcutOptIn()
+    {
+        RunSta(() =>
+        {
+            var actions = new StubExtensionActions();
+            using var panel = CreateExtensionPanel(actions, out var controller);
+            var track = new TrackInfo("extensions", "Song", "Artist", "", "Netease", TimeSpan.FromMinutes(3));
+            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true, NeteaseFavoriteShortcutEnabled = false });
+            panel.UpdateTrack(track, true, null, null, false, default);
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack(), PlaybackOrder.RepeatList, true, true));
+            var order = (Button)panel.FindName("PlaybackOrderButton");
+            var orderIcon = Assert.IsType<System.Windows.Shapes.Path>(panel.FindName("PlaybackOrderIcon"));
+            var favorite = (Button)panel.FindName("FavoriteStatus");
+            var heart = Assert.IsType<System.Windows.Shapes.Path>(panel.FindName("FavoriteHeart"));
+            var repeatListIcon = orderIcon.Data;
+            Assert.NotNull(repeatListIcon);
+            Assert.Null(order.ToolTip);
+            Assert.Null(favorite.ToolTip);
+            Assert.Null(((Button)panel.FindName("OpenPlayerButton")).ToolTip);
+            Assert.Null(((Button)panel.FindName("OpenPlayerSettingsButton")).ToolTip);
+            Assert.Contains(Text.T("UI_PlayerRepeatList"), AutomationProperties.GetName(order));
+            Assert.True(order.IsEnabled);
+            Assert.Null(order.ContextMenu);
+            Assert.False(favorite.IsEnabled);
+            Assert.Null(heart.Stroke);
+            var unknownColor = Assert.IsType<SolidColorBrush>(heart.Fill).Color;
+            var unknownOpacity = heart.Opacity;
+            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
+            actions.Status = FavoriteStatus.Liked;
+            controller.SetVisible(true);
+            Assert.Equal(SystemParameters.HighContrast ? SystemColors.WindowTextColor : Color.FromRgb(225, 55, 90),
+                Assert.IsType<SolidColorBrush>(heart.Fill).Color);
+            Assert.Contains(Text.T("UI_PlayerFavoriteCached"), AutomationProperties.GetName(favorite));
+            actions.Status = FavoriteStatus.NotLiked;
+            controller.SetVisible(true);
+            Assert.Equal(unknownColor, Assert.IsType<SolidColorBrush>(heart.Fill).Color);
+            Assert.Contains(Text.T("UI_PlayerFavoriteNotLiked"), AutomationProperties.GetName(favorite));
+            if (!SystemParameters.HighContrast) Assert.True(heart.Opacity > unknownOpacity);
+            actions.Status = FavoriteStatus.Unknown;
+            controller.SetVisible(true);
+            Assert.Contains(Text.T("UI_PlayerFavoriteUnknown"), AutomationProperties.GetName(favorite));
+
+            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack(), PlaybackOrder.Shuffle));
+            Assert.True(favorite.IsEnabled);
+            Assert.False(order.IsEnabled);
+            Assert.NotSame(repeatListIcon, orderIcon.Data);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TaskbarFavoriteClickPaintsImmediatelyAndRestoresStateAfterRejectedCommand(bool hasInitialState)
+    {
+        RunSta(() =>
+        {
+            var actions = new StubExtensionActions();
+            using var panel = CreateExtensionPanel(actions);
+            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack()));
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack()));
+            if (hasInitialState) actions.Status = FavoriteStatus.NotLiked;
+            panel.Show();
+            var button = (Button)panel.FindName("FavoriteStatus");
+            var heart = Assert.IsType<System.Windows.Shapes.Path>(panel.FindName("FavoriteHeart"));
+            var confirmedBrush = heart.Fill;
+
+            CompleteStartupPanel(panel.Dispatcher.InvokeAsync(() =>
+            {
+                button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.Null(button.ToolTip);
+                Assert.Contains(Text.T("UI_PlayerFavoritePending"), AutomationProperties.GetName(button));
+                Assert.False(button.IsEnabled);
+                Assert.NotSame(confirmedBrush, heart.Fill);
+                button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Assert.Contains(Text.T("UI_PlayerFavoritePending"), AutomationProperties.GetName(button));
+                Assert.NotSame(confirmedBrush, heart.Fill);
+            }).Task);
+            CompleteStartupPanel(panel.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle).Task);
+            Assert.Contains(Text.T("UI_PlayerFavoriteFailed"), AutomationProperties.GetName(button));
+            Assert.True(button.IsEnabled);
+            Assert.Same(confirmedBrush, heart.Fill);
+        });
+    }
+
+    [Theory]
+    [InlineData(PlaybackOrder.Sequential, true, PlaybackOrder.RepeatList)]
+    [InlineData(PlaybackOrder.RepeatList, true, PlaybackOrder.RepeatTrack)]
+    [InlineData(PlaybackOrder.RepeatTrack, true, PlaybackOrder.Shuffle)]
+    [InlineData(PlaybackOrder.RepeatTrack, false, PlaybackOrder.Sequential)]
+    [InlineData(PlaybackOrder.Shuffle, true, PlaybackOrder.Sequential)]
+    [InlineData(null, true, PlaybackOrder.Sequential)]
+    public void TaskbarPlaybackOrderCyclesThroughSupportedModes(PlaybackOrder? current, bool canChangeShuffle, PlaybackOrder next)
+    {
+        Assert.Equal(next, PlayerExtensionController.GetNextPlaybackOrder(current, canChangeShuffle));
+    }
+
+    [Fact]
+    public void TaskbarPlaybackOrderClickRestoresReportedIconWhenCommandIsRejected()
+    {
+        RunSta(() =>
+        {
+            var actions = new StubExtensionActions();
+            using var panel = CreateExtensionPanel(actions);
+            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack()));
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack(), PlaybackOrder.RepeatTrack, true, true));
+            var button = (Button)panel.FindName("PlaybackOrderButton");
+            var icon = Assert.IsType<System.Windows.Shapes.Path>(panel.FindName("PlaybackOrderIcon"));
+            var reportedIcon = icon.Data;
+
+            panel.Show();
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+            Assert.Null(button.ToolTip);
+            Assert.Contains(Text.T("UI_PlayerPlaybackOrderFailed"), AutomationProperties.GetName(button));
+            Assert.Same(reportedIcon, icon.Data);
+        });
+    }
+
+    [Fact]
+    public void TaskbarPlaybackOrderAndFavoriteCommandsDoNotBlockEachOtherAndLockPendingOrder()
+    {
+        RunSta(() =>
+        {
+            var orderRelease = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var favoriteCalls = 0;
+            var actions = new StubExtensionActions(
+                (_, _, _) => orderRelease.Task,
+                (_, _, _, _) => { favoriteCalls++; return Task.FromResult(true); });
+            using var panel = CreateExtensionPanel(actions);
+            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack()));
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack(), PlaybackOrder.Sequential, true, true));
+            var orderButton = (Button)panel.FindName("PlaybackOrderButton");
+            var favoriteButton = (Button)panel.FindName("FavoriteStatus");
+            panel.Show();
+
+            orderButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Assert.False(orderButton.IsEnabled);
+            Assert.Equal("pending", orderButton.Tag);
+
+            // Favorite shortcut stays interactive even while playback order change is still awaiting SMTC.
+            CompleteStartupPanel(panel.Dispatcher.InvokeAsync(() =>
+                favoriteButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent))).Task);
+            CompleteStartupPanel(panel.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle).Task);
+            Assert.Equal(1, favoriteCalls);
+
+            orderRelease.SetResult(true);
+            CompleteStartupPanel(panel.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle).Task);
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack(), PlaybackOrder.RepeatList, true, true));
+            Assert.True(orderButton.IsEnabled);
+            Assert.Null(orderButton.Tag);
+        });
+    }
+
+    [Fact]
+    public void EmptyFavoriteShortcutExplainsWhyFavoriteButtonIsDisabled()
+    {
+        RunSta(() =>
+        {
+            var actions = new StubExtensionActions((_, _, _) => Task.FromResult(true), (_, _, _, _) => Task.FromResult(true));
+            using var panel = CreateExtensionPanel(actions);
+            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true, NeteaseFavoriteShortcut = "" });
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack()));
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack(), PlaybackOrder.RepeatList, true, true));
+            var favoriteButton = (Button)panel.FindName("FavoriteStatus");
+            Assert.False(favoriteButton.IsEnabled);
+            Assert.Null(favoriteButton.ToolTip);
+            Assert.Contains(Text.T("UI_PlayerFavoriteBindingMissing"), AutomationProperties.GetName(favoriteButton));
+        });
+    }
+
+    private static TrackInfo ExtensionTrack(string source = "Netease") =>
+        new("extensions", "Song", "Artist", "", source, TimeSpan.FromMinutes(3));
+
+    private static PlayerExtensionContext ExtensionContext(TrackInfo track, PlaybackOrder? order = null,
+        bool canChangeOrder = false, bool canChangeShuffle = false) =>
+        new(track, "test-session", 1, order, canChangeOrder, canChangeShuffle);
+
+    private static LyricsControlPanelWindow CreateExtensionPanel(StubExtensionActions? actions = null) =>
+        CreateExtensionPanel(actions ?? new StubExtensionActions(), out _);
+
+    private static LyricsControlPanelWindow CreateExtensionPanel(StubExtensionActions actions, out PlayerExtensionController controller)
+    {
+        controller = new PlayerExtensionController(new PlayerExtensionRegistry([new TestExtensionAdapter(actions)]));
+        return new LyricsControlPanelWindow(_ => { }, _ => { }, controller);
+    }
+
+    private sealed class TestExtensionAdapter(StubExtensionActions actions, bool supportsFavorite = true) : IPlayerExtensionAdapter
+    {
+        private readonly NeteasePlayerExtensionAdapter _settings = new();
+        public string SourceApp => supportsFavorite ? "Netease" : "Spotify";
+        public string SettingsSourceId => supportsFavorite ? "netease" : "spotify";
+        public PlayerExtensionCapability<IOpenPlayerCapability>? OpenApp =>
+            new(_ => actions, supportsFavorite ? _settings.OpenApp?.Setting : null);
+        public PlayerExtensionCapability<IPlaybackOrderCapability>? PlaybackOrder =>
+            new(_ => actions, supportsFavorite ? _settings.PlaybackOrder?.Setting : null);
+        public PlayerExtensionCapability<IFavoriteCapability>? Favorite => supportsFavorite ? new(_ => actions, _settings.Favorite?.Setting) : null;
+        public PlayerExtensionShortcut? FavoriteShortcut => supportsFavorite ? _settings.FavoriteShortcut : null;
+    }
+
+    private sealed class StubExtensionActions(
+        Func<PlayerExtensionContext, PlaybackOrder, CancellationToken, Task<bool>>? setOrder = null,
+        Func<PlayerExtensionContext, FavoriteStatus, MediaHotkeyBinding?, CancellationToken, Task<bool>>? sendFavorite = null,
+        Func<TrackInfo, CancellationToken, Task<FavoriteStatus>>? readFavorite = null)
+        : IOpenPlayerCapability, IPlaybackOrderCapability, IFavoriteCapability
+    {
+        internal FavoriteStatus Status { get; set; }
+        public Task<bool> OpenAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> SetPlaybackOrderAsync(PlayerExtensionContext context, PlaybackOrder order, CancellationToken cancellationToken) =>
+            setOrder?.Invoke(context, order, cancellationToken) ?? Task.FromResult(false);
+        public bool TryPeek(TrackInfo track, out FavoriteStatus status) { status = Status; return true; }
+        public Task<FavoriteStatus> ReadAsync(TrackInfo track, CancellationToken cancellationToken) =>
+            readFavorite?.Invoke(track, cancellationToken) ?? Task.FromResult(Status);
+        public Task<bool> ToggleAsync(PlayerExtensionContext context, FavoriteStatus expected, MediaHotkeyBinding? shortcut, CancellationToken cancellationToken) =>
+            sendFavorite?.Invoke(context, expected, shortcut, cancellationToken) ?? Task.FromResult(false);
+    }
+
+    [Fact]
+    public void PlaybackOrderStaysPendingAcrossTracksButNotAcrossSessions()
+    {
+        RunSta(() =>
+        {
+            var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            CancellationToken pending = default;
+            var actions = new StubExtensionActions((_, _, token) => { pending = token; return result.Task; });
+            using var controller = new PlayerExtensionController(new PlayerExtensionRegistry([new TestExtensionAdapter(actions)]));
+            controller.Configure(new AppSettings { ShowPlayerExtensions = true });
+            controller.SetVisible(true);
+            var context = ExtensionContext(ExtensionTrack(), PlaybackOrder.Sequential, true);
+            controller.Update(context);
+            var command = controller.CycleOrderAsync();
+
+            controller.Update(context with { Track = ExtensionTrack() with { SongId = "42" } });
+            Assert.True(controller.State.OrderPending);
+            Assert.False(pending.IsCancellationRequested);
+            controller.Update(context with { SessionRevision = 2 });
+            Assert.False(controller.State.OrderPending);
+            Assert.True(pending.IsCancellationRequested);
+
+            result.SetResult(false);
+            CompleteStartupPanel(command);
+            Assert.False(controller.State.OrderFailed);
+            Assert.Equal(PlaybackOrder.Sequential, controller.State.Order);
+        });
+    }
+
+    [Fact]
+    public void LateFavoriteReadCannotOverwriteAnotherTrack()
+    {
+        RunSta(() =>
+        {
+            var delayed = new TaskCompletionSource<FavoriteStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+            CancellationToken originalRead = default;
+            var actions = new StubExtensionActions(readFavorite: (track, token) =>
+            {
+                if (track.SongId == "2") return Task.FromResult(FavoriteStatus.NotLiked);
+                originalRead = token;
+                return delayed.Task;
+            });
+            using var controller = new PlayerExtensionController(new PlayerExtensionRegistry([new TestExtensionAdapter(actions)]));
+            controller.Configure(new AppSettings { ShowPlayerExtensions = true });
+            controller.SetVisible(true);
+            var context = ExtensionContext(ExtensionTrack() with { SongId = "1" });
+            controller.Update(context);
+            controller.Update(context with { Track = ExtensionTrack() with { SongId = "2" } });
+            Assert.True(originalRead.IsCancellationRequested);
+            Assert.Equal(FavoriteStatus.NotLiked, controller.State.Favorite);
+
+            delayed.SetResult(FavoriteStatus.Liked);
+            PumpMessages(TimeSpan.FromMilliseconds(100));
+            Assert.Equal(FavoriteStatus.NotLiked, controller.State.Favorite);
+        });
+    }
+
+    [Fact]
+    public void RegisteredSecondPlayerReusesSideRailAndOpensItsOwnSettings()
+    {
+        RunSta(() =>
+        {
+            var actions = new StubExtensionActions();
+            var registry = new PlayerExtensionRegistry([new TestExtensionAdapter(actions, supportsFavorite: false)]);
+            using var panel = new LyricsControlPanelWindow(_ => { }, _ => { }, new PlayerExtensionController(registry));
+            string? opened = null;
+            panel.OpenPlayerSettings = id => opened = id;
+            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack("Spotify"), PlaybackOrder.Sequential, true));
+            panel.Show();
+            Assert.Equal(Visibility.Visible, ((Button)panel.FindName("OpenPlayerButton")).Visibility);
+            Assert.True(((Button)panel.FindName("PlaybackOrderButton")).IsEnabled);
+            Assert.Equal(Visibility.Collapsed, ((Button)panel.FindName("FavoriteStatus")).Visibility);
+            ((Button)panel.FindName("OpenPlayerSettingsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("spotify", opened);
+        });
+    }
+
+    [Fact]
+    public void NetEaseActionsCanBeHiddenIndependentlyAndAllOffCollapsesTheRail()
+    {
+        RunSta(() =>
+        {
+            using var panel = CreateExtensionPanel();
+            var settings = new AppSettings { ShowPlayerExtensions = true, NeteaseOpenPlayerEnabled = false, NeteasePlaybackOrderEnabled = false };
+            panel.ConfigurePlayerExtensions(settings);
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack()));
+            Assert.Equal(Visibility.Visible, ((FrameworkElement)panel.FindName("PlayerExtensions")).Visibility);
+            Assert.Equal(Visibility.Visible, ((Button)panel.FindName("FavoriteStatus")).Visibility);
+            Assert.Equal(Visibility.Collapsed, ((Button)panel.FindName("OpenPlayerButton")).Visibility);
+            Assert.Equal(Visibility.Collapsed, ((Button)panel.FindName("PlaybackOrderButton")).Visibility);
+
+            settings.NeteaseFavoriteShortcutEnabled = false;
+            panel.ConfigurePlayerExtensions(settings);
+            Assert.Equal(Visibility.Collapsed, ((FrameworkElement)panel.FindName("PlayerExtensions")).Visibility);
+
+            settings.NeteaseOpenPlayerEnabled = true;
+            panel.ConfigurePlayerExtensions(settings);
+            Assert.Equal(Visibility.Visible, ((FrameworkElement)panel.FindName("PlayerExtensions")).Visibility);
+            Assert.Equal(Visibility.Visible, ((Button)panel.FindName("OpenPlayerButton")).Visibility);
+            Assert.Equal(Visibility.Collapsed, ((Button)panel.FindName("FavoriteStatus")).Visibility);
+        });
+    }
+
     [Theory]
     [InlineData(1.0)]
     [InlineData(1.25)]

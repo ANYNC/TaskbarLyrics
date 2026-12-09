@@ -96,7 +96,8 @@ public partial class App : System.Windows.Application, IDisposable
             Settings, _trackLyricOffsetStore, _compositionRoot,
             () => Dispatcher.BeginInvoke(OpenSettingsWindow),
             () => ToggleMediaHotkeyAction(MediaHotkeyAction.ToggleTranslation),
-            SaveFloatingSize);
+            SaveFloatingSize,
+            sourceId => Dispatcher.BeginInvoke(() => OpenSettingsWindow("sources", focusCurrentTrack: false, playerSourceId: sourceId)));
         _mediaHotkeyService = new GlobalMediaHotkeyService(ExecuteMediaHotkeyAsync);
         _mediaHotkeyService.Apply(Settings.GlobalMediaHotkeys);
 
@@ -592,7 +593,7 @@ public partial class App : System.Windows.Application, IDisposable
         OpenSettingsWindow(pageId: null, focusCurrentTrack: false);
     }
 
-    private void OpenSettingsWindow(string? pageId, bool focusCurrentTrack)
+    private void OpenSettingsWindow(string? pageId, bool focusCurrentTrack, string? playerSourceId = null)
     {
         if (_settingsWindow is { IsVisible: true })
         {
@@ -605,7 +606,7 @@ public partial class App : System.Windows.Application, IDisposable
             if (!string.IsNullOrWhiteSpace(pageId))
             {
                 TaskObserver.Observe(
-                    _settingsWindow.NavigateToPageAsync(pageId, focusCurrentTrack),
+                    _settingsWindow.NavigateToPageAsync(pageId, focusCurrentTrack, playerSourceId),
                     "settings navigation");
             }
             return;
@@ -630,13 +631,14 @@ public partial class App : System.Windows.Application, IDisposable
                 track,
                 resolved,
                 cancellationToken).AsTask(),
-            _compositionRoot.ClearLyricCache);
+            _compositionRoot.ClearLyricCache,
+            _compositionRoot.PlayerExtensions);
         _settingsWindow.Closed += SettingsWindow_Closed;
         _settingsWindow.Show();
         if (!string.IsNullOrWhiteSpace(pageId))
         {
             TaskObserver.Observe(
-                _settingsWindow.NavigateToPageAsync(pageId, focusCurrentTrack),
+                _settingsWindow.NavigateToPageAsync(pageId, focusCurrentTrack, playerSourceId),
                 "settings navigation");
         }
     }

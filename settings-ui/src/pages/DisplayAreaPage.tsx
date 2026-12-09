@@ -68,15 +68,24 @@ export function DisplayAreaPage() {
     markApplying,
     liveRangeValuesRef,
     showToast,
+    focusPlayerExtensionsPending,
+    clearFocusPlayerExtensionsRequest,
   } = useSettings();
 
   const [advancedSizeOpen, setAdvancedSizeOpen] = useState(false);
   const [embeddedAppearanceOpen, setEmbeddedAppearanceOpen] = useState(false);
   const [lastCustomHex, setLastCustomHex] = useState("#FFFFFF");
+  const [highlightedTarget, setHighlightedTarget] = useState<"extensions" | "controlPanel" | "embeddedMode" | null>(null);
 
   const pendingPreviewsRef = useRef<Map<string, number>>(new Map());
   const rafRef = useRef<number>(0);
   const modeStageRef = useRef<HTMLDivElement | null>(null);
+  const embeddedModeCardRef = useRef<HTMLButtonElement | null>(null);
+  const controlPanelHeaderRef = useRef<HTMLDivElement | null>(null);
+  const controlPanelSwitchRef = useRef<HTMLButtonElement | null>(null);
+  const playerExtensionsRowRef = useRef<HTMLDivElement | null>(null);
+  const playerExtensionsSwitchRef = useRef<HTMLButtonElement | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
   const prevModeRef = useRef<"embedded" | "floating" | null>(null);
   const prevStageHeightRef = useRef<number>(0);
   const stageAnimRef = useRef<Animation | null>(null);
@@ -84,6 +93,7 @@ export function DisplayAreaPage() {
   useEffect(() => {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
       stageAnimRef.current?.cancel();
     };
   }, []);
@@ -135,6 +145,32 @@ export function DisplayAreaPage() {
   }, [presentationMode]);
   const showCover = settings?.showCover !== false;
   const enableControlPanel = Boolean(settings?.enableControlPanel);
+
+  useEffect(() => {
+    if (!focusPlayerExtensionsPending) return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+    const behavior: ScrollBehavior = reduced ? "auto" : "smooth";
+    const frame = requestAnimationFrame(() => {
+      clearFocusPlayerExtensionsRequest();
+      if (isFloating) {
+        embeddedModeCardRef.current?.scrollIntoView?.({ behavior, block: "center" });
+        embeddedModeCardRef.current?.focus({ preventScroll: true });
+        setHighlightedTarget("embeddedMode");
+      } else {
+        const targetRow = enableControlPanel ? playerExtensionsRowRef.current : controlPanelHeaderRef.current;
+        const targetSwitch = enableControlPanel ? playerExtensionsSwitchRef.current : controlPanelSwitchRef.current;
+        targetRow?.scrollIntoView?.({ behavior, block: "center" });
+        targetSwitch?.focus({ preventScroll: true });
+        setHighlightedTarget(enableControlPanel ? "extensions" : "controlPanel");
+      }
+      if (highlightTimerRef.current !== null) window.clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = window.setTimeout(() => {
+        setHighlightedTarget(null);
+        highlightTimerRef.current = null;
+      }, 1400);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusPlayerExtensionsPending, clearFocusPlayerExtensionsRequest, isFloating, enableControlPanel]);
   const showBackground = Boolean(settings?.showBackground);
   const showBorder = Boolean(settings?.showBorder);
 
@@ -423,7 +459,9 @@ export function DisplayAreaPage() {
           className="grid grid-cols-1 gap-3 border-b border-border p-[18px] sm:grid-cols-2"
         >
           <ModeCard
+            buttonRef={embeddedModeCardRef}
             selected={!isFloating}
+            highlighted={highlightedTarget === "embeddedMode"}
             title={t("UI_TaskbarEmbedded")}
             description={t("UI_KeepLyricsVisibleInsideTheTaskbar")}
             variant="embedded"
@@ -756,7 +794,14 @@ export function DisplayAreaPage() {
                 open={enableControlPanel}
                 className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]"
               >
-                <div className="grid min-h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
+                <div
+                  ref={controlPanelHeaderRef}
+                  data-highlight={highlightedTarget === "controlPanel" ? "true" : undefined}
+                  className={cn(
+                    "grid min-h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--radius-sm)] px-4 py-3 transition-[background-color,box-shadow] duration-300",
+                    highlightedTarget === "controlPanel" && "bg-accent/70 ring-1 ring-inset ring-ring/45"
+                  )}
+                >
                   <div className="grid min-w-0 gap-0.5">
                     <h3 className="m-0 text-[14px] leading-[1.4] font-semibold">
                       {t("UI_PlaybackControlPanel")}
@@ -768,6 +813,7 @@ export function DisplayAreaPage() {
                     </small>
                   </div>
                   <Switch
+                    ref={controlPanelSwitchRef}
                     size="sm"
                     checked={enableControlPanel}
                     onCheckedChange={(checked) => commitSetting("enableControlPanel", checked)}
@@ -833,6 +879,29 @@ export function DisplayAreaPage() {
                         <span>{t("UI_Lyrics")}</span>
                       </label>
                     </div>
+                  </div>
+
+                  <div
+                    ref={playerExtensionsRowRef}
+                    data-player-extensions-row=""
+                    data-highlight={highlightedTarget === "extensions" ? "true" : undefined}
+                    className={cn(
+                      "grid min-h-[54px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border px-4 py-3 transition-[background-color,box-shadow] duration-300",
+                      highlightedTarget === "extensions" && "bg-accent/70 ring-1 ring-inset ring-ring/45"
+                    )}
+                  >
+                    <div className="grid gap-0.5">
+                      <span className="text-[13px] font-semibold">{t("UI_PlayerExtensions")}</span>
+                      <small className="text-[11px] text-muted-foreground">{t("UI_PlayerExtensionsDescription")}</small>
+                    </div>
+                    <Switch
+                      ref={playerExtensionsSwitchRef}
+                      size="sm"
+                      checked={settings?.showPlayerExtensions === true}
+                      disabled={!enableControlPanel}
+                      aria-label={t("UI_PlayerExtensions")}
+                      onCheckedChange={(checked) => commitSetting("showPlayerExtensions", checked)}
+                    />
                   </div>
 
                   <div className="border-t border-border px-4 py-3">
@@ -1331,13 +1400,17 @@ export function DisplayAreaPage() {
 /* ── Subcomponents matching legacy settings.css ───────────────────── */
 
 function ModeCard({
+  buttonRef,
   selected,
+  highlighted = false,
   title,
   description,
   variant,
   onSelect,
 }: {
+  buttonRef?: React.RefObject<HTMLButtonElement | null>;
   selected: boolean;
+  highlighted?: boolean;
   title: string;
   description: string;
   variant: "embedded" | "floating";
@@ -1345,15 +1418,18 @@ function ModeCard({
 }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       role="radio"
       aria-checked={selected}
+      data-highlight={highlighted ? "true" : undefined}
       onClick={onSelect}
       className={cn(
         "grid min-h-[96px] min-w-0 grid-cols-[72px_minmax(0,1fr)_16px] items-center gap-3.5 rounded-[var(--radius)] border p-3.5 text-left transition-[background-color,border-color,transform] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.995]",
         selected
           ? "border-[color-mix(in_oklch,var(--primary)_55%,var(--input))] bg-[color-mix(in_oklch,var(--primary)_5%,var(--card))]"
-          : "border-input bg-card hover:border-[color-mix(in_oklch,var(--primary)_28%,var(--input))] hover:bg-nav-hover"
+          : "border-input bg-card hover:border-[color-mix(in_oklch,var(--primary)_28%,var(--input))] hover:bg-nav-hover",
+        highlighted && "bg-accent/70 ring-1 ring-inset ring-ring/45"
       )}
     >
       <svg viewBox="0 0 72 48" aria-hidden="true" className="h-12 w-[72px] shrink-0">

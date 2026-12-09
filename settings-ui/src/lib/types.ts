@@ -166,6 +166,12 @@ export interface SettingsState {
   enableFloatingControlPanel?: boolean;
   controlPanelTriggerMethod?: "Click" | "Hover" | string;
   controlPanelTriggerCover?: boolean;
+  showPlayerExtensions?: boolean;
+  neteaseFavoriteShortcutEnabled?: boolean;
+  neteaseOpenPlayerEnabled?: boolean;
+  neteasePlaybackOrderEnabled?: boolean;
+  neteaseFavoriteShortcut?: string;
+  neteaseDefaultFavoriteShortcut?: string;
   controlPanelTriggerLyrics?: boolean;
   showFloatingBackground?: boolean;
   embeddedPanelBrightness?: number;
