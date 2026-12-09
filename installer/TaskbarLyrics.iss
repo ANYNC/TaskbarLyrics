@@ -67,6 +67,7 @@ const
   NormalFile = $80;
   InstallFolderName = 'TaskbarLyrics';
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  RunValueName = 'TaskbarLyrics';
   WebView2RuntimeKey = 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
 
 var
@@ -193,10 +194,56 @@ begin
   end;
 end;
 
+function IsTaskbarLyricsStartupCommand(Command: String): Boolean;
+var
+  ExecutablePath, FileName: String;
+begin
+  Result := False;
+  if (Length(Command) < 3) or (Copy(Command, 1, 1) <> '"') or
+      (Copy(Command, Length(Command), 1) <> '"') then
+    Exit;
+
+  // The app registers a quoted absolute path without arguments.
+  ExecutablePath := RemoveQuotes(Command);
+  if (Pos('"', ExecutablePath) <> 0) or
+      ((Copy(ExecutablePath, 2, 2) <> ':\') and (Copy(ExecutablePath, 1, 2) <> '\\')) then
+    Exit;
+
+  FileName := ExtractFileName(ExecutablePath);
+  Result := (CompareText(FileName, 'TaskbarLyrics.exe') = 0) or
+      (CompareText(FileName, 'TaskbarLyrics.App.exe') = 0);
+end;
+
+function InstalledStartupCommand: String;
+begin
+  Result := '"' + ExpandConstant('{app}\TaskbarLyrics.exe') + '"';
+end;
+
+procedure MigrateStartupRegistration;
+var
+  StartupCommand, NewCommand: String;
+begin
+  if not RegQueryStringValue(HKCU, RunKey, RunValueName, StartupCommand) or
+      not IsTaskbarLyricsStartupCommand(StartupCommand) then
+    Exit;
+
+  NewCommand := InstalledStartupCommand;
+  if CompareText(StartupCommand, NewCommand) = 0 then
+    Exit;
+
+  if RegWriteStringValue(HKCU, RunKey, RunValueName, NewCommand) then
+    Log('Migrated the existing TaskbarLyrics startup registration.')
+  else
+    Log('Could not migrate the existing TaskbarLyrics startup registration.');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
+  begin
+    MigrateStartupRegistration;
     ReleaseInstanceLock;
+  end;
 end;
 
 procedure DeinitializeSetup;
@@ -213,15 +260,12 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  StartupCommand, InstalledCommand: String;
+  StartupCommand: String;
 begin
-  if CurUninstallStep = usPostUninstall then
-  begin
-    InstalledCommand := '"' + ExpandConstant('{app}\TaskbarLyrics.exe') + '"';
-    if RegQueryStringValue(HKCU, RunKey, 'TaskbarLyrics', StartupCommand) and
-        (CompareText(StartupCommand, InstalledCommand) = 0) then
-      RegDeleteValue(HKCU, RunKey, 'TaskbarLyrics');
-  end;
+  if (CurUninstallStep = usPostUninstall) and
+      RegQueryStringValue(HKCU, RunKey, RunValueName, StartupCommand) and
+      (CompareText(StartupCommand, InstalledStartupCommand) = 0) then
+    RegDeleteValue(HKCU, RunKey, RunValueName);
 end;
 
 procedure DeinitializeUninstall;

@@ -68,8 +68,7 @@ public partial class App : System.Windows.Application, IDisposable
         NativeWindowTheme.SetMode(Settings.ToolWindowTheme);
         _spectrumTuningSettings = Settings.SpectrumTuning.Clone();
         ApplyStartupForegroundColor(Settings);
-        Settings.StartWithWindows = Settings.StartWithWindows || StartupService.IsEnabled();
-        StartupService.SetEnabled(Settings.StartWithWindows);
+        Settings.StartWithWindows = StartupService.IsRegistered();
         var startupDisplays = DisplayMonitorService.GetDisplays();
         var startupTargets = LyricsDisplayTargetSelector.Select(
             startupDisplays,

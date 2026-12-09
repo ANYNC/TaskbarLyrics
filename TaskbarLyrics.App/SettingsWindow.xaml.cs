@@ -1742,8 +1742,12 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
                 _settings.AutoHideWhenNoPlayback = ReadBool(element, _settings.AutoHideWhenNoPlayback);
                 break;
             case "startWithWindows":
-                _settings.StartWithWindows = ReadBool(element, _settings.StartWithWindows);
-                StartupService.SetEnabled(_settings.StartWithWindows);
+                if (element.ValueKind is JsonValueKind.True or JsonValueKind.False ||
+                    (element.ValueKind == JsonValueKind.String && bool.TryParse(element.GetString(), out _)))
+                {
+                    StartupService.SetEnabled(ReadBool(element, _settings.StartWithWindows));
+                    _settings.StartWithWindows = StartupService.IsRegistered();
+                }
                 break;
             case "showLyricTranslation":
                 _settings.ShowLyricTranslation = ReadBool(element, _settings.ShowLyricTranslation);
