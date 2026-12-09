@@ -31,7 +31,12 @@ public sealed class GettingStartedWebSettingsTests
                 try
                 {
                     const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                    window.NavigateToPageAsync("sources", playerSourceId: "netease").GetAwaiter().GetResult();
+                    Assert.Equal("sources", typeof(SettingsWindow).GetField("_pendingPage", flags)!.GetValue(window));
+                    var playerTarget = typeof(SettingsWindow).GetField("_pendingPlayerSourceId", flags)!;
+                    Assert.Equal("netease", playerTarget.GetValue(window));
                     window.NavigateToPageAsync("gettingStarted").GetAwaiter().GetResult();
+                    Assert.Null(playerTarget.GetValue(window));
                     Assert.False(settings.HasSeenGettingStarted);
                     Assert.Equal("gettingStarted", typeof(SettingsWindow).GetField("_pendingPage", flags)!.GetValue(window));
                     var message = SettingsWebMessageRouter.Parse(

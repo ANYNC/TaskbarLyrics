@@ -162,7 +162,7 @@ internal sealed class CoverVisualTransitionState
     }
 }
 
-public sealed class SmtcMusicSessionProvider : IMusicSessionProvider, IMediaPlaybackController, IPlayerRecognitionController, IDisposable
+public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IMediaPlaybackController, IPlayerRecognitionController, IDisposable
 {
     private static readonly string[] DefaultEnabledSources = PlayerSourceIdentity.BuiltInOrder.Where(source => source != "Browser").ToArray();
     private static readonly string[] DefaultRecognitionOrder = PlayerSourceIdentity.BuiltInOrder.ToArray();
@@ -443,6 +443,7 @@ public sealed class SmtcMusicSessionProvider : IMusicSessionProvider, IMediaPlay
 
         var session = SelectSession(manager);
         _activeSessionCache.Remember(session);
+        var sessionRevision = _activeSessionCache.Revision;
         if (session is null)
         {
             return BuildNoPlaybackSnapshot();
@@ -479,15 +480,11 @@ public sealed class SmtcMusicSessionProvider : IMusicSessionProvider, IMediaPlay
             {
                 if (sourceApp.Equals("Netease", StringComparison.OrdinalIgnoreCase))
                 {
-                    songId = media.Genres
-                        .FirstOrDefault(x => x.StartsWith("NCM-", StringComparison.OrdinalIgnoreCase))?
-                        .Replace("NCM-", "");
+                    songId = ExtractTaggedSongId(media.Genres, "NCM-");
                 }
                 else if (sourceApp.Equals("QQMusic", StringComparison.OrdinalIgnoreCase))
                 {
-                    songId = media.Genres
-                        .FirstOrDefault(x => x.StartsWith("QQ-", StringComparison.OrdinalIgnoreCase))?
-                        .Replace("QQ-", "");
+                    songId = ExtractTaggedSongId(media.Genres, "QQ-");
                 }
             }
 
@@ -531,15 +528,8 @@ public sealed class SmtcMusicSessionProvider : IMusicSessionProvider, IMediaPlay
             }
         }
 
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            title = "Unknown Title";
-        }
-
-        if (string.IsNullOrWhiteSpace(artist))
-        {
-            artist = "Unknown Artist";
-        }
+        title = NormalizeMediaTitle(title);
+        artist = NormalizeMediaArtist(artist);
 
         var trackId = $"{sourceApp}|{title}|{artist}";
         var track = new TrackInfo(trackId, title, artist, album, sourceApp, timeline.EndTime, songId);
@@ -574,7 +564,14 @@ public sealed class SmtcMusicSessionProvider : IMusicSessionProvider, IMediaPlay
             ExtrapolatedPosition: extrapolatedPosition,
             IsCoverLoading: isCoverLoading,
             SourceAppUserModelId: sourceAppUserModelId,
-            CanSeek: playbackInfo?.Controls?.IsPlaybackPositionEnabled == true);
+            CanSeek: playbackInfo?.Controls?.IsPlaybackPositionEnabled == true)
+        {
+            SessionRevision = sessionRevision,
+            Order = GetPlaybackOrder(playbackInfo?.AutoRepeatMode, playbackInfo?.IsShuffleActive == true),
+            CanChangeOrder = playbackInfo?.Controls?.IsRepeatEnabled == true &&
+                (playbackInfo.IsShuffleActive != true || playbackInfo.Controls.IsShuffleEnabled),
+            CanChangeShuffle = playbackInfo?.Controls?.IsShuffleEnabled == true
+        };
     }
 
     private PlaybackSnapshot BuildNoPlaybackSnapshot()

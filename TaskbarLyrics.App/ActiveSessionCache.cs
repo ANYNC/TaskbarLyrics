@@ -6,10 +6,13 @@ internal sealed class ActiveSessionCache<TSession>
     private TSession? _session;
 
     public TSession? Current => _session;
+    public long Revision { get; private set; }
 
     public void Remember(TSession? session)
     {
+        if (ReferenceEquals(_session, session)) return;
         _session = session;
+        Revision++;
     }
 
     public TSession? FindIn(IEnumerable<TSession>? availableSessions)
@@ -27,12 +30,9 @@ internal sealed class ActiveSessionCache<TSession>
             }
         }
 
-        _session = null;
+        Clear();
         return null;
     }
 
-    public void Clear()
-    {
-        _session = null;
-    }
+    public void Clear() => Remember(null);
 }

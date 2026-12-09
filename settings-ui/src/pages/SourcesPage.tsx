@@ -32,6 +32,7 @@ import {
   type SourceCatalogItem,
 } from "@/lib/sourceCatalog";
 import { cn } from "@/lib/utils";
+import { findPlayerExtensionProfile } from "@/lib/playerExtensions";
 
 export function SourcesPage() {
   const {
@@ -40,6 +41,9 @@ export function SourcesPage() {
     updateLocalSettings,
     markApplying,
     openAddPlayerToken,
+    playerSettingsSourceId,
+    playerExtensionProfiles,
+    clearPlayerSettingsRequest,
   } = useSettings();
 
   const sourceCatalog = useMemo(() => buildSourceCatalog(settings), [settings]);
@@ -104,6 +108,18 @@ export function SourcesPage() {
       setSheetOpen(true);
     }
   }, [openAddPlayerToken]);
+
+  const openPlayerSettings = useCallback((sourceId: string) => {
+    setSheetMode("edit");
+    setActiveSourceId(sourceId);
+    setSheetOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (!settings || !playerSettingsSourceId) return;
+    if (sourceCatalog.some((source) => source.id === playerSettingsSourceId)) openPlayerSettings(playerSettingsSourceId);
+    clearPlayerSettingsRequest();
+  }, [settings, playerSettingsSourceId, sourceCatalog, openPlayerSettings, clearPlayerSettingsRequest]);
 
   const activeSource = useMemo(
     () => sourceCatalog.find((s) => s.id === activeSourceId) ?? null,
@@ -183,6 +199,7 @@ export function SourcesPage() {
             {sourceSortable.displayItems.map((source, idx) => {
               const offsetLabel = formatPlayerOffset(getPlayerOffset(settings, source));
               const isDragging = sourceSortable.activeId === source.id;
+              const extensions = findPlayerExtensionProfile(playerExtensionProfiles, source);
               return (
                 <article
                   key={source.id}
@@ -226,9 +243,31 @@ export function SourcesPage() {
                       />
                     </span>
                     <span className="grid min-w-0 gap-[3px]">
-                      <strong className="break-words text-[12px] font-semibold text-foreground">
-                        {source.name}
-                      </strong>
+                      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <strong className="break-words text-[12px] font-semibold text-foreground">
+                          {source.name}
+                        </strong>
+                        {extensions ? (
+                          <span
+                            data-player-extensions-badge=""
+                            title={
+                              settings?.showPlayerExtensions === true
+                                ? t("UI_PlayerExtensionsEnabledInPanel")
+                                : t("UI_PlayerExtensionsGlobalSetting")
+                            }
+                            className={cn(
+                              "inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-medium",
+                              settings?.showPlayerExtensions === true &&
+                                settings?.useFloatingWindow !== true &&
+                                extensions.capabilities.some(({ settingKey }) => !settingKey || settings?.[settingKey] !== false)
+                                ? "border-input bg-background/80 text-foreground"
+                                : "border-border bg-secondary/75 text-muted-foreground"
+                            )}
+                          >
+                            {t("UI_PlayerExtensionsSupported")}
+                          </span>
+                        ) : null}
+                      </span>
                       <small className="break-words text-[11px] text-subtle">
                         {source.enabled ? t("UI_Enabled") : t("UI_Disabled")} · {offsetLabel}
                       </small>
@@ -237,11 +276,7 @@ export function SourcesPage() {
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setSheetMode("edit");
-                      setActiveSourceId(source.id);
-                      setSheetOpen(true);
-                    }}
+                    onClick={() => openPlayerSettings(source.id)}
                     aria-label={`${t("UI_Open")} ${source.name} ${t("UI_Settings")}`}
                     className="group/gear grid size-8 shrink-0 place-items-center rounded-[7px] text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
                   >

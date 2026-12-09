@@ -99,6 +99,28 @@ public sealed class SettingsStoreTests
         Assert.Equal(expected, settings.FloatingWindowWidth);
     }
 
+    [Fact]
+    public void LegacyNeteaseMemorySettingDoesNotAffectPlayerSettings()
+    {
+        using var files = new TestDirectory();
+        var path = Path.Combine(files.Path, "settings.json");
+        File.WriteAllText(path, """
+            {
+                "UseNeteaseMemoryPlayback": true,
+                "EnableNetease": false,
+                "NeteaseFavoriteShortcut": "Ctrl+Shift+K"
+            }
+            """);
+        var store = new SettingsStore(path);
+
+        var loaded = store.Load();
+        Assert.False(loaded.EnableNetease);
+        Assert.Equal("Ctrl+Shift+K", loaded.NeteaseFavoriteShortcut);
+
+        Assert.True(store.Save(loaded));
+        Assert.DoesNotContain("UseNeteaseMemoryPlayback", File.ReadAllText(path));
+    }
+
     [Theory]
     [InlineData("{}", true)]
     [InlineData("{\"EnableControlPanel\":false}", false)]

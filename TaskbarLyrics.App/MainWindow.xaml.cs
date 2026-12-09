@@ -30,6 +30,7 @@ public partial class MainWindow : Window, IDisposable
     private readonly FloatingWindowPlacement _floatingPlacement;
     private readonly TrackLyricOffsetStore _trackLyricOffsetStore;
     private readonly Action _openSettings;
+    private readonly Action<string>? _openPlayerSettings;
     private readonly Action _toggleTranslation;
     private readonly SystemAudioSpectrumService _audioSpectrumService = new();
     private readonly DispatcherTimer _timer;
@@ -55,6 +56,7 @@ public partial class MainWindow : Window, IDisposable
     private string? _currentCoverDataUri;
     private string _currentCoverFallbackIconDataUri = string.Empty;
     private LyricsControlPanelWindow? _controlPanelWindow;
+    private readonly PlayerExtensionController _playerExtensions;
     private Action<bool>? _setControlPanelOpen;
     private DateTimeOffset _lastControlPanelClosedUtc;
     private string _lastPushedFallbackCoverIdentity = string.Empty;
@@ -91,6 +93,7 @@ public partial class MainWindow : Window, IDisposable
     private string _lastSpectrumDiagnosticsKey = string.Empty;
     private AppSettings _currentSettings = new();
     private TrackInfo? _currentTrack;
+    private PlayerExtensionContext? _playerExtensionContext;
     private TimeSpan _currentPlaybackPosition;
     private bool _canSeek;
     private readonly LyricsContentVisibilityStateMachine _lyricsContentVisibilityState = new();
@@ -117,7 +120,7 @@ public partial class MainWindow : Window, IDisposable
     internal bool IsLyricsContentVisible => _isLyricsContentVisible;
 
     internal MainWindow(TrackLyricOffsetStore trackLyricOffsetStore, IAppCompositionRoot compositionRoot,
-        Action openSettings, Action toggleTranslation)
+        Action openSettings, Action toggleTranslation, Action<string>? openPlayerSettings = null)
     {
         InitializeComponent();
         _backgroundSampler = new(ExecuteWebScriptAsync);
@@ -141,8 +144,10 @@ public partial class MainWindow : Window, IDisposable
 
         _trackLyricOffsetStore = trackLyricOffsetStore;
         _openSettings = openSettings;
+        _openPlayerSettings = openPlayerSettings;
         _toggleTranslation = toggleTranslation;
         var musicServices = _compositionRoot.CreateMusicSessionServices();
+        _playerExtensions = musicServices.PlayerExtensions ?? new PlayerExtensionController(_compositionRoot.PlayerExtensions);
         _musicSessionProvider = musicServices.SessionProvider;
         _mediaPlaybackController = musicServices.PlaybackController;
         _playerRecognitionController = musicServices.PlayerRecognitionController;
@@ -181,8 +186,10 @@ public partial class MainWindow : Window, IDisposable
         var changes = AppSettingsChangeSet.Create(_currentSettings, snapshot, !_hasAppliedSettings);
         var panelTriggersChanged = _currentSettings.ControlPanelTriggerMethod != snapshot.ControlPanelTriggerMethod ||
             _currentSettings.ControlPanelTriggerCover != snapshot.ControlPanelTriggerCover ||
-            _currentSettings.ControlPanelTriggerLyrics != snapshot.ControlPanelTriggerLyrics;
+            _currentSettings.ControlPanelTriggerLyrics != snapshot.ControlPanelTriggerLyrics ||
+            _compositionRoot.PlayerExtensions.VisibilityChanged(_currentSettings, snapshot);
         _currentSettings = snapshot;
+        _controlPanelWindow?.ConfigurePlayerExtensions(snapshot);
         _backgroundSampler.Configure(snapshot.ForegroundColorMode == ForegroundColorMode.Background);
         _floatingPlacement.Configure(snapshot);
         _hasAppliedSettings = true;
@@ -495,6 +502,7 @@ public partial class MainWindow : Window, IDisposable
             _currentCoverFallbackIconDataUri, _currentSettings.ShowLyricTranslation,
             _currentTrack is null ? default : PlayerSourceBadgeResolver.Resolve(_currentTrack.SourceApp, _currentSettings));
         panel.UpdateTimeline(_currentPlaybackPosition, _currentTrack?.Duration ?? TimeSpan.Zero, _isCurrentPlaybackPlaying, _canSeek);
+        panel.UpdatePlayerExtensions(_playerExtensionContext);
         var anchorBoundsPx = GetControlPanelAnchor(source ?? this, triggerBoundsPx);
         TaskObserver.Observe(panel.ShowNearAsync(anchorBoundsPx, targetDisplay, _currentSettings.CoverPosition, activate: !hover), "lyrics control panel show");
         setExpanded(true);
@@ -518,8 +526,11 @@ public partial class MainWindow : Window, IDisposable
     {
         var panel = new LyricsControlPanelWindow(
             action => TaskObserver.Observe(ExecuteMediaHotkeyAsync(action, CancellationToken.None), $"lyrics control panel {action}"),
-            position => TaskObserver.Observe(_mediaPlaybackController.SeekToAsync(position, CancellationToken.None), "lyrics control panel seek"));
+            position => TaskObserver.Observe(_mediaPlaybackController.SeekToAsync(position, CancellationToken.None), "lyrics control panel seek"),
+            _playerExtensions);
         panel.Hiding += OnControlPanelHiding;
+        panel.OpenPlayerSettings = _openPlayerSettings;
+        panel.ConfigurePlayerExtensions(_currentSettings);
         panel.Hidden += OnControlPanelHidden;
         panel.ConfigureMaterial(_currentSettings.EmbeddedPanelBrightness, _currentSettings.EmbeddedPanelTintOpacity, _currentSettings.EmbeddedPanelBlurAmount);
         return panel;
@@ -693,6 +704,7 @@ public partial class MainWindow : Window, IDisposable
         _embeddedTaskbarAnchor.AttachmentLost -= OnEmbeddedAttachmentLost;
         _embeddedTaskbarAnchor.Dispose();
         _smartTopmostController.Dispose();
+        _playerExtensions.Dispose();
         (_musicSessionProvider as IDisposable)?.Dispose();
         GC.SuppressFinalize(this);
     }
@@ -801,6 +813,9 @@ public partial class MainWindow : Window, IDisposable
                 ? snapshot.Track
                 : null;
             _currentPlaybackPosition = snapshot.Position;
+            _playerExtensionContext = _currentTrack is null ? null : new PlayerExtensionContext(
+                _currentTrack, snapshot.SourceAppUserModelId, snapshot.SessionRevision, snapshot.Order,
+                snapshot.CanChangeOrder, snapshot.CanChangeShuffle);
             _canSeek = snapshot.CanSeek;
             var visibilityTransition = _lyricsContentVisibilityState.ObservePlaybackInput(
                 inputKind,
@@ -947,6 +962,7 @@ public partial class MainWindow : Window, IDisposable
             _controlPanelWindow?.UpdateTimeline(
                 _currentPlaybackPosition, _currentTrack?.Duration ?? TimeSpan.Zero,
                 _isCurrentPlaybackPlaying, _canSeek);
+            _controlPanelWindow?.UpdatePlayerExtensions(_playerExtensionContext);
             if (_floatingControls is not null)
                 foreach (var panel in _floatingControls.Panels) UpdateFloatingControls(panel);
             _isTimerTickRunning = false;

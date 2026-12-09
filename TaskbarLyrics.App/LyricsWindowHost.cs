@@ -16,6 +16,7 @@ internal sealed class LyricsWindowHost : IDisposable
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Thread _thread;
     private readonly Action _openSettings;
+    private readonly Action<string>? _openPlayerSettings;
     private readonly Action _toggleTranslation;
     private readonly Action<FloatingWindowSize> _saveFloatingSize;
     private FloatingWindowSize? _pendingSizeCommit;
@@ -44,9 +45,11 @@ internal sealed class LyricsWindowHost : IDisposable
         IAppCompositionRoot compositionRoot,
         Action openSettings,
         Action toggleTranslation,
-        Action<FloatingWindowSize> saveFloatingSize)
+        Action<FloatingWindowSize> saveFloatingSize,
+        Action<string>? openPlayerSettings = null)
     {
         _openSettings = openSettings;
+        _openPlayerSettings = openPlayerSettings;
         _toggleTranslation = toggleTranslation;
         _saveFloatingSize = saveFloatingSize;
         var settings = initialSettings.Clone();
@@ -325,7 +328,7 @@ internal sealed class LyricsWindowHost : IDisposable
 
     private MainWindow CreateAndWireLyricsWindow()
     {
-        var window = new MainWindow(_trackLyricOffsetStore!, _compositionRoot!, _openSettings, _toggleTranslation);
+        var window = new MainWindow(_trackLyricOffsetStore!, _compositionRoot!, _openSettings, _toggleTranslation, _openPlayerSettings);
         window.PresentationCommandCreated += OnPresentationCommandCreated;
         window.LyricsContentVisibilityChanged += OnLyricsContentVisibilityChanged;
         window.RecreateWindowRequested += OnLyricsWindowRecreateRequested;

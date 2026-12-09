@@ -82,6 +82,8 @@
     let repositoryUrl = "";
     let updateReleaseUrl = "https://github.com/ANYNC/TaskbarLyrics/releases/latest";
     let activePlayerSourceId = null;
+    let playerExtensionProfiles = [];
+    let activeFavoriteCapability = null;
     const TRACK_OFFSET_PAGE_SIZE = 50;
     const TRACK_OFFSET_SEARCH_DEBOUNCE_MS = 200;
     let trackOffsetData = { currentTrack: null, entries: [], page: 1, pageCount: 1, totalCount: 0, unfilteredCount: 0 };
@@ -883,7 +885,7 @@
       showToast(status.message);
     }
 
-    function navigateToPage(pageId, focusCurrentTrack = false) {
+    function navigateToPage(pageId, focusCurrentTrack = false, playerSourceId) {
       if (!pageMeta[pageId]) return;
       const isCurrentPage = state?.page === pageId;
       if (pageId === "trackOffsets") {
@@ -895,6 +897,7 @@
         requestTrackOffsetPage(isCurrentPage ? trackOffsetPage : 1);
       }
       renderTrackOffsets();
+      if (pageId === "sources" && typeof playerSourceId === "string") openPlayerSettings(playerSourceId);
     }
 
     function setPageInteractionState(pages, interactivePage) {
@@ -906,6 +909,63 @@
       });
     }
 
+    function renderPlayerExtensions(source) {
+      const profile = source && (playerExtensionProfiles.find(item => item.settingsSourceId === source.id) ??
+        playerExtensionProfiles.find(item => item.sourceApp.toLowerCase() === source.adapter.toLowerCase()));
+      const capabilities = profile?.capabilities ?? [];
+      $("#playerExtensionsSection").hidden = capabilities.length === 0;
+      $$("[data-extension-switch]").forEach(row => {
+        const input = row.querySelector("input");
+        const capability = capabilities.find(item => item.id === row.dataset.extensionSwitch);
+        row.hidden = !capability;
+        const settingKey = typeof capability?.settingKey === "string" ? capability.settingKey : null;
+        input.closest("label").hidden = !settingKey;
+        if (settingKey) {
+          input.dataset.setting = settingKey;
+          input.checked = state[settingKey] !== false;
+        } else {
+          delete input.dataset.setting;
+        }
+      });
+
+      const previousKey = activeFavoriteCapability?.shortcut.settingKey;
+      activeFavoriteCapability = capabilities.find(item => item.id === "favorite" && item.shortcut &&
+        typeof item.shortcut.settingKey === "string" && typeof item.shortcut.defaultValue === "string") ?? null;
+      if (previousKey !== activeFavoriteCapability?.shortcut.settingKey) resetFavoriteShortcutEditor();
+      const recorder = $("#playerFavoriteRecorder");
+      if (activeFavoriteCapability) {
+        const shortcut = activeFavoriteCapability.shortcut;
+        recorder.dataset.hotkeyBinding = shortcut.settingKey;
+        $("#playerFavoriteShortcutHint").textContent = shortcut.hintKey ? window.taskbarLyricsI18n.t(shortcut.hintKey) : "";
+      } else {
+        delete recorder.dataset.hotkeyBinding;
+      }
+      syncFavoriteShortcutControl();
+    }
+
+    function resetFavoriteShortcutEditor() {
+      const recorder = $("#playerFavoriteRecorder");
+      if (activeHotkeyRecorder === recorder) cancelHotkeyRecording();
+      $("#playerFavoriteBindingInput").hidden = true;
+      recorder.hidden = false;
+    }
+
+    function currentFavoriteBinding() {
+      const shortcut = activeFavoriteCapability?.shortcut;
+      return shortcut ? state[shortcut.settingKey] ?? shortcut.defaultValue : "";
+    }
+
+    function syncFavoriteShortcutControl() {
+      const capability = activeFavoriteCapability;
+      const hidden = !capability || (capability.settingKey && state[capability.settingKey] === false);
+      $("#playerFavoriteBindingRow").hidden = Boolean(hidden);
+      if (hidden) {
+        resetFavoriteShortcutEditor();
+      } else if (activeHotkeyRecorder !== $("#playerFavoriteRecorder")) {
+        $("#playerFavoriteRecorder").textContent = currentFavoriteBinding() || window.taskbarLyricsI18n.t("UI_NotSet");
+      }
+    }
+
     function renderPlayerSettings() {
       const adding = playerDrawerMode === "add";
       const source = sourceCatalog.find(item => item.id === activePlayerSourceId);
@@ -913,6 +973,7 @@
       if (adding || !source) $("#playerCompatibilitySection").replaceChildren();
       $("#playerDiscoverySection").hidden = !adding;
       $("#playerRecognitionSection").hidden = false;
+      renderPlayerExtensions(adding ? null : source);
       $("#playerCardInfoSection").hidden = !adding && !sourceCatalog.find(item => item.id === activePlayerSourceId)?.custom;
       $("#playerAdvancedSettings").hidden = adding;
       $("#playerRemoveActions").hidden = adding || !sourceCatalog.find(item => item.id === activePlayerSourceId)?.custom;
@@ -1013,7 +1074,8 @@
       activePlayerSourceId = source.id;
       if (source.custom) loadPlayerInfoForm(source);
       renderPlayerSettings();
-      $("#playerSettingsDialog").showModal();
+      const dialog = $("#playerSettingsDialog");
+      if (!dialog.open) dialog.showModal();
     }
 
     function openAddPlayerDrawer() {
@@ -1885,7 +1947,12 @@
 
     function syncControls() {
       if (!state) return;
-      $$('[data-setting]').forEach(control => control.classList.contains("select-trigger") ? syncSelectTrigger(control) : setControlValue(control, state[control.dataset.setting]));
+      $$('[data-setting]').forEach(control => {
+        const value = state[control.dataset.setting];
+        if (control.classList.contains("select-trigger")) syncSelectTrigger(control);
+        else setControlValue(control, control.closest("[data-extension-switch]") ? value !== false : value);
+      });
+      syncFavoriteShortcutControl();
       syncWindowModeSelection();
       const coverDisplay = state.showCover === false ? "Hidden" : state.coverPosition;
       $$('[data-cover-display]').forEach(option => {
@@ -1916,7 +1983,10 @@
         activeHotkeyRecorder.textContent = window.taskbarLyricsI18n.t("UI_PressAKeyCombination");
       }
       $$('[data-hotkey-binding]').forEach(button => {
-        if (button !== activeHotkeyRecorder) button.textContent = state[button.dataset.hotkeyBinding] || window.taskbarLyricsI18n.t("UI_NotSet");
+        if (button !== activeHotkeyRecorder) {
+          const value = button.id === "playerFavoriteRecorder" ? currentFavoriteBinding() : state[button.dataset.hotkeyBinding];
+          button.textContent = value || window.taskbarLyricsI18n.t("UI_NotSet");
+        }
       });
       $$('[data-hotkey-status]').forEach(output => {
         const definition = state.mediaHotkeys.find(item => item.statusKey === output.dataset.hotkeyStatus);
@@ -2010,6 +2080,21 @@
       renderMediaHotkeys();
     }
 
+    function commitTypedPlayerFavoriteBinding() {
+      const input = $("#playerFavoriteBindingInput");
+      const shortcut = activeFavoriteCapability?.shortcut;
+      if (input.hidden || !shortcut) return;
+      const value = input.value.trim().replace(/\s*\+\s*/g, "+");
+      if (value && !/^(?:(?:ctrl|control|alt|shift)\+)+(?:[a-z0-9]|f(?:[1-9]|1\d|2[0-4])|left|up|right|down|home|end|pageup|pagedown|insert|delete|space)$/i.test(value)) {
+        input.setAttribute("aria-invalid", "true");
+        showToast(window.taskbarLyricsI18n.t("UI_InvalidCombination"));
+        return;
+      }
+      input.hidden = true;
+      $("#playerFavoriteRecorder").hidden = false;
+      if (value !== currentFavoriteBinding()) commitHotkeyBinding(shortcut.settingKey, value);
+    }
+
     function setAvailableFonts(fonts) {
       const normalized = fonts.map(font => typeof font === "string"
         ? { value: font, label: font }
@@ -2032,7 +2117,13 @@
       return `#FF${normalized.slice(1)}`;
     }
 
-    function setState(nextState, fonts = [], languages = []) {
+    function setState(nextState, fonts = [], languages = [], extensionProfiles = []) {
+      playerExtensionProfiles = Array.isArray(extensionProfiles) ? extensionProfiles.filter(profile => profile &&
+        typeof profile.sourceApp === "string" && typeof profile.settingsSourceId === "string" &&
+        Array.isArray(profile.capabilities)).map(profile => ({
+          ...profile,
+          capabilities: profile.capabilities.filter(item => item && ["openApp", "playbackOrder", "favorite"].includes(item.id))
+        })) : [];
       pendingRangePreviews.clear();
       liveRangeValues.clear();
       const previousPage = state?.page ?? (initialPageId || "sources");
@@ -3412,11 +3503,32 @@
       if (event.target === $("#playerSettingsDialog")) closeDialogWithAnimation($("#playerSettingsDialog"));
     });
     $("#playerSettingsDialog").addEventListener("close", () => {
+      renderPlayerExtensions(null);
       pendingPlayerSourceAction = null;
       playerInfoBusy = false;
       const sourceId = activePlayerSourceId;
       activePlayerSourceId = null;
       (sourceId ? document.querySelector(`[data-player-settings="${sourceId}"]`) : $("#addPlayerSourceButton"))?.focus({ preventScroll: true });
+    });
+    $("#editPlayerFavoriteBinding").addEventListener("click", () => {
+      cancelHotkeyRecording();
+      const input = $("#playerFavoriteBindingInput");
+      input.removeAttribute("aria-invalid");
+      input.value = currentFavoriteBinding();
+      input.hidden = false;
+      $("#playerFavoriteRecorder").hidden = true;
+      input.focus();
+    });
+    $("#playerFavoriteBindingInput").addEventListener("change", commitTypedPlayerFavoriteBinding);
+    $("#playerFavoriteBindingInput").addEventListener("keydown", event => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      commitTypedPlayerFavoriteBinding();
+    });
+    $("#restorePlayerFavoriteBinding").addEventListener("click", () => {
+      resetFavoriteShortcutEditor();
+      const shortcut = activeFavoriteCapability?.shortcut;
+      if (shortcut) commitHotkeyBinding(shortcut.settingKey, shortcut.defaultValue);
     });
     $("#browseButton").addEventListener("click", () => bridge.post({ type: "pickLocalFolder" }));
     $$('[data-show-lyrics-window]').forEach(button => button.addEventListener("click", () => bridge.post({ type: "showLyricsWindow" })));
@@ -3609,7 +3721,7 @@
       if (message?.version !== 1 || !message.type) return;
       switch (message.type) {
         case "settingsState":
-          setState(message.payload?.settings ?? {}, message.payload?.fonts ?? [], message.payload?.uiLanguages ?? []);
+          setState(message.payload?.settings ?? {}, message.payload?.fonts ?? [], message.payload?.uiLanguages ?? [], message.payload?.playerExtensionProfiles ?? []);
           break;
         case "playerSessions":
           renderAvailablePlayerSessions(message.payload);
@@ -3649,7 +3761,7 @@
           setSpectrumCaptureState(message.payload);
           break;
         case "navigate":
-          navigateToPage(message.payload?.page, Boolean(message.payload?.focusCurrentTrack));
+          navigateToPage(message.payload?.page, Boolean(message.payload?.focusCurrentTrack), message.payload?.playerSourceId);
           break;
         case "windowState":
           setWindowState(message.payload);

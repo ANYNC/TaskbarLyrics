@@ -65,6 +65,18 @@ function enableDialogDomSupport(dom) {
   };
 }
 
+const neteaseExtensionProfile = {
+  sourceApp: "Netease",
+  settingsSourceId: "netease",
+  capabilities: [
+    { id: "openApp", settingKey: "neteaseOpenPlayerEnabled" },
+    { id: "playbackOrder", settingKey: "neteasePlaybackOrderEnabled" },
+    { id: "favorite", settingKey: "neteaseFavoriteShortcutEnabled", shortcut: {
+      settingKey: "neteaseFavoriteShortcut", defaultValue: "Ctrl+Alt+L", hintKey: "UI_NeteaseFavoriteRequirement",
+    } },
+  ],
+};
+
 describe("settings WebView bridge", () => {
   it("configures each fallback line with metadata, editable literal text or no content", async () => {
     const { dom, sent, script } = await createSettingsDom();
@@ -982,7 +994,7 @@ describe("settings WebView bridge", () => {
         playerLyricProviders: {},
         mediaHotkeys: [],
         mediaHotkeyStatuses: {}
-      }, fonts: [] }
+      }, fonts: [], playerExtensionProfiles: [neteaseExtensionProfile] }
     });
 
     expect(document.querySelector("#priorityList")).toBeNull();
@@ -993,7 +1005,9 @@ describe("settings WebView bridge", () => {
     document.querySelector('[data-player-settings="browser"]').click();
     const drawerBody = document.querySelector("#playerDrawerBody");
     expect([...drawerBody.children].filter(element => element.classList.contains("player-setting-section")).map(element => element.id))
-      .toEqual(["playerCompatibilitySection", "playerDiscoverySection", "playerRecognitionSection", "playerCardInfoSection", "playerAdvancedSettings", "playerTrustSection"]);
+      .toEqual(["playerCompatibilitySection", "playerDiscoverySection", "playerRecognitionSection", "playerExtensionsSection", "playerCardInfoSection", "playerAdvancedSettings", "playerTrustSection"]);
+    const extensions = document.querySelector("#playerExtensionsSection");
+    expect(extensions.hidden).toBe(true);
     expect(document.querySelector("#playerAdvancedSettings").parentElement).toBe(drawerBody);
     expect(document.querySelector("#playerRemoveActions").parentElement).toBe(drawerBody);
     expect(document.querySelector("#playerAdvancedSettings").hidden).toBe(false);
@@ -1010,7 +1024,60 @@ describe("settings WebView bridge", () => {
     toggle.checked = false;
     toggle.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     expect(sent.at(-1).payload).toEqual({ key: "enableSpotify", value: false });
+    expect(extensions.hidden).toBe(true);
+
+    document.querySelector('[data-player-settings="netease"]').click();
+    expect(extensions.hidden).toBe(false);
+    expect(extensions.querySelector('[data-setting="useNeteaseMemoryPlayback"]')).toBeNull();
+    const openPlayer = extensions.querySelector('[data-setting="neteaseOpenPlayerEnabled"]');
+    const playback = extensions.querySelector('[data-setting="neteasePlaybackOrderEnabled"]');
+    const shortcut = extensions.querySelector('[data-setting="neteaseFavoriteShortcutEnabled"]');
+    expect(openPlayer.checked && playback.checked && shortcut.checked).toBe(true);
+    openPlayer.click();
+    expect(sent.at(-1).payload).toEqual({ key: "neteaseOpenPlayerEnabled", value: false });
+    playback.click();
+    expect(sent.at(-1).payload).toEqual({ key: "neteasePlaybackOrderEnabled", value: false });
+    const recorder = extensions.querySelector('[data-hotkey-binding="neteaseFavoriteShortcut"]');
+    expect(recorder.textContent).toBe("Ctrl+Alt+L");
+    recorder.click();
+    recorder.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "k", ctrlKey: true, shiftKey: true, bubbles: true }));
+    expect(sent.at(-1).payload).toEqual({ key: "neteaseFavoriteShortcut", value: "Ctrl+Shift+K" });
+    document.querySelector("#editPlayerFavoriteBinding").click();
+    const input = document.querySelector("#playerFavoriteBindingInput");
+    input.value = "Ctrl+Alt+M";
+    input.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    expect(sent.at(-1).payload).toEqual({ key: "neteaseFavoriteShortcut", value: "Ctrl+Alt+M" });
+    shortcut.click();
+    expect(sent.at(-1)).toEqual({ version: 1, type: "update", payload: { key: "neteaseFavoriteShortcutEnabled", value: false } });
+    expect(document.querySelector("#playerFavoriteBindingRow").hidden).toBe(true);
     expect(sent.some(message => message.type === "reorderSources")).toBe(false);
+  });
+
+  it("opens the NetEase player card from host navigation and retargets an open drawer", async () => {
+    const { dom, script } = await createSettingsDom();
+    enableDialogDomSupport(dom);
+    const { document } = dom.window;
+    dom.window.eval(script);
+    const receive = (type, payload) => dom.window.settingsApp.receive({ version: 1, type, payload });
+    receive("settingsState", { settings: { enableNetease: true }, playerExtensionProfiles: [
+      neteaseExtensionProfile,
+      { sourceApp: "Spotify", settingsSourceId: "spotify", capabilities: [{ id: "openApp", settingKey: "testOpenSpotify" }] },
+    ] });
+    receive("navigate", { page: "general" });
+    receive("navigate", { page: "sources", playerSourceId: "netease" });
+    const drawer = document.querySelector("#playerSettingsDialog");
+    const extensions = document.querySelector("#playerExtensionsSection");
+    expect(drawer.open).toBe(true);
+    expect(extensions.hidden).toBe(false);
+    document.querySelector('[data-player-settings="spotify"]').click();
+    expect(extensions.hidden).toBe(false);
+    expect(extensions.querySelector('[data-setting="testOpenSpotify"]').checked).toBe(true);
+    expect(extensions.querySelector("[data-hotkey-binding]")).toBeNull();
+    expect(extensions.querySelector('[data-extension-switch="favorite"]').hidden).toBe(true);
+    receive("navigate", { page: "sources", playerSourceId: "netease" });
+    expect(drawer.open).toBe(true);
+    expect(extensions.hidden).toBe(false);
+    dom.window.close();
   });
 
   it("previews player card order, saves on drop, and restores canceled drags", async () => {

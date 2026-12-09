@@ -73,13 +73,28 @@ public sealed class ControlPanelTriggerSettingsTests
             Assert.Equal(ControlPanelTriggerMethod.Click, settings.ControlPanelTriggerMethod);
             Assert.True(settings.ControlPanelTriggerCover);
             Assert.False(settings.ControlPanelTriggerLyrics);
+            Assert.False(settings.ShowPlayerExtensions);
+            Assert.True(settings.NeteaseFavoriteShortcutEnabled);
+            Assert.True(settings.NeteaseOpenPlayerEnabled);
+            Assert.True(settings.NeteasePlaybackOrderEnabled);
+            Assert.Equal("Ctrl+Alt+L", settings.NeteaseFavoriteShortcut);
             settings.ControlPanelTriggerMethod = ControlPanelTriggerMethod.Hover;
             settings.ControlPanelTriggerLyrics = true;
+            settings.ShowPlayerExtensions = true;
+            settings.NeteaseFavoriteShortcutEnabled = false;
+            settings.NeteaseOpenPlayerEnabled = false;
+            settings.NeteasePlaybackOrderEnabled = false;
+            settings.NeteaseFavoriteShortcut = "Ctrl+Shift+K";
             Assert.True(store.Save(settings));
             var loaded = store.Load();
             Assert.Equal(ControlPanelTriggerMethod.Hover, loaded.ControlPanelTriggerMethod);
             Assert.True(loaded.ControlPanelTriggerCover);
             Assert.True(loaded.ControlPanelTriggerLyrics);
+            Assert.True(loaded.ShowPlayerExtensions);
+            Assert.False(loaded.NeteaseFavoriteShortcutEnabled);
+            Assert.False(loaded.NeteaseOpenPlayerEnabled);
+            Assert.False(loaded.NeteasePlaybackOrderEnabled);
+            Assert.Equal("Ctrl+Shift+K", loaded.NeteaseFavoriteShortcut);
             Assert.False(loaded.EnableControlPanel);
             Assert.False(loaded.EnableFloatingControlPanel);
             Assert.Equal(floating, loaded.UseFloatingWindow);
@@ -89,6 +104,9 @@ public sealed class ControlPanelTriggerSettingsTests
             Assert.Equal(ControlPanelTriggerMethod.Click, loaded.ControlPanelTriggerMethod);
             Assert.True(loaded.ControlPanelTriggerCover);
             Assert.False(loaded.ControlPanelTriggerLyrics);
+            Assert.False(loaded.ShowPlayerExtensions);
+            Assert.False(loaded.NeteaseFavoriteShortcutEnabled);
+            Assert.Equal("Ctrl+Shift+K", loaded.NeteaseFavoriteShortcut);
         }
         finally { Directory.Delete(directory, recursive: true); }
     }

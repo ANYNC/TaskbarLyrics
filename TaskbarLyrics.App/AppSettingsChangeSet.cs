@@ -84,6 +84,7 @@ internal readonly record struct AppSettingsChangeSet(
             current.ShowCover != next.ShowCover ||
             current.GetEnableControlPanel() != next.GetEnableControlPanel() ||
             (!next.UseFloatingWindow && (current.ControlPanelTriggerMethod != next.ControlPanelTriggerMethod ||
+                AppCompositionRoot.BuiltInPlayerExtensions.SettingsChanged(current, next) ||
                 current.ControlPanelTriggerCover != next.ControlPanelTriggerCover ||
                 current.ControlPanelTriggerLyrics != next.ControlPanelTriggerLyrics ||
                 current.EmbeddedPanelBrightness != next.EmbeddedPanelBrightness ||

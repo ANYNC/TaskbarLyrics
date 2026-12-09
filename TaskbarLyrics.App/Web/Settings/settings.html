@@ -298,6 +298,10 @@
                           <label><input type="radio" name="controlPanelTriggerMethod" data-setting="controlPanelTriggerMethod" value="Hover"><span>{{UI_Hover}}</span></label>
                         </div>
                       </div>
+                      <div class="window-mode-setting-row child" data-depends="enableControlPanel" data-embedded-only="">
+                        <label class="window-mode-setting-copy" for="playerExtensionsToggle"><strong>{{UI_PlayerExtensions}}</strong></label>
+                        <label class="switch small"><input id="playerExtensionsToggle" type="checkbox" data-setting="showPlayerExtensions" aria-label="{{UI_PlayerExtensions}}"><span class="switch-track"></span></label>
+                      </div>
 <div class="window-mode-setting-row panel-trigger-row child" data-depends="enableControlPanel" data-embedded-only="">
                         <span id="panelTriggerAreaLabel" class="panel-trigger-label">{{UI_ActivationArea}}</span>
                         <div class="panel-trigger-areas" role="group" aria-labelledby="panelTriggerAreaLabel">
@@ -531,6 +535,21 @@
       </section>
       <section id="playerRecognitionSection" class="player-setting-section" hidden>
         <div class="setting-row compact"><div class="setting-label"><strong>{{UI_PlayerRecognition}}</strong><small>{{UI_StopMonitoringThisPlayerWhenOffExistingOffsetSettings}}</small></div><label class="switch"><input id="playerRecognitionToggle" type="checkbox" aria-label="{{UI_EnablePlayerRecognition}}"><span class="switch-track"></span></label></div>
+      </section>
+      <section id="playerExtensionsSection" class="player-setting-section" aria-label="{{UI_PlayerExtensions}}" hidden>
+        <div class="setting-row compact"><div class="setting-label"><strong>{{UI_PlayerExtensions}}</strong><small>{{UI_PlayerExtensionsGlobalSetting}}</small></div></div>
+        <div class="setting-row compact" data-extension-switch="openApp" hidden><div class="setting-label"><strong>{{UI_OpenApp}}</strong></div><label class="switch small"><input type="checkbox" aria-label="{{UI_OpenApp}}"><span class="switch-track"></span></label></div>
+        <div class="setting-row compact" data-extension-switch="playbackOrder" hidden><div class="setting-label"><strong>{{UI_PlayerPlaybackOrder}}</strong></div><label class="switch small"><input type="checkbox" aria-label="{{UI_PlayerPlaybackOrder}}"><span class="switch-track"></span></label></div>
+        <div class="setting-row compact" data-extension-switch="favorite" hidden><div class="setting-label"><strong>{{UI_PlayerFavorite}}</strong></div><label class="switch small"><input type="checkbox" aria-label="{{UI_PlayerFavorite}}"><span class="switch-track"></span></label></div>
+        <div id="playerFavoriteBindingRow" class="setting-row compact" hidden>
+          <div class="setting-label"><strong>{{UI_PlayerFavoriteBinding}}</strong><small id="playerFavoriteShortcutHint"></small></div>
+          <div class="media-hotkey-actions">
+            <button type="button" class="control media-hotkey-recorder" id="playerFavoriteRecorder" aria-label="{{UI_Record}}{{UI_PlayerFavoriteBinding}}"></button>
+            <input id="playerFavoriteBindingInput" type="text" class="control" maxlength="64" aria-label="{{UI_PlayerFavoriteBinding}}" hidden>
+            <button id="editPlayerFavoriteBinding" type="button" class="btn ghost small">{{UI_PlayerFavoriteEditBinding}}</button>
+            <button id="restorePlayerFavoriteBinding" type="button" class="btn ghost small">{{UI_Restore}}</button>
+          </div>
+        </div>
       </section>
       <section id="playerCardInfoSection" class="player-setting-section player-card-info-section" aria-label="{{UI_PlayerCardInformation}}" hidden>
         <div id="selectedPlayerSession" class="selected-player-session">

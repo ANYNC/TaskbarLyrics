@@ -16,6 +16,7 @@ import {
 } from "@/lib/fallbackRules";
 import { applyDocumentLocale, t } from "@/lib/i18n";
 import { normalizeTrackOffset } from "@/lib/sourceCatalog";
+import { readPlayerExtensionProfiles, type PlayerExtensionProfile } from "@/lib/playerExtensions";
 import type {
   AvailablePlayerSession,
   CurrentTrackOffset,
@@ -135,15 +136,27 @@ export interface LiveRangeEntry {
   editing: boolean;
 }
 
+type SettingsNavigationOptions = {
+  focusCurrentTrack?: boolean;
+  openAddPlayer?: boolean;
+  playerSourceId?: string;
+  focusPlayerExtensions?: boolean;
+};
+
 export interface SettingsContextValue {
   settings: SettingsState | null;
   fonts: FontOption[];
   uiLanguages: UiLanguageOption[];
   fallbackRules: LyricsFallbackSettings;
   activePage: PageId;
-  setActivePage: (page: PageId, options?: { focusCurrentTrack?: boolean; openAddPlayer?: boolean }) => void;
+  setActivePage: (page: PageId, options?: SettingsNavigationOptions) => void;
   focusCurrentTrackToken: number;
   openAddPlayerToken: number;
+  focusPlayerExtensionsPending: boolean;
+  clearFocusPlayerExtensionsRequest: () => void;
+  playerSettingsSourceId: string | null;
+  playerExtensionProfiles: PlayerExtensionProfile[];
+  clearPlayerSettingsRequest: () => void;
   windowMaximized: boolean;
   saveStatus: SaveStatus;
   markApplying: () => void;
@@ -261,6 +274,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [activePage, setActivePageState] = useState<PageId>(resolveInitialPage);
   const [focusCurrentTrackToken, setFocusCurrentTrackToken] = useState(0);
   const [openAddPlayerToken, setOpenAddPlayerToken] = useState(0);
+  const [focusPlayerExtensionsPending, setFocusPlayerExtensionsPending] = useState(false);
+  const [playerSettingsSourceId, setPlayerSettingsSourceId] = useState<string | null>(null);
+  const [playerExtensionProfiles, setPlayerExtensionProfiles] = useState<PlayerExtensionProfile[]>([]);
   const [windowMaximized, setWindowMaximized] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("success");
   const [spectrumCaptureState, setSpectrumCaptureState] = useState<SpectrumCaptureState>({
@@ -320,12 +336,17 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     setSaveStatus("applying");
   }, []);
 
+  const clearPlayerSettingsRequest = useCallback(() => setPlayerSettingsSourceId(null), []);
+  const clearFocusPlayerExtensionsRequest = useCallback(() => setFocusPlayerExtensionsPending(false), []);
+
   const setActivePage = useCallback(
-    (page: PageId, options?: { focusCurrentTrack?: boolean; openAddPlayer?: boolean }) => {
+    (page: PageId, options?: SettingsNavigationOptions) => {
       if (!VALID_PAGES.has(page)) return;
       const previous = activePageRef.current;
       activePageRef.current = page;
       setActivePageState(page);
+      setPlayerSettingsSourceId(page === "sources" ? options?.playerSourceId ?? null : null);
+      setFocusPlayerExtensionsPending(page === "displayArea" && Boolean(options?.focusPlayerExtensions));
       if (previous !== page) {
         postHostMessage({ type: "settingsPageChanged", value: page });
       }
@@ -592,6 +613,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           const nextSettings = (payload.settings as SettingsState | undefined) ?? {};
           settingsRef.current = nextSettings;
           setSettings(nextSettings);
+          setPlayerExtensionProfiles(readPlayerExtensionProfiles(payload.playerExtensionProfiles));
           if (Array.isArray(payload.fonts)) setFonts(normalizeFonts(payload.fonts));
           setUiLanguages(
             Array.isArray(payload.uiLanguages) ? normalizeLanguages(payload.uiLanguages) : []
@@ -667,6 +689,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           if (typeof page === "string" && VALID_PAGES.has(page as PageId)) {
             setActivePage(page as PageId, {
               focusCurrentTrack: Boolean(payload.focusCurrentTrack),
+              playerSourceId: typeof payload.playerSourceId === "string" ? payload.playerSourceId : undefined,
             });
           }
           break;
@@ -887,6 +910,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setActivePage,
       focusCurrentTrackToken,
       openAddPlayerToken,
+      focusPlayerExtensionsPending,
+      clearFocusPlayerExtensionsRequest,
+      playerSettingsSourceId,
+      playerExtensionProfiles,
+      clearPlayerSettingsRequest,
       windowMaximized,
       saveStatus,
       markApplying,
@@ -936,6 +964,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setActivePage,
       focusCurrentTrackToken,
       openAddPlayerToken,
+      focusPlayerExtensionsPending,
+      clearFocusPlayerExtensionsRequest,
+      playerSettingsSourceId,
+      playerExtensionProfiles,
+      clearPlayerSettingsRequest,
       windowMaximized,
       saveStatus,
       markApplying,
