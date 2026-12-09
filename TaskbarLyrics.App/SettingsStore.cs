@@ -56,6 +56,7 @@ public sealed class SettingsStore
                 settings.EnableFloatingControlPanel = settings.EnableControlPanel;
             settings.UiLanguage = Text.NormalizeLanguagePreference(settings.UiLanguage);
             settings.NormalizePlayerSources();
+            settings.NormalizeLyricMatchScoreThreshold();
             settings.NormalizeLyricsLayout();
             settings.NormalizeDisplaySelection();
             settings.NormalizeWindowLayout();
@@ -75,6 +76,7 @@ public sealed class SettingsStore
         {
             settings.SyncFallbackSpectrumMode();
             settings.NormalizePlayerSources();
+            settings.NormalizeLyricMatchScoreThreshold();
             settings.NormalizeLyricsLayout();
             settings.NormalizeDisplaySelection();
             settings.NormalizeWindowLayout();

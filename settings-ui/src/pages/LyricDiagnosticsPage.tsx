@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ChevronRight, Loader2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -13,6 +13,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { Input } from "@/components/ui/input";
 import { diagnosticCandidateKey, useSettings } from "@/context/SettingsContext";
 import { formatText, getLocale, t } from "@/lib/i18n";
 import type {
@@ -22,6 +23,86 @@ import type {
   LyricDiagnosticTrack,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+const DEFAULT_ADMIT_SCORE = 80;
+const DEFAULT_PREFERRED_SCORE = 95;
+const MIN_CONFIGURABLE_SCORE = 30;
+const MAX_ADMIT_SCORE = 95;
+const MAX_PREFERRED_SCORE = 100;
+
+const THRESHOLD_PRESETS = [
+  { id: "loose", labelKey: "UI_LyricMatchPresetLoose", admit: 70, preferred: 90 },
+  { id: "balanced", labelKey: "UI_LyricMatchPresetBalanced", admit: 80, preferred: 95 },
+  { id: "strict", labelKey: "UI_LyricMatchPresetStrict", admit: 88, preferred: 98 },
+] as const;
+
+const SCALE_TICKS = [30, 40, 50, 60, 70, 80, 90, 100] as const;
+
+function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(num)));
+}
+
+function normalizeThresholdPair(
+  rawAdmit: unknown,
+  rawPreferred: unknown,
+  anchor: "admit" | "preferred" = "admit"
+): { admit: number; preferred: number } {
+  let admit = clampInt(rawAdmit, MIN_CONFIGURABLE_SCORE, MAX_ADMIT_SCORE, DEFAULT_ADMIT_SCORE);
+  let preferred = clampInt(rawPreferred, MIN_CONFIGURABLE_SCORE, MAX_PREFERRED_SCORE, DEFAULT_PREFERRED_SCORE);
+  if (anchor === "admit") {
+    if (admit > preferred) preferred = admit;
+  } else if (preferred < admit) {
+    admit = Math.min(preferred, MAX_ADMIT_SCORE);
+  }
+  return { admit, preferred };
+}
+
+function scoreToPercent(score: number): number {
+  return ((score - MIN_CONFIGURABLE_SCORE) / (MAX_PREFERRED_SCORE - MIN_CONFIGURABLE_SCORE)) * 100;
+}
+
+interface SearchQueryDraft {
+  title: string;
+  artist: string;
+  album: string;
+}
+
+function trackArtistText(track: LyricDiagnosticTrack | null | undefined): string {
+  if (!track) return "";
+  if (Array.isArray(track.artists)) {
+    return track.artists
+      .filter((item) => item !== null && item !== undefined)
+      .map((item) => String(item).trim())
+      .filter(Boolean)
+      .join(" / ");
+  }
+  return track.artist ? String(track.artist).trim() : "";
+}
+
+function trackToDraft(track: LyricDiagnosticTrack | null | undefined): SearchQueryDraft {
+  return {
+    title: track?.title ? String(track.title).trim() : "",
+    artist: trackArtistText(track),
+    album: track?.album ? String(track.album).trim() : "",
+  };
+}
+
+function trackIdentityKey(track: LyricDiagnosticTrack | null | undefined): string {
+  if (!track) return "";
+  const source = track.sourceApp ? String(track.sourceApp).trim().toUpperCase() : "";
+  const title = track.title ? String(track.title).trim().toUpperCase() : "";
+  const artist = trackArtistText(track).toUpperCase();
+  if (!title) return "";
+  return `${source}|${title}|${artist}`;
+}
+
+function formatTrackDisplayLabel(track: LyricDiagnosticTrack | null | undefined): string {
+  const title = diagString(track?.title, t("UI_CurrentTrack"));
+  const artist = trackArtistText(track);
+  return artist ? `${title} - ${artist}` : title;
+}
 
 function diagString(value: unknown, fallback = "--"): string {
   if (value === null || value === undefined) return fallback;
@@ -69,10 +150,6 @@ function diagArtists(value: unknown, fallback = "--"): string {
     .map((item) => String(item).trim())
     .filter(Boolean);
   return cleaned.length > 0 ? cleaned.join(" / ") : fallback;
-}
-
-function diagTrackArtist(track: LyricDiagnosticTrack | null | undefined): string {
-  return diagArtists(track?.artists, diagString(track?.artist));
 }
 
 function providerStateLabel(value: string | undefined): string {
@@ -142,15 +219,304 @@ function formatDiagTimestamp(value: unknown): string {
 }
 
 export function LyricDiagnosticsPage() {
-  const { lyricDiagnostics, runLyricDiagnostics, applyLyricDiagnosticCandidate } = useSettings();
+  const {
+    settings,
+    commitSetting,
+    lyricDiagnostics,
+    lyricDiagnosticsCurrentTrack,
+    runLyricDiagnostics,
+    applyLyricDiagnosticCandidate,
+  } = useSettings();
 
   const { status, report, apply } = lyricDiagnostics;
-  const track = lyricDiagnostics.track ?? report?.effectiveTrack ?? report?.originalTrack ?? null;
-  const title = diagString(track?.title, t("UI_CurrentTrack"));
+  const boundTrack =
+    lyricDiagnosticsCurrentTrack ??
+    report?.originalTrack ??
+    lyricDiagnostics.track ??
+    null;
+  const liveTrack = lyricDiagnosticsCurrentTrack;
+  const liveTrackKey = trackIdentityKey(liveTrack);
+
+  const [draft, setDraft] = useState<SearchQueryDraft>(() => trackToDraft(boundTrack));
+  const [syncedTrackKey, setSyncedTrackKey] = useState<string>(() => trackIdentityKey(boundTrack));
+  const [isDirty, setIsDirty] = useState(false);
+  const [titleError, setTitleError] = useState(false);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+
+  const { admit: committedAdmit, preferred: committedPreferred } = normalizeThresholdPair(
+    settings?.lyricMatchScoreThreshold,
+    settings?.lyricMatchPreferredScoreThreshold,
+    "admit"
+  );
+  const [dragThresholds, setDragThresholds] = useState<{ admit: number; preferred: number } | null>(
+    null
+  );
+  const [draggingThumb, setDraggingThumb] = useState<"admit" | "preferred" | null>(null);
+  const admitThreshold = dragThresholds?.admit ?? committedAdmit;
+  const preferredThreshold = dragThresholds?.preferred ?? committedPreferred;
+  const [admitInput, setAdmitInput] = useState<string>(() => String(admitThreshold));
+  const [preferredInput, setPreferredInput] = useState<string>(() => String(preferredThreshold));
+  const [lastMovedThumb, setLastMovedThumb] = useState<"admit" | "preferred">("admit");
+  const dualSliderRef = useRef<HTMLDivElement | null>(null);
+  const sliderRectRef = useRef<DOMRect | null>(null);
+  const activeThumbRef = useRef<"admit" | "preferred" | null>(null);
+  const dragThresholdsRef = useRef<{ admit: number; preferred: number } | null>(null);
+  const admitThumbRef = useRef<HTMLDivElement | null>(null);
+  const preferredThumbRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setAdmitInput(String(admitThreshold));
+  }, [admitThreshold]);
+
+  useEffect(() => {
+    setPreferredInput(String(preferredThreshold));
+  }, [preferredThreshold]);
+
+  useEffect(() => {
+    if (!isDirty) {
+      setDraft(trackToDraft(liveTrack));
+      setSyncedTrackKey(liveTrackKey);
+      setTitleError(false);
+    }
+  }, [isDirty, liveTrack, liveTrackKey]);
+
+  const liveDraft = trackToDraft(liveTrack);
+  const trimmedDraft: SearchQueryDraft = {
+    title: draft.title.trim(),
+    artist: draft.artist.trim(),
+    album: draft.album.trim(),
+  };
+  const isCustomDraft = Boolean(
+    liveTrack &&
+      (trimmedDraft.title !== liveDraft.title ||
+        trimmedDraft.artist !== liveDraft.artist ||
+        trimmedDraft.album !== liveDraft.album)
+  );
+  const hasTrackSwitchedWhileEditing = Boolean(
+    isDirty && liveTrack && liveTrackKey && liveTrackKey !== syncedTrackKey
+  );
+
+  const handleFieldChange = (field: keyof SearchQueryDraft, value: string) => {
+    setDraft((prev) => ({ ...prev, [field]: value }));
+    setIsDirty(true);
+    if (field === "title" && value.trim()) {
+      setTitleError(false);
+    }
+  };
+
+  const handleSyncToCurrentTrack = () => {
+    setDraft(trackToDraft(liveTrack));
+    setSyncedTrackKey(liveTrackKey);
+    setIsDirty(false);
+    setTitleError(false);
+  };
+
+  const handleSearch = () => {
+    if (isBusy) return;
+    if (!liveTrack && !trimmedDraft.title) {
+      runLyricDiagnostics(null);
+      return;
+    }
+    if (!trimmedDraft.title) {
+      setTitleError(true);
+      titleInputRef.current?.focus();
+      return;
+    }
+    setTitleError(false);
+    if (liveTrack && !isCustomDraft) {
+      runLyricDiagnostics(null);
+    } else {
+      runLyricDiagnostics({
+        title: trimmedDraft.title,
+        artist: trimmedDraft.artist,
+        album: trimmedDraft.album,
+      });
+    }
+  };
+
+  const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      handleSearch();
+    }
+  };
+
+  const commitThresholds = (
+    nextAdmit: unknown,
+    nextPreferred: unknown,
+    anchor: "admit" | "preferred" = "admit"
+  ) => {
+    const normalized = normalizeThresholdPair(nextAdmit, nextPreferred, anchor);
+    setAdmitInput(String(normalized.admit));
+    setPreferredInput(String(normalized.preferred));
+    setLastMovedThumb(anchor);
+    if (normalized.admit !== committedAdmit || normalized.preferred !== committedPreferred) {
+      commitSetting("lyricMatchScoreThresholds", {
+        minScore: normalized.admit,
+        preferredScore: normalized.preferred,
+      });
+    }
+  };
+
+  const updateDragPreview = (
+    nextAdmit: unknown,
+    nextPreferred: unknown,
+    anchor: "admit" | "preferred"
+  ) => {
+    const normalized = normalizeThresholdPair(nextAdmit, nextPreferred, anchor);
+    const prev = dragThresholdsRef.current;
+    if (prev && prev.admit === normalized.admit && prev.preferred === normalized.preferred) {
+      return;
+    }
+    dragThresholdsRef.current = normalized;
+    setDragThresholds(normalized);
+  };
+
+  const handleAdmitInputChange = (raw: string) => {
+    setAdmitInput(raw);
+    if (raw.trim() === "") return;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= MIN_CONFIGURABLE_SCORE && parsed <= MAX_ADMIT_SCORE) {
+      commitThresholds(parsed, preferredThreshold, "admit");
+    }
+  };
+
+  const handleAdmitInputBlur = () => {
+    const parsed = Number(admitInput);
+    if (Number.isFinite(parsed)) {
+      commitThresholds(parsed, preferredThreshold, "admit");
+    } else {
+      setAdmitInput(String(admitThreshold));
+    }
+  };
+
+  const handlePreferredInputChange = (raw: string) => {
+    setPreferredInput(raw);
+    if (raw.trim() === "") return;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= MIN_CONFIGURABLE_SCORE && parsed <= MAX_PREFERRED_SCORE) {
+      commitThresholds(admitThreshold, parsed, "preferred");
+    }
+  };
+
+  const handlePreferredInputBlur = () => {
+    const parsed = Number(preferredInput);
+    if (Number.isFinite(parsed)) {
+      commitThresholds(admitThreshold, parsed, "preferred");
+    } else {
+      setPreferredInput(String(preferredThreshold));
+    }
+  };
+
+  const scoreFromClientX = (clientX: number): number => {
+    const rect =
+      sliderRectRef.current && sliderRectRef.current.width > 0
+        ? sliderRectRef.current
+        : dualSliderRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return admitThreshold;
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    return Math.round(MIN_CONFIGURABLE_SCORE + ratio * (MAX_PREFERRED_SCORE - MIN_CONFIGURABLE_SCORE));
+  };
+
+  const handleDualSliderPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 && event.pointerType === "mouse") return;
+    sliderRectRef.current = dualSliderRef.current?.getBoundingClientRect() ?? null;
+    const target = event.target as HTMLElement | null;
+    const clickedScore = scoreFromClientX(event.clientX);
+    let chosen: "admit" | "preferred";
+    if (target?.closest('[data-thumb="admit"]')) {
+      chosen = "admit";
+    } else if (target?.closest('[data-thumb="preferred"]')) {
+      chosen = "preferred";
+    } else {
+      const distAdmit = Math.abs(clickedScore - admitThreshold);
+      const distPreferred = Math.abs(clickedScore - preferredThreshold);
+      if (distAdmit === distPreferred) {
+        chosen = clickedScore < admitThreshold ? "admit" : "preferred";
+      } else {
+        chosen = distAdmit < distPreferred ? "admit" : "preferred";
+      }
+    }
+    activeThumbRef.current = chosen;
+    setDraggingThumb(chosen);
+    setLastMovedThumb(chosen);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    if (chosen === "admit") {
+      updateDragPreview(clickedScore, preferredThreshold, "admit");
+      admitThumbRef.current?.focus({ preventScroll: true });
+    } else {
+      updateDragPreview(admitThreshold, clickedScore, "preferred");
+      preferredThumbRef.current?.focus({ preventScroll: true });
+    }
+  };
+
+  const handleDualSliderPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const active = activeThumbRef.current;
+    if (!active) return;
+    const score = scoreFromClientX(event.clientX);
+    const base = dragThresholdsRef.current ?? {
+      admit: committedAdmit,
+      preferred: committedPreferred,
+    };
+    if (active === "admit") {
+      updateDragPreview(score, base.preferred, "admit");
+    } else {
+      updateDragPreview(base.admit, score, "preferred");
+    }
+  };
+
+  const finishDualSliderDrag = (commit: boolean) => {
+    const active = activeThumbRef.current;
+    if (!active) return;
+    const finalPair = dragThresholdsRef.current;
+    activeThumbRef.current = null;
+    dragThresholdsRef.current = null;
+    sliderRectRef.current = null;
+    setDraggingThumb(null);
+    setDragThresholds(null);
+    if (commit && finalPair) {
+      commitThresholds(finalPair.admit, finalPair.preferred, active);
+    }
+  };
+
+  const handleDualSliderPointerUp = () => {
+    finishDualSliderDrag(true);
+  };
+
+  const handleDualSliderPointerCancel = () => {
+    finishDualSliderDrag(true);
+  };
+
+  const handleThumbKeyDown = (kind: "admit" | "preferred", event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+      event.preventDefault();
+      if (kind === "admit") commitThresholds(admitThreshold - 1, preferredThreshold, "admit");
+      else commitThresholds(admitThreshold, preferredThreshold - 1, "preferred");
+    } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (kind === "admit") commitThresholds(admitThreshold + 1, preferredThreshold, "admit");
+      else commitThresholds(admitThreshold, preferredThreshold + 1, "preferred");
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      if (kind === "admit") commitThresholds(MIN_CONFIGURABLE_SCORE, preferredThreshold, "admit");
+      else commitThresholds(admitThreshold, MIN_CONFIGURABLE_SCORE, "preferred");
+    } else if (event.key === "End") {
+      event.preventDefault();
+      if (kind === "admit") commitThresholds(MAX_ADMIT_SCORE, preferredThreshold, "admit");
+      else commitThresholds(admitThreshold, MAX_PREFERRED_SCORE, "preferred");
+    }
+  };
+
+  const searchingTitle = diagString(
+    lyricDiagnostics.queryTrack?.title ??
+      report?.effectiveTrack?.title ??
+      boundTrack?.title,
+    t("UI_CurrentTrack")
+  );
 
   let statusMessage = t("UI_NoSearchYetClickFindLyricsToSeeMatches");
   if (status === "running") {
-    statusMessage = formatText("UI_SearchingForLyricsFor", title);
+    statusMessage = formatText("UI_SearchingForLyricsFor", searchingTitle);
   } else if (status === "success") {
     statusMessage = report?.selection
       ? t("UI_MatchingCompleteUsableLyricsFound")
@@ -183,6 +549,20 @@ export function LyricDiagnosticsPage() {
   const providers = Array.isArray(report?.providers) ? report.providers : [];
   const variants = Array.isArray(report?.searchVariants) ? report.searchVariants : [];
   const capturedAt = showReport ? formatDiagTimestamp(report?.capturedAtUtc) : "";
+  const { admit: reportAdmitThreshold, preferred: reportPreferredThreshold } = normalizeThresholdPair(
+    report?.minimumAcceptedMatchScore ?? admitThreshold,
+    report?.immediateAcceptanceScore ?? preferredThreshold,
+    "admit"
+  );
+  const thresholdChangedSinceReport =
+    showReport &&
+    (reportAdmitThreshold !== admitThreshold || reportPreferredThreshold !== preferredThreshold);
+  const admitPct = scoreToPercent(admitThreshold);
+  const preferredPct = scoreToPercent(preferredThreshold);
+  const crossScriptCap = preferredThreshold - 1;
+  const thumbsClose = Math.abs(preferredThreshold - admitThreshold) <= 5;
+  const isDefaultThresholds =
+    admitThreshold === DEFAULT_ADMIT_SCORE && preferredThreshold === DEFAULT_PREFERRED_SCORE;
 
   const musicKind =
     report?.isPureMusic === true
@@ -204,11 +584,12 @@ export function LyricDiagnosticsPage() {
             </CardDescription>
           </div>
           <Button
+            id="runLyricDiagnosticsButton"
             type="button"
             disabled={isBusy}
             aria-busy={isBusy}
             className="min-h-[34px] min-w-[104px] shrink-0 rounded-[var(--radius-sm)] text-[12px] font-semibold"
-            onClick={runLyricDiagnostics}
+            onClick={handleSearch}
           >
             {status === "running" ? <Loader2 className="size-3.5 animate-spin" /> : null}
             <span>
@@ -222,6 +603,314 @@ export function LyricDiagnosticsPage() {
         </CardHeader>
 
         <CardContent className="p-0">
+          {/* Global match score thresholds (Plan 1: 3-segment dual-thumb slider + presets + dual inputs) */}
+          <div className="grid gap-3.5 border-b border-border px-[18px] py-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="grid min-w-0 gap-1">
+                <strong className="text-[13px] font-semibold text-foreground">
+                  {t("UI_LyricMatchThresholdTitle")}
+                </strong>
+                <small className="text-[11px] leading-[1.5] text-muted-foreground">
+                  {t("UI_LyricMatchThresholdDesc")}
+                </small>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div
+                  role="group"
+                  aria-label={t("UI_LyricMatchPresetsLabel")}
+                  className="inline-flex items-center gap-0.5 rounded-[var(--radius-sm)] border border-border bg-background p-0.5"
+                >
+                  {THRESHOLD_PRESETS.map((preset) => {
+                    const active =
+                      admitThreshold === preset.admit && preferredThreshold === preset.preferred;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        data-threshold-preset={preset.id}
+                        aria-pressed={active}
+                        onClick={() => commitThresholds(preset.admit, preset.preferred, "admit")}
+                        className={cn(
+                          "rounded-[calc(var(--radius-sm)-2px)] px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                          active
+                            ? "bg-primary font-semibold text-primary-foreground"
+                            : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                        )}
+                      >
+                        <span>{t(preset.labelKey)}</span>{" "}
+                        <span className="tabular-nums opacity-75">
+                          {preset.admit}/{preset.preferred}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <Button
+                  id="resetLyricMatchScoreThresholdButton"
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isDefaultThresholds}
+                  onClick={() =>
+                    commitThresholds(DEFAULT_ADMIT_SCORE, DEFAULT_PREFERRED_SCORE, "admit")
+                  }
+                  className="h-7 rounded-[var(--radius-sm)] px-2 text-[11px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+                >
+                  {t("UI_LyricMatchThresholdReset")}
+                </Button>
+              </div>
+            </div>
+
+            {/* Dual-thumb 3-segment slider */}
+            <div className="px-1 pt-5">
+              <div
+                ref={dualSliderRef}
+                id="lyricMatchScoreDualSlider"
+                aria-label={t("UI_LyricMatchThresholdSliderLabel")}
+                onPointerDown={handleDualSliderPointerDown}
+                onPointerMove={handleDualSliderPointerMove}
+                onPointerUp={handleDualSliderPointerUp}
+                onPointerCancel={handleDualSliderPointerCancel}
+                onLostPointerCapture={handleDualSliderPointerUp}
+                className={cn(
+                  "relative flex h-7 touch-none items-center select-none",
+                  draggingThumb ? "cursor-grabbing" : "cursor-pointer"
+                )}
+              >
+                <div className="relative h-2 w-full overflow-hidden rounded-full border border-border bg-secondary">
+                  <div
+                    className="absolute inset-y-0 left-0"
+                    style={{
+                      width: `${admitPct}%`,
+                      background: "color-mix(in oklch, var(--destructive) 18%, var(--secondary))",
+                    }}
+                  />
+                  <div
+                    className="absolute inset-y-0"
+                    style={{
+                      left: `${admitPct}%`,
+                      width: `${Math.max(0, preferredPct - admitPct)}%`,
+                      background: "color-mix(in oklch, var(--success) 55%, var(--secondary))",
+                    }}
+                  />
+                  <div
+                    className="absolute inset-y-0"
+                    style={{
+                      left: `${preferredPct}%`,
+                      width: `${Math.max(0, 100 - preferredPct)}%`,
+                      background: "var(--primary)",
+                    }}
+                  />
+                </div>
+
+                <div
+                  ref={admitThumbRef}
+                  data-thumb="admit"
+                  role="slider"
+                  tabIndex={0}
+                  aria-label={t("UI_LyricMatchAdmitTitle")}
+                  aria-valuemin={MIN_CONFIGURABLE_SCORE}
+                  aria-valuemax={MAX_ADMIT_SCORE}
+                  aria-valuenow={admitThreshold}
+                  onKeyDown={(event) => handleThumbKeyDown("admit", event)}
+                  style={{
+                    left: `${admitPct}%`,
+                    zIndex:
+                      lastMovedThumb === "admit" ||
+                      (admitThreshold === preferredThreshold && admitThreshold > 65)
+                        ? 3
+                        : 2,
+                  }}
+                  className={cn(
+                    "absolute top-1/2 -ml-[9px] size-[18px] -translate-y-1/2 rounded-full border-2 border-background bg-success shadow-[0_1px_4px_rgba(0,0,0,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    draggingThumb === "admit"
+                      ? "scale-105 cursor-grabbing transition-none"
+                      : draggingThumb
+                        ? "cursor-grabbing transition-none"
+                        : "cursor-grab transition-transform duration-150 hover:scale-110"
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{ transform: thumbsClose ? "translateX(-82%)" : "translateX(-50%)" }}
+                    className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 rounded border border-border bg-card px-1.5 py-0.5 text-[11px] font-semibold tabular-nums whitespace-nowrap text-foreground"
+                  >
+                    {admitThreshold}
+                  </span>
+                </div>
+
+                <div
+                  ref={preferredThumbRef}
+                  data-thumb="preferred"
+                  role="slider"
+                  tabIndex={0}
+                  aria-label={t("UI_LyricMatchPreferredTitle")}
+                  aria-valuemin={MIN_CONFIGURABLE_SCORE}
+                  aria-valuemax={MAX_PREFERRED_SCORE}
+                  aria-valuenow={preferredThreshold}
+                  onKeyDown={(event) => handleThumbKeyDown("preferred", event)}
+                  style={{
+                    left: `${preferredPct}%`,
+                    zIndex:
+                      lastMovedThumb === "preferred" ||
+                      (admitThreshold === preferredThreshold && admitThreshold <= 65)
+                        ? 3
+                        : 2,
+                  }}
+                  className={cn(
+                    "absolute top-1/2 -ml-[9px] size-[18px] -translate-y-1/2 rounded-full border-2 border-background bg-primary shadow-[0_1px_4px_rgba(0,0,0,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    draggingThumb === "preferred"
+                      ? "scale-105 cursor-grabbing transition-none"
+                      : draggingThumb
+                        ? "cursor-grabbing transition-none"
+                        : "cursor-grab transition-transform duration-150 hover:scale-110"
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{ transform: thumbsClose ? "translateX(-18%)" : "translateX(-50%)" }}
+                    className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 rounded border border-border bg-card px-1.5 py-0.5 text-[11px] font-semibold tabular-nums whitespace-nowrap text-foreground"
+                  >
+                    {preferredThreshold}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-1 flex justify-between text-[10px] tabular-nums text-subtle">
+                {SCALE_TICKS.map((tick) => (
+                  <span key={tick}>{tick}</span>
+                ))}
+              </div>
+            </div>
+
+            {/* Live zone legend */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-[var(--radius-sm)] border border-border bg-background px-3 py-2 text-[11px] tabular-nums text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-block size-2 rounded-full"
+                  style={{
+                    background: "color-mix(in oklch, var(--destructive) 65%, var(--secondary))",
+                  }}
+                />
+                {t("UI_LyricMatchZoneReject")}{" "}
+                <strong className="font-semibold text-foreground">&lt; {admitThreshold}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="inline-block size-2 rounded-full bg-success" />
+                {t("UI_LyricMatchZoneAdmit")}{" "}
+                <strong className="font-semibold text-foreground">
+                  {admitThreshold < preferredThreshold
+                    ? `${admitThreshold}–${preferredThreshold - 1}`
+                    : t("UI_LyricMatchZoneNone")}
+                </strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="inline-block size-2 rounded-full bg-primary" />
+                {t("UI_LyricMatchZonePreferred")}{" "}
+                <strong className="font-semibold text-foreground">≥ {preferredThreshold}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                {formatText("UI_LyricMatchCrossScriptCap", crossScriptCap)}
+              </span>
+            </div>
+
+            {/* Dual numeric inputs */}
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              <div className="flex items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-border bg-background px-3 py-2">
+                <div className="grid min-w-0 gap-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span aria-hidden="true" className="inline-block size-2 rounded-full bg-success" />
+                    <label
+                      htmlFor="lyricMatchScoreThresholdInput"
+                      className="text-[12px] font-semibold text-foreground"
+                    >
+                      {t("UI_LyricMatchAdmitTitle")}
+                    </label>
+                  </div>
+                  <small className="text-[11px] text-muted-foreground">
+                    {t("UI_LyricMatchAdmitDesc")}
+                  </small>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Input
+                    id="lyricMatchScoreThresholdInput"
+                    type="number"
+                    min={MIN_CONFIGURABLE_SCORE}
+                    max={MAX_ADMIT_SCORE}
+                    step={1}
+                    aria-label={t("UI_LyricMatchThresholdInputLabel")}
+                    value={admitInput}
+                    onChange={(event) => handleAdmitInputChange(event.target.value)}
+                    onBlur={handleAdmitInputBlur}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        handleAdmitInputBlur();
+                      }
+                    }}
+                    className="h-8 w-[64px] px-2 text-center text-[12px] font-semibold tabular-nums"
+                  />
+                  <span className="text-[11px] text-muted-foreground">{t("UI_Points")}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-border bg-background px-3 py-2">
+                <div className="grid min-w-0 gap-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span aria-hidden="true" className="inline-block size-2 rounded-full bg-primary" />
+                    <label
+                      htmlFor="lyricMatchPreferredScoreThresholdInput"
+                      className="text-[12px] font-semibold text-foreground"
+                    >
+                      {t("UI_LyricMatchPreferredTitle")}
+                    </label>
+                  </div>
+                  <small className="text-[11px] text-muted-foreground">
+                    {t("UI_LyricMatchPreferredDesc")}
+                  </small>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Input
+                    id="lyricMatchPreferredScoreThresholdInput"
+                    type="number"
+                    min={MIN_CONFIGURABLE_SCORE}
+                    max={MAX_PREFERRED_SCORE}
+                    step={1}
+                    aria-label={t("UI_LyricMatchPreferredInputLabel")}
+                    value={preferredInput}
+                    onChange={(event) => handlePreferredInputChange(event.target.value)}
+                    onBlur={handlePreferredInputBlur}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        handlePreferredInputBlur();
+                      }
+                    }}
+                    className="h-8 w-[64px] px-2 text-center text-[12px] font-semibold tabular-nums"
+                  />
+                  <span className="text-[11px] text-muted-foreground">{t("UI_Points")}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {admitThreshold === preferredThreshold ? (
+            <div className="border-b border-border bg-secondary/40 px-[18px] py-2 text-[11px] text-muted-foreground">
+              {formatText("UI_LyricMatchEqualThresholdHint", admitThreshold, crossScriptCap)}
+            </div>
+          ) : null}
+
+          {thresholdChangedSinceReport ? (
+            <div className="border-b border-border bg-secondary/40 px-[18px] py-2 text-[11px] text-muted-foreground">
+              {formatText(
+                "UI_LyricMatchThresholdChangedHint",
+                admitThreshold,
+                preferredThreshold
+              )}
+            </div>
+          ) : null}
+
           <div
             role="status"
             aria-live="polite"
@@ -253,40 +942,157 @@ export function LyricDiagnosticsPage() {
         </CardContent>
       </Card>
 
-      {/* Current Track Panel */}
-      {track ? (
-        <Card className="animate-in fade-in-0 duration-200">
-          <CardHeader className="flex flex-row items-start justify-between gap-[18px] border-b border-border">
-            <div className="min-w-0">
-              <CardTitle>{t("UI_CurrentTrack")}</CardTitle>
-              <CardDescription className="mt-1">
-                {t("UI_UsesTheCapturedSMTCMetadataWithoutAutomaticallyChangingCaches")}
-              </CardDescription>
-            </div>
+      {/* Search Query & Current Track Panel */}
+      <Card className="animate-in fade-in-0 duration-200">
+        <CardHeader className="flex flex-row items-start justify-between gap-[18px] border-b border-border">
+          <div className="min-w-0">
+            <CardTitle>{t("UI_LyricMatchSearchCriteria")}</CardTitle>
+            <CardDescription className="mt-1">
+              {t("UI_LyricMatchSearchCriteriaDesc")}
+            </CardDescription>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
             {capturedAt ? (
-              <span className="shrink-0 text-[11px] whitespace-nowrap text-subtle">
+              <span className="text-[11px] whitespace-nowrap text-subtle">
                 {formatText("UI_CapturedAt", capturedAt)}
               </span>
             ) : null}
-          </CardHeader>
+            {isCustomDraft ? (
+              <Button
+                id="resetLyricDiagnosticsQueryButton"
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={isBusy}
+                onClick={handleSyncToCurrentTrack}
+                className="h-7 rounded-[var(--radius-sm)] px-2 text-[11px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+              >
+                <RotateCcw className="size-3" />
+                <span>{t("UI_LyricMatchResetToCurrentTrack")}</span>
+              </Button>
+            ) : null}
+          </div>
+        </CardHeader>
 
-          <CardContent>
-            <dl className="m-0 grid grid-cols-2 gap-3 lg:grid-cols-[minmax(180px,1.3fr)_repeat(4,minmax(100px,1fr))]">
-              <TrackMetaItem
-                label={t("UI_Track")}
-                value={diagString(track.title, t("UI_UnknownSong"))}
+        <CardContent className="grid gap-3.5">
+          {hasTrackSwitchedWhileEditing ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-secondary/55 px-3 py-2 text-[11px]"
+            >
+              <span className="min-w-0 text-foreground">
+                {formatText("UI_LyricMatchTrackChangedNotice", formatTrackDisplayLabel(liveTrack))}
+              </span>
+              <Button
+                id="syncLyricDiagnosticsTrackButton"
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isBusy}
+                onClick={handleSyncToCurrentTrack}
+                className="h-7 rounded-[var(--radius-sm)] border border-input bg-background px-2.5 text-[11px] font-semibold text-foreground hover:bg-surface-hover"
+              >
+                {t("UI_LyricMatchSyncCurrentTrack")}
+              </Button>
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="grid min-w-0 gap-1.5">
+              <label
+                htmlFor="lyricDiagnosticsTitleInput"
+                className="text-[11px] font-medium text-muted-foreground"
+              >
+                {t("UI_Track")}
+              </label>
+              <Input
+                ref={titleInputRef}
+                id="lyricDiagnosticsTitleInput"
+                type="text"
+                maxLength={200}
+                autoComplete="off"
+                disabled={isBusy}
+                value={draft.title}
+                placeholder={t("UI_LyricMatchTitlePlaceholder")}
+                aria-invalid={titleError}
+                aria-describedby={titleError ? "lyricDiagnosticsTitleError" : undefined}
+                onChange={(event) => handleFieldChange("title", event.target.value)}
+                onKeyDown={handleInputKeyDown}
               />
-              <TrackMetaItem label={t("UI_Artist")} value={diagTrackArtist(track)} />
-              <TrackMetaItem label={t("UI_Album")} value={diagString(track.album)} />
-              <TrackMetaItem label={t("UI_Players")} value={diagString(track.sourceApp)} />
+              {titleError ? (
+                <small id="lyricDiagnosticsTitleError" className="text-[11px] text-destructive">
+                  {t("UI_LyricMatchTitleRequired")}
+                </small>
+              ) : null}
+            </div>
+
+            <div className="grid min-w-0 gap-1.5">
+              <label
+                htmlFor="lyricDiagnosticsArtistInput"
+                className="text-[11px] font-medium text-muted-foreground"
+              >
+                {t("UI_Artist")}
+              </label>
+              <Input
+                id="lyricDiagnosticsArtistInput"
+                type="text"
+                maxLength={200}
+                autoComplete="off"
+                disabled={isBusy}
+                value={draft.artist}
+                placeholder={t("UI_LyricMatchArtistPlaceholder")}
+                onChange={(event) => handleFieldChange("artist", event.target.value)}
+                onKeyDown={handleInputKeyDown}
+              />
+            </div>
+
+            <div className="grid min-w-0 gap-1.5">
+              <label
+                htmlFor="lyricDiagnosticsAlbumInput"
+                className="text-[11px] font-medium text-muted-foreground"
+              >
+                {t("UI_Album")}
+              </label>
+              <Input
+                id="lyricDiagnosticsAlbumInput"
+                type="text"
+                maxLength={200}
+                autoComplete="off"
+                disabled={isBusy}
+                value={draft.album}
+                placeholder={t("UI_LyricMatchAlbumPlaceholder")}
+                onChange={(event) => handleFieldChange("album", event.target.value)}
+                onKeyDown={handleInputKeyDown}
+              />
+            </div>
+          </div>
+
+          {isCustomDraft && liveTrack ? (
+            <p className="m-0 text-[11px] leading-[1.5] text-muted-foreground">
+              {formatText("UI_LyricMatchCustomQueryNotice", formatTrackDisplayLabel(liveTrack))}
+            </p>
+          ) : null}
+
+          {boundTrack ? (
+            <dl className="m-0 grid grid-cols-2 gap-3 border-t border-border pt-3 lg:grid-cols-[minmax(180px,1.5fr)_minmax(100px,1fr)_minmax(120px,1fr)]">
+              <TrackMetaItem
+                label={t("UI_LyricMatchBindingTarget").replace(/[:：]\s*$/, "")}
+                value={formatTrackDisplayLabel(boundTrack)}
+              />
+              <TrackMetaItem label={t("UI_Players")} value={diagString(boundTrack.sourceApp)} />
               <TrackMetaItem
                 label={t("UI_DurationTrackID")}
-                value={`${formatDiagDuration(track.durationSeconds ?? track.duration)} · ${diagString(track.songId)}`}
+                value={`${formatDiagDuration(boundTrack.durationSeconds ?? boundTrack.duration)} · ${diagString(boundTrack.songId)}`}
               />
             </dl>
-          </CardContent>
-        </Card>
-      ) : null}
+          ) : (
+            <p className="m-0 text-[11px] leading-[1.5] text-muted-foreground">
+              {t("UI_LyricMatchNoPlayingTrackHint")}
+            </p>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Matching Results Panel */}
       {showReport && report ? (
@@ -309,6 +1115,13 @@ export function LyricDiagnosticsPage() {
               <span>
                 {t("UI_PreferredSource")}
                 {preferredProvider || t("UI_NotSpecified")}
+              </span>
+              <span>
+                {formatText(
+                  "UI_LyricMatchThresholdSummary",
+                  reportAdmitThreshold,
+                  reportPreferredThreshold
+                )}
               </span>
             </div>
 

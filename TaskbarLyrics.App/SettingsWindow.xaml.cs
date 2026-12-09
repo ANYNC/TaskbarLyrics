@@ -39,9 +39,12 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
 
     private Stopwatch? _closeStopwatch;
     private bool _isTrackOffsetRefreshRunning;
+    private bool _isLyricDiagnosticsTrackRefreshRunning;
     private bool _isRuntimeStateRefreshRunning;
     private bool _isTrackOffsetsPageActive;
+    private bool _isLyricDiagnosticsPageActive;
     private string _lastCurrentTrackOffsetPayloadJson = string.Empty;
+    private string _lastLyricDiagnosticsTrackPayloadJson = string.Empty;
     private TrackOffsetQueryPayload _trackOffsetQuery = new();
     private string? _pendingPage;
     private string _currentPage = "sources";
@@ -353,6 +356,11 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
                 await PushPendingNavigationAsync();
                 await PushPendingSpectrumDisplayModeAsync();
                 await PushSpectrumCaptureStateAsync(force: true);
+                if (_isLyricDiagnosticsPageActive || _currentPage == "lyricDiagnostics")
+                {
+                    _isLyricDiagnosticsPageActive = true;
+                    await PushCurrentLyricDiagnosticsTrackToWebAsync(force: true);
+                }
                 if (UpdateChecker.Current is { } notesResult) await LoadUpdateNotesAsync(notesResult);
                 break;
             case "update":
@@ -488,7 +496,11 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
                 await DisableSpectrumAsync();
                 break;
             case "runLyricDiagnostics":
-                await RunLyricDiagnosticsAsync();
+                await RunLyricDiagnosticsAsync(message.Value);
+                break;
+            case "lyricDiagnosticsPageActivated":
+                _isLyricDiagnosticsPageActive = true;
+                await PushCurrentLyricDiagnosticsTrackToWebAsync(force: true);
                 break;
             case "applyLyricDiagnosticCandidate":
                 await ApplyLyricDiagnosticCandidateAsync(message.Value);
@@ -644,8 +656,13 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
                 CreateLyricsLayoutPreview(includeInputBounds)));
     }
 
-    private async Task RunLyricDiagnosticsAsync()
+    private async Task RunLyricDiagnosticsAsync(JsonElement? value = null)
     {
+        if (!SettingsWebMessageRouter.TryParseLyricDiagnosticRunRequest(value, out var customQuery))
+        {
+            return;
+        }
+
         var cancellation = new CancellationTokenSource();
         var previousCancellation = Interlocked.Exchange(
             ref _lyricDiagnosticsCancellation,
@@ -681,19 +698,20 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             await PushLyricDiagnosticsStateAsync(new
             {
                 status = "running",
-                track = new
-                {
-                    track.Title,
-                    track.Artist,
-                    track.Album,
-                    track.SourceApp,
-                    durationSeconds = track.Duration.TotalSeconds,
-                    track.SongId
-                }
+                track = CreateLyricDiagnosticTrackPayload(track),
+                queryTrack = customQuery is null
+                    ? null
+                    : new
+                    {
+                        title = customQuery.Title,
+                        artist = customQuery.Artist ?? string.Empty,
+                        album = customQuery.Album ?? string.Empty
+                    },
+                usedCustomQuery = customQuery is not null
             });
             runner = _createLyricDiagnosticRunner();
             Interlocked.Exchange(ref _lyricDiagnosticRunner, runner)?.Dispose();
-            var report = await runner.RunAsync(track, cancellation.Token);
+            var report = await runner.RunAsync(track, customQuery, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             await PushLyricDiagnosticsStateAsync(new
             {
@@ -960,12 +978,68 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         {
             await PushSpectrumCaptureStateAsync();
             await RefreshCurrentTrackOffsetAsync();
+            await RefreshCurrentLyricDiagnosticsTrackAsync();
         }
         finally
         {
             _isRuntimeStateRefreshRunning = false;
         }
     }
+
+    private async Task RefreshCurrentLyricDiagnosticsTrackAsync()
+    {
+        if (!_isLyricDiagnosticsPageActive || _isLyricDiagnosticsTrackRefreshRunning)
+        {
+            return;
+        }
+
+        _isLyricDiagnosticsTrackRefreshRunning = true;
+        try
+        {
+            await PushCurrentLyricDiagnosticsTrackToWebAsync();
+        }
+        finally
+        {
+            _isLyricDiagnosticsTrackRefreshRunning = false;
+        }
+    }
+
+    private async Task PushCurrentLyricDiagnosticsTrackToWebAsync(bool force = false)
+    {
+        if (!_isWebReady || SettingsWebView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        var context = await _getCurrentTrackLyricsContext();
+        object? current = null;
+        if (context is not null &&
+            !string.IsNullOrWhiteSpace(context.Track.Title) &&
+            !string.Equals(context.Track.Title, "Unknown Title", StringComparison.OrdinalIgnoreCase))
+        {
+            current = CreateLyricDiagnosticTrackPayload(context.Track);
+        }
+
+        var json = JsonSerializer.Serialize(current, SettingsWebJson.Options);
+        if (!force && string.Equals(json, _lastLyricDiagnosticsTrackPayloadJson, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _lastLyricDiagnosticsTrackPayloadJson = json;
+        await SettingsWebView.ExecuteScriptAsync(
+            WebViewMessageScriptFactory.Dispatch("settingsApp", "lyricDiagnosticsCurrentTrack", current));
+    }
+
+    private static object CreateLyricDiagnosticTrackPayload(TrackInfo track) => new
+    {
+        track.Title,
+        track.Artist,
+        track.Album,
+        track.SourceApp,
+        durationSeconds = track.Duration.TotalSeconds,
+        track.SongId
+    };
 
     private async Task RefreshCurrentTrackOffsetAsync()
     {
@@ -1171,6 +1245,11 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         }
 
         _isTrackOffsetsPageActive = page == "trackOffsets";
+        _isLyricDiagnosticsPageActive = page == "lyricDiagnostics";
+        if (_isLyricDiagnosticsPageActive)
+        {
+            await PushCurrentLyricDiagnosticsTrackToWebAsync(force: true);
+        }
         if (page == "gettingStarted" && !_settings.HasSeenGettingStarted)
         {
             _settings.HasSeenGettingStarted = true;
@@ -1381,6 +1460,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         _settings.NormalizeLyricsTextAlignment();
         _settings.NormalizeCoverPosition();
         _settings.NormalizeWindowLayout();
+        _settings.NormalizeLyricMatchScoreThreshold();
         var mediaHotkeys = _settings.GlobalMediaHotkeys ??= new GlobalMediaHotkeySettings();
         var availableDisplays = DisplayMonitorService.GetDisplays();
         var targetDisplays = LyricsDisplayTargetSelector.Select(
@@ -1458,6 +1538,8 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             StartWithWindows = _settings.StartWithWindows,
             ShowLyricTranslation = _settings.ShowLyricTranslation,
             ShowLyricSearchStatus = _settings.ShowLyricSearchStatus,
+            LyricMatchScoreThreshold = _settings.GetLyricMatchScoreThreshold(),
+            LyricMatchPreferredScoreThreshold = _settings.GetLyricMatchPreferredScoreThreshold(),
             LyricsFallback = _settings.GetLyricsFallback(),
             EnableWordScanning = _settings.EnableWordScanning,
             LyricRollEasing = _settings.LyricRollEasing.Normalized(),
@@ -1768,6 +1850,44 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
                 break;
             case "showLyricSearchStatus":
                 _settings.ShowLyricSearchStatus = ReadBool(element, _settings.ShowLyricSearchStatus);
+                break;
+            case "lyricMatchScoreThreshold":
+                {
+                    var nextMin = LyricMatchingPolicy.NormalizeMinimumAcceptedMatchScore(
+                        (int)Math.Round(ReadDouble(element, _settings.GetLyricMatchScoreThreshold()), MidpointRounding.AwayFromZero));
+                    _settings.LyricMatchScoreThreshold = nextMin;
+                    if (_settings.GetLyricMatchPreferredScoreThreshold() < nextMin)
+                    {
+                        _settings.LyricMatchPreferredScoreThreshold = nextMin;
+                    }
+                }
+                break;
+            case "lyricMatchPreferredScoreThreshold":
+                {
+                    var rawPref = Math.Clamp(
+                        (int)Math.Round(ReadDouble(element, _settings.GetLyricMatchPreferredScoreThreshold()), MidpointRounding.AwayFromZero),
+                        LyricMatchingPolicy.MinimumConfigurableImmediateScore,
+                        LyricMatchingPolicy.MaximumConfigurableImmediateScore);
+                    if (rawPref < _settings.GetLyricMatchScoreThreshold())
+                    {
+                        _settings.LyricMatchScoreThreshold = LyricMatchingPolicy.NormalizeMinimumAcceptedMatchScore(rawPref);
+                    }
+                    _settings.LyricMatchPreferredScoreThreshold = LyricMatchingPolicy.NormalizeImmediateAcceptanceScore(
+                        rawPref, _settings.LyricMatchScoreThreshold);
+                }
+                break;
+            case "lyricMatchScoreThresholds":
+                if (element.ValueKind == JsonValueKind.Object)
+                {
+                    var nextMin = element.TryGetProperty("minScore", out var minEl)
+                        ? (int)Math.Round(ReadDouble(minEl, _settings.GetLyricMatchScoreThreshold()), MidpointRounding.AwayFromZero)
+                        : _settings.GetLyricMatchScoreThreshold();
+                    var nextPref = element.TryGetProperty("preferredScore", out var prefEl)
+                        ? (int)Math.Round(ReadDouble(prefEl, _settings.GetLyricMatchPreferredScoreThreshold()), MidpointRounding.AwayFromZero)
+                        : _settings.GetLyricMatchPreferredScoreThreshold();
+                    (_settings.LyricMatchScoreThreshold, _settings.LyricMatchPreferredScoreThreshold) =
+                        LyricMatchingPolicy.NormalizeScoreThresholds(nextMin, nextPref);
+                }
                 break;
             case "lyricsFallback":
                 if (LyricsFallbackSettings.TryRead(element, out var fallback) &&
@@ -2517,6 +2637,8 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         target.LastNotifiedUpdateVersion = source.LastNotifiedUpdateVersion;
         target.ShowLyricTranslation = source.ShowLyricTranslation;
         target.ShowLyricSearchStatus = source.ShowLyricSearchStatus;
+        target.LyricMatchScoreThreshold = source.GetLyricMatchScoreThreshold();
+        target.LyricMatchPreferredScoreThreshold = source.GetLyricMatchPreferredScoreThreshold();
         target.LyricsFallback = source.LyricsFallback?.Normalized();
         target.EnableWordScanning = source.EnableWordScanning;
         target.LyricRollEasing = source.LyricRollEasing.Normalized();
@@ -2696,6 +2818,8 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         public bool StartWithWindows { get; set; }
         public bool ShowLyricTranslation { get; set; }
         public bool ShowLyricSearchStatus { get; set; }
+        public int LyricMatchScoreThreshold { get; set; }
+        public int LyricMatchPreferredScoreThreshold { get; set; }
         public LyricsFallbackSettings LyricsFallback { get; set; } = new();
         public bool EnableWordScanning { get; set; }
         public LyricRollEasingSettings LyricRollEasing { get; set; } = LyricRollEasingSettings.CreateDefault();

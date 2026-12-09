@@ -2237,7 +2237,142 @@ describe("settings WebView bridge", () => {
     dom.window.settingsApp.receive({ version: 1, type: "lyricDiagnosticsState", payload: { status: "error", message: "runner failed" } });
     expect(document.querySelector("#lyricDiagnosticsStatus").dataset.state).toBe("error");
     expect(document.querySelector("#lyricDiagnosticsStatus").textContent).toBe("runner failed");
-    expect(document.querySelector("#lyricDiagnosticsTrackPanel").hidden).toBe(true);
+    expect(document.querySelector("#lyricDiagnosticsTrack").hidden).toBe(true);
+    expect(document.querySelector("#lyricDiagnosticsNoTrackHint").hidden).toBe(false);
+  });
+
+  it("prefills lyric diagnostics query inputs, guards edits on track switch, and updates match score threshold", async () => {
+    const { dom, sent, script } = await createSettingsDom();
+    const document = dom.window.document;
+    dom.window.eval(script);
+    dom.window.settingsApp.receive({
+      version: 1,
+      type: "settingsState",
+      payload: { settings: { lyricMatchScoreThreshold: 80, lyricMatchPreferredScoreThreshold: 95 } }
+    });
+
+    document.querySelector('[data-nav="lyricDiagnostics"]').click();
+    expect(sent.some(message => message.type === "lyricDiagnosticsPageActivated")).toBe(true);
+
+    dom.window.settingsApp.receive({
+      version: 1,
+      type: "lyricDiagnosticsCurrentTrack",
+      payload: { title: "Sunny Day", artist: "Jay Chou", album: "Ye Hui Mei", sourceApp: "AppleMusic", durationSeconds: 269, songId: "am-1" }
+    });
+
+    const titleInput = document.querySelector("#lyricDiagnosticsTitleInput");
+    const artistInput = document.querySelector("#lyricDiagnosticsArtistInput");
+    const albumInput = document.querySelector("#lyricDiagnosticsAlbumInput");
+    expect(titleInput.value).toBe("Sunny Day");
+    expect(artistInput.value).toBe("Jay Chou");
+    expect(albumInput.value).toBe("Ye Hui Mei");
+
+    titleInput.value = "   ";
+    titleInput.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    const sentBeforeInvalid = sent.length;
+    document.querySelector("#runLyricDiagnosticsButton").click();
+    expect(sent.length).toBe(sentBeforeInvalid);
+    expect(titleInput.getAttribute("aria-invalid")).toBe("true");
+    expect(document.querySelector("#lyricDiagnosticsTitleError").hidden).toBe(false);
+
+    titleInput.value = "晴天";
+    titleInput.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    artistInput.value = "周杰伦";
+    artistInput.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    albumInput.value = "";
+    albumInput.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    document.querySelector("#runLyricDiagnosticsButton").click();
+    expect(sent.at(-1)).toEqual({
+      version: 1,
+      type: "runLyricDiagnostics",
+      payload: { customQuery: { title: "晴天", artist: "周杰伦", album: "" } }
+    });
+
+    dom.window.settingsApp.receive({
+      version: 1,
+      type: "lyricDiagnosticsState",
+      payload: {
+        status: "success",
+        report: {
+          originalTrack: { title: "Sunny Day", artist: "Jay Chou", sourceApp: "AppleMusic", durationSeconds: 269 },
+          effectiveTrack: { title: "晴天", artist: "周杰伦", sourceApp: "AppleMusic", durationSeconds: 269 },
+          minimumAcceptedMatchScore: 80,
+          usedCustomQuery: true,
+          providers: [],
+          selection: null
+        }
+      }
+    });
+    dom.window.settingsApp.receive({
+      version: 1,
+      type: "lyricDiagnosticsCurrentTrack",
+      payload: { title: "Nocturne", artist: "Jay Chou", album: "November's Chopin", sourceApp: "AppleMusic", durationSeconds: 226 }
+    });
+    expect(titleInput.value).toBe("晴天");
+    expect(document.querySelector("#lyricDiagnosticsTrackChangedBanner").hidden).toBe(false);
+    document.querySelector("#syncLyricDiagnosticsTrackButton").click();
+    expect(titleInput.value).toBe("Nocturne");
+    expect(document.querySelector("#lyricDiagnosticsTrackChangedBanner").hidden).toBe(true);
+
+    const admitInput = document.querySelector("#lyricMatchScoreThresholdInput");
+    const preferredInput = document.querySelector("#lyricMatchPreferredScoreThresholdInput");
+    admitInput.value = "35";
+    admitInput.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    expect(sent.at(-1)).toEqual({
+      version: 1,
+      type: "update",
+      payload: { key: "lyricMatchScoreThresholds", value: { minScore: 35, preferredScore: 95 } }
+    });
+    expect(document.querySelector("#lyricMatchScoreThresholdHint").hidden).toBe(false);
+
+    preferredInput.value = "30";
+    preferredInput.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    expect(sent.at(-1)).toEqual({
+      version: 1,
+      type: "update",
+      payload: { key: "lyricMatchScoreThresholds", value: { minScore: 30, preferredScore: 30 } }
+    });
+    expect(document.querySelector("#lyricMatchEqualThresholdHint").hidden).toBe(false);
+
+    document.querySelector('[data-threshold-preset="loose"]').click();
+    expect(sent.at(-1)).toEqual({
+      version: 1,
+      type: "update",
+      payload: { key: "lyricMatchScoreThresholds", value: { minScore: 70, preferredScore: 90 } }
+    });
+
+    document.querySelector("#resetLyricMatchScoreThresholdButton").click();
+    expect(sent.at(-1)).toEqual({
+      version: 1,
+      type: "update",
+      payload: { key: "lyricMatchScoreThresholds", value: { minScore: 80, preferredScore: 95 } }
+    });
+
+    // Dragging the dual slider updates UI smoothly without posting host updates until pointerup
+    const dualSlider = document.querySelector("#lyricMatchScoreDualSlider");
+    const admitThumb = document.querySelector("#lyricMatchThumbAdmit");
+    dualSlider.getBoundingClientRect = () => ({ left: 0, top: 0, width: 700, height: 28, right: 700, bottom: 28 });
+    const dispatchPointer = (target, type, clientX) => {
+      const ev = new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX });
+      Object.defineProperty(ev, "pointerId", { value: 1 });
+      Object.defineProperty(ev, "pointerType", { value: "mouse" });
+      target.dispatchEvent(ev);
+    };
+    const sentBeforeDrag = sent.length;
+    dispatchPointer(admitThumb, "pointerdown", 500);
+    dispatchPointer(dualSlider, "pointermove", 300);
+    dispatchPointer(dualSlider, "pointermove", 400);
+    expect(admitThumb.getAttribute("aria-valuenow")).toBe("70");
+    expect(admitInput.value).toBe("70");
+    expect(sent.length).toBe(sentBeforeDrag);
+
+    dispatchPointer(dualSlider, "pointerup", 400);
+    expect(sent.length).toBe(sentBeforeDrag + 1);
+    expect(sent.at(-1)).toEqual({
+      version: 1,
+      type: "update",
+      payload: { key: "lyricMatchScoreThresholds", value: { minScore: 70, preferredScore: 95 } }
+    });
   });
 
   it("uses visible navigation order for page transition direction", async () => {

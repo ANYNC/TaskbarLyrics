@@ -103,6 +103,8 @@ export interface SettingsState {
   autoHideWhenNoPlayback?: boolean;
   showLyricTranslation?: boolean;
   showLyricSearchStatus?: boolean;
+  lyricMatchScoreThreshold?: number;
+  lyricMatchPreferredScoreThreshold?: number;
   enableWordScanning?: boolean;
   lyricRollEasing?: LyricRollEasing;
   lyricRollDurationMs?: number;
@@ -338,6 +340,12 @@ export interface LyricDiagnosticSelection {
   diagnostics?: Record<string, unknown>;
 }
 
+export interface LyricDiagnosticCustomQuery {
+  title: string;
+  artist?: string;
+  album?: string;
+}
+
 export interface LyricDiagnosticReport {
   capturedAtUtc?: string;
   effectiveTrack?: LyricDiagnosticTrack;
@@ -348,6 +356,9 @@ export interface LyricDiagnosticReport {
   searchVariants?: LyricDiagnosticVariant[];
   selection?: LyricDiagnosticSelection | null;
   error?: string;
+  minimumAcceptedMatchScore?: number;
+  immediateAcceptanceScore?: number;
+  usedCustomQuery?: boolean;
 }
 
 export interface LyricDiagnosticsApplyState {
@@ -359,6 +370,8 @@ export interface LyricDiagnosticsApplyState {
 export interface LyricDiagnosticsState {
   status: "idle" | "running" | "success" | "empty" | "error";
   track: LyricDiagnosticTrack | null;
+  queryTrack: LyricDiagnosticCustomQuery | null;
+  usedCustomQuery: boolean;
   report: LyricDiagnosticReport | null;
   message: string;
   apply: LyricDiagnosticsApplyState | null;

@@ -423,12 +423,94 @@
                 <div><h2 id="lyricDiagnosticsHeading" tabindex="-1">{{UI_LyricMatching}}</h2><p>{{UI_FindLyricCandidatesForTheCurrentSMTCTrackCompare}}</p></div>
                 <button id="runLyricDiagnosticsButton" class="btn" type="button">{{UI_FindLyrics}}</button>
               </div>
+              <div class="diagnostics-threshold-section">
+                <div class="diagnostics-threshold-head">
+                  <div class="setting-label">
+                    <strong>{{UI_LyricMatchThresholdTitle}}</strong>
+                    <small>{{UI_LyricMatchThresholdDesc}}</small>
+                  </div>
+                  <div class="diagnostics-threshold-actions">
+                    <div class="diagnostics-threshold-presets" role="group" aria-label="{{UI_LyricMatchPresetsLabel}}">
+                      <button type="button" data-threshold-preset="loose" aria-pressed="false"><span>{{UI_LyricMatchPresetLoose}}</span> <span>70/90</span></button>
+                      <button type="button" data-threshold-preset="balanced" aria-pressed="true"><span>{{UI_LyricMatchPresetBalanced}}</span> <span>80/95</span></button>
+                      <button type="button" data-threshold-preset="strict" aria-pressed="false"><span>{{UI_LyricMatchPresetStrict}}</span> <span>88/98</span></button>
+                    </div>
+                    <button id="resetLyricMatchScoreThresholdButton" class="btn ghost small" type="button" disabled>{{UI_LyricMatchThresholdReset}}</button>
+                  </div>
+                </div>
+                <div class="diagnostics-dual-slider-wrap">
+                  <div id="lyricMatchScoreDualSlider" class="diagnostics-dual-slider" aria-label="{{UI_LyricMatchThresholdSliderLabel}}">
+                    <div class="diagnostics-dual-track">
+                      <div id="lyricMatchSegReject" class="diagnostics-dual-seg is-reject"></div>
+                      <div id="lyricMatchSegAdmit" class="diagnostics-dual-seg is-admit"></div>
+                      <div id="lyricMatchSegPreferred" class="diagnostics-dual-seg is-preferred"></div>
+                    </div>
+                    <div id="lyricMatchThumbAdmit" class="diagnostics-dual-thumb is-admit" data-thumb="admit" role="slider" tabindex="0" aria-label="{{UI_LyricMatchAdmitTitle}}" aria-valuemin="30" aria-valuemax="95" aria-valuenow="80"><span id="lyricMatchBubbleAdmit" class="diagnostics-dual-bubble" aria-hidden="true">80</span></div>
+                    <div id="lyricMatchThumbPreferred" class="diagnostics-dual-thumb is-preferred" data-thumb="preferred" role="slider" tabindex="0" aria-label="{{UI_LyricMatchPreferredTitle}}" aria-valuemin="30" aria-valuemax="100" aria-valuenow="95"><span id="lyricMatchBubblePreferred" class="diagnostics-dual-bubble" aria-hidden="true">95</span></div>
+                  </div>
+                  <div class="diagnostics-dual-ticks" aria-hidden="true"><span>30</span><span>40</span><span>50</span><span>60</span><span>70</span><span>80</span><span>90</span><span>100</span></div>
+                </div>
+                <div id="lyricMatchThresholdLegend" class="diagnostics-threshold-legend"></div>
+                <div class="diagnostics-threshold-inputs">
+                  <div class="diagnostics-threshold-card">
+                    <div class="diagnostics-threshold-card-copy">
+                      <div class="diagnostics-threshold-card-title"><span class="diagnostics-dot is-admit" aria-hidden="true"></span><label for="lyricMatchScoreThresholdInput">{{UI_LyricMatchAdmitTitle}}</label></div>
+                      <small>{{UI_LyricMatchAdmitDesc}}</small>
+                    </div>
+                    <div class="diagnostics-threshold-number">
+                      <input id="lyricMatchScoreThresholdInput" class="control" type="number" min="30" max="95" step="1" value="80" inputmode="numeric" aria-label="{{UI_LyricMatchThresholdInputLabel}}">
+                      <span>{{UI_Points}}</span>
+                    </div>
+                  </div>
+                  <div class="diagnostics-threshold-card">
+                    <div class="diagnostics-threshold-card-copy">
+                      <div class="diagnostics-threshold-card-title"><span class="diagnostics-dot is-preferred" aria-hidden="true"></span><label for="lyricMatchPreferredScoreThresholdInput">{{UI_LyricMatchPreferredTitle}}</label></div>
+                      <small>{{UI_LyricMatchPreferredDesc}}</small>
+                    </div>
+                    <div class="diagnostics-threshold-number">
+                      <input id="lyricMatchPreferredScoreThresholdInput" class="control" type="number" min="30" max="100" step="1" value="95" inputmode="numeric" aria-label="{{UI_LyricMatchPreferredInputLabel}}">
+                      <span>{{UI_Points}}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div id="lyricMatchEqualThresholdHint" class="diagnostics-threshold-hint" hidden></div>
+              <div id="lyricMatchScoreThresholdHint" class="diagnostics-threshold-hint" hidden></div>
               <div id="lyricDiagnosticsStatus" class="diagnostics-status" data-state="idle" role="status" aria-live="polite">{{UI_NoSearchYetClickFindLyricsToSeeMatches}}</div>
             </section>
 
-            <section id="lyricDiagnosticsTrackPanel" class="panel diagnostics-track-panel" hidden>
-              <div class="panel-head"><div><h2>{{UI_CurrentTrack}}</h2><p>{{UI_UsesTheCapturedSMTCMetadataWithoutAutomaticallyChangingCaches}}</p></div><span id="lyricDiagnosticsCapturedAt" class="source-count"></span></div>
-              <div id="lyricDiagnosticsTrack" class="diagnostics-track"></div>
+            <section id="lyricDiagnosticsTrackPanel" class="panel diagnostics-track-panel">
+              <div class="panel-head">
+                <div><h2>{{UI_LyricMatchSearchCriteria}}</h2><p>{{UI_LyricMatchSearchCriteriaDesc}}</p></div>
+                <div class="diagnostics-track-head-actions">
+                  <span id="lyricDiagnosticsCapturedAt" class="source-count"></span>
+                  <button id="resetLyricDiagnosticsQueryButton" class="btn ghost small" type="button" hidden>{{UI_LyricMatchResetToCurrentTrack}}</button>
+                </div>
+              </div>
+              <div class="diagnostics-query-body">
+                <div id="lyricDiagnosticsTrackChangedBanner" class="diagnostics-track-banner" role="status" aria-live="polite" hidden>
+                  <span id="lyricDiagnosticsTrackChangedText"></span>
+                  <button id="syncLyricDiagnosticsTrackButton" class="btn secondary small" type="button">{{UI_LyricMatchSyncCurrentTrack}}</button>
+                </div>
+                <div class="diagnostics-query-grid">
+                  <div class="diagnostics-query-field">
+                    <label for="lyricDiagnosticsTitleInput">{{UI_Track}}</label>
+                    <input id="lyricDiagnosticsTitleInput" class="control" type="text" maxlength="200" autocomplete="off" placeholder="{{UI_LyricMatchTitlePlaceholder}}" aria-invalid="false" aria-describedby="lyricDiagnosticsTitleError">
+                    <small id="lyricDiagnosticsTitleError" class="input-error" hidden>{{UI_LyricMatchTitleRequired}}</small>
+                  </div>
+                  <div class="diagnostics-query-field">
+                    <label for="lyricDiagnosticsArtistInput">{{UI_Artist}}</label>
+                    <input id="lyricDiagnosticsArtistInput" class="control" type="text" maxlength="200" autocomplete="off" placeholder="{{UI_LyricMatchArtistPlaceholder}}">
+                  </div>
+                  <div class="diagnostics-query-field">
+                    <label for="lyricDiagnosticsAlbumInput">{{UI_Album}}</label>
+                    <input id="lyricDiagnosticsAlbumInput" class="control" type="text" maxlength="200" autocomplete="off" placeholder="{{UI_LyricMatchAlbumPlaceholder}}">
+                  </div>
+                </div>
+                <p id="lyricDiagnosticsCustomQueryNotice" class="diagnostics-custom-notice" hidden></p>
+                <div id="lyricDiagnosticsTrack" class="diagnostics-track" hidden></div>
+                <p id="lyricDiagnosticsNoTrackHint" class="diagnostics-no-track-hint">{{UI_LyricMatchNoPlayingTrackHint}}</p>
+              </div>
             </section>
 
             <section id="lyricDiagnosticsReportPanel" class="panel" hidden>

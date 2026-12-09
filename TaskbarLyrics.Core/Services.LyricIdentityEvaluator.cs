@@ -7,11 +7,16 @@ public static class LyricIdentityEvaluator
 {
     public static LyricCandidateEvaluation Evaluate(
         TrackIdentity originalTrack,
-        SourceTrackCandidate candidate)
+        SourceTrackCandidate candidate,
+        int minimumAcceptedMatchScore = LyricMatchingPolicy.MinimumAcceptedMatchScore,
+        int immediateAcceptanceScore = LyricMatchingPolicy.ImmediateAcceptanceScore)
     {
         ArgumentNullException.ThrowIfNull(originalTrack);
         ArgumentNullException.ThrowIfNull(candidate);
 
+        var (threshold, immediate) = LyricMatchingPolicy.NormalizeScoreThresholds(
+            minimumAcceptedMatchScore,
+            immediateAcceptanceScore);
         var track = new TrackInfo(
             originalTrack.TrackId,
             originalTrack.Title,
@@ -25,8 +30,9 @@ public static class LyricIdentityEvaluator
             candidate.Title,
             string.Join(", ", candidate.Artists),
             (int)Math.Round(candidate.Duration.TotalSeconds),
-            candidate.Album);
-        return score >= LyricMatchingPolicy.MinimumAcceptedMatchScore
+            candidate.Album,
+            immediate);
+        return score > 0 && score >= threshold
             ? LyricCandidateEvaluation.Accepted(score)
             : LyricCandidateEvaluation.Rejected(
                 score,

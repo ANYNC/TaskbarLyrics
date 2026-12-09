@@ -25,7 +25,8 @@ public static class LyricMatcher
         string resultTitle,
         string resultArtist,
         int resultDurationInSeconds = 0,
-        string? resultAlbum = null)
+        string? resultAlbum = null,
+        int immediateAcceptanceScore = LyricMatchingPolicy.ImmediateAcceptanceScore)
     {
         if (IsUnknownTitle(target.Title) || IsUnknownTitle(resultTitle)) return 0;
 
@@ -89,7 +90,8 @@ public static class LyricMatcher
         // 压过歌手证据确凿的同语言候选（如同名不同歌手的翻唱版本）。
         if (artistsCrossScript)
         {
-            totalScore = Math.Min(totalScore, LyricMatchingPolicy.CrossScriptArtistMaxScore / 100.0);
+            var crossScriptMaxScore = LyricMatchingPolicy.GetCrossScriptArtistMaxScore(immediateAcceptanceScore);
+            totalScore = Math.Min(totalScore, crossScriptMaxScore / 100.0);
         }
 
         Log.Debug($"LyricMatcher: TitleSim={titleSim:F2}, ArtistSim={artistSim:F2}, AlbumSim={albumSim:F2}, DurationSim={durationSim:F2} -> BaseScore={(int)Math.Round(totalScore * 100)}");

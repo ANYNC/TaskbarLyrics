@@ -98,7 +98,21 @@
     const liveRangeValues = new Map();
     let rangePreviewFrame = 0;
     let announceNextLayoutPreview = false;
-    let lyricDiagnosticsState = { status: "idle", track: null, report: null, message: "", apply: null };
+    const DEFAULT_MATCH_SCORE_THRESHOLD = 80;
+    const DEFAULT_PREFERRED_SCORE_THRESHOLD = 95;
+    const MIN_MATCH_SCORE_THRESHOLD = 30;
+    const MAX_MATCH_SCORE_THRESHOLD = 95;
+    const MAX_PREFERRED_SCORE_THRESHOLD = 100;
+    const LYRIC_THRESHOLD_PRESETS = {
+      loose: { admit: 70, preferred: 90 },
+      balanced: { admit: 80, preferred: 95 },
+      strict: { admit: 88, preferred: 98 }
+    };
+    let lyricDiagnosticsState = { status: "idle", track: null, queryTrack: null, usedCustomQuery: false, report: null, message: "", apply: null };
+    let lyricDiagnosticsCurrentTrack = null;
+    let lyricDiagnosticsForm = { syncedTrackKey: "", dirty: false, titleError: false };
+    let lyricThresholdLastMoved = "admit";
+    let lyricThresholdDrag = null;
     let diagnosticApplyFocus = null;
     document.addEventListener("focusin", event => {
       if (diagnosticApplyFocus && event.target !== diagnosticApplyFocus) diagnosticApplyFocus = null;
@@ -613,23 +627,280 @@
       page.scrollTop = scrollTop;
     }
 
+    function clampMatchScoreThreshold(value, min = MIN_MATCH_SCORE_THRESHOLD, max = MAX_MATCH_SCORE_THRESHOLD, fallback = DEFAULT_MATCH_SCORE_THRESHOLD) {
+      const numeric = Number(value);
+      if (!Number.isFinite(numeric)) return fallback;
+      return Math.min(max, Math.max(min, Math.round(numeric)));
+    }
+
+    function normalizeMatchScoreThresholds(rawAdmit, rawPreferred, anchor = "admit") {
+      let admit = clampMatchScoreThreshold(rawAdmit, MIN_MATCH_SCORE_THRESHOLD, MAX_MATCH_SCORE_THRESHOLD, DEFAULT_MATCH_SCORE_THRESHOLD);
+      let preferred = clampMatchScoreThreshold(rawPreferred, MIN_MATCH_SCORE_THRESHOLD, MAX_PREFERRED_SCORE_THRESHOLD, DEFAULT_PREFERRED_SCORE_THRESHOLD);
+      if (anchor === "admit") {
+        if (admit > preferred) preferred = admit;
+      } else if (preferred < admit) {
+        admit = Math.min(preferred, MAX_MATCH_SCORE_THRESHOLD);
+      }
+      return { admit, preferred };
+    }
+
+    function scoreToThresholdPercent(score) {
+      return ((score - MIN_MATCH_SCORE_THRESHOLD) / (MAX_PREFERRED_SCORE_THRESHOLD - MIN_MATCH_SCORE_THRESHOLD)) * 100;
+    }
+
+    function diagnosticTrackArtistRaw(track) {
+      if (!track) return "";
+      if (Array.isArray(track.artists)) {
+        return track.artists.filter(item => item !== null && item !== undefined).map(item => String(item).trim()).filter(Boolean).join(" / ");
+      }
+      return track.artist ? String(track.artist).trim() : "";
+    }
+
+    function diagnosticTrackToDraft(track) {
+      return {
+        title: track?.title ? String(track.title).trim() : "",
+        artist: diagnosticTrackArtistRaw(track),
+        album: track?.album ? String(track.album).trim() : ""
+      };
+    }
+
+    function diagnosticTrackIdentityKey(track) {
+      if (!track) return "";
+      const title = track.title ? String(track.title).trim().toUpperCase() : "";
+      if (!title) return "";
+      const source = track.sourceApp ? String(track.sourceApp).trim().toUpperCase() : "";
+      const artist = diagnosticTrackArtistRaw(track).toUpperCase();
+      return `${source}|${title}|${artist}`;
+    }
+
+    function formatDiagnosticTrackLabel(track) {
+      const title = diagnosticString(track?.title, window.taskbarLyricsI18n.t("UI_CurrentTrack"));
+      const artist = diagnosticTrackArtistRaw(track);
+      return artist ? `${title} - ${artist}` : title;
+    }
+
+    function readLyricDiagnosticsDraft() {
+      return {
+        title: ($("#lyricDiagnosticsTitleInput")?.value ?? "").trim(),
+        artist: ($("#lyricDiagnosticsArtistInput")?.value ?? "").trim(),
+        album: ($("#lyricDiagnosticsAlbumInput")?.value ?? "").trim()
+      };
+    }
+
+    function writeLyricDiagnosticsDraft(draft) {
+      const titleInput = $("#lyricDiagnosticsTitleInput");
+      const artistInput = $("#lyricDiagnosticsArtistInput");
+      const albumInput = $("#lyricDiagnosticsAlbumInput");
+      if (titleInput) titleInput.value = draft.title;
+      if (artistInput) artistInput.value = draft.artist;
+      if (albumInput) albumInput.value = draft.album;
+    }
+
+    function isCustomLyricDiagnosticsDraft() {
+      if (!lyricDiagnosticsCurrentTrack) return false;
+      const live = diagnosticTrackToDraft(lyricDiagnosticsCurrentTrack);
+      const draft = readLyricDiagnosticsDraft();
+      return draft.title !== live.title || draft.artist !== live.artist || draft.album !== live.album;
+    }
+
+    function renderLyricMatchScoreThreshold(overridePair = null) {
+      const sourceAdmit = overridePair?.admit ?? lyricThresholdDrag?.admit ?? state?.lyricMatchScoreThreshold;
+      const sourcePreferred = overridePair?.preferred ?? lyricThresholdDrag?.preferred ?? state?.lyricMatchPreferredScoreThreshold;
+      const { admit, preferred } = normalizeMatchScoreThresholds(
+        sourceAdmit,
+        sourcePreferred,
+        "admit"
+      );
+      const admitPct = scoreToThresholdPercent(admit);
+      const preferredPct = scoreToThresholdPercent(preferred);
+      const crossCap = preferred - 1;
+      const thumbsClose = Math.abs(preferred - admit) <= 5;
+      const activeThumb = lyricThresholdDrag?.activeThumb ?? null;
+
+      const slider = $("#lyricMatchScoreDualSlider");
+      if (slider) slider.classList.toggle("is-dragging", Boolean(activeThumb));
+
+      const segReject = $("#lyricMatchSegReject");
+      const segAdmit = $("#lyricMatchSegAdmit");
+      const segPreferred = $("#lyricMatchSegPreferred");
+      if (segReject) { segReject.style.left = "0%"; segReject.style.width = `${admitPct}%`; }
+      if (segAdmit) { segAdmit.style.left = `${admitPct}%`; segAdmit.style.width = `${Math.max(0, preferredPct - admitPct)}%`; }
+      if (segPreferred) { segPreferred.style.left = `${preferredPct}%`; segPreferred.style.width = `${Math.max(0, 100 - preferredPct)}%`; }
+
+      const thumbAdmit = $("#lyricMatchThumbAdmit");
+      const thumbPreferred = $("#lyricMatchThumbPreferred");
+      const bubbleAdmit = $("#lyricMatchBubbleAdmit");
+      const bubblePreferred = $("#lyricMatchBubblePreferred");
+      if (thumbAdmit) {
+        thumbAdmit.style.left = `${admitPct}%`;
+        thumbAdmit.style.zIndex = lyricThresholdLastMoved === "admit" || (admit === preferred && admit > 65) ? "3" : "2";
+        thumbAdmit.setAttribute("aria-valuenow", String(admit));
+        thumbAdmit.classList.toggle("is-dragging", activeThumb === "admit");
+      }
+      if (thumbPreferred) {
+        thumbPreferred.style.left = `${preferredPct}%`;
+        thumbPreferred.style.zIndex = lyricThresholdLastMoved === "preferred" || (admit === preferred && admit <= 65) ? "3" : "2";
+        thumbPreferred.setAttribute("aria-valuenow", String(preferred));
+        thumbPreferred.classList.toggle("is-dragging", activeThumb === "preferred");
+      }
+      if (bubbleAdmit) {
+        bubbleAdmit.textContent = String(admit);
+        bubbleAdmit.style.transform = thumbsClose ? "translateX(-82%)" : "translateX(-50%)";
+      }
+      if (bubblePreferred) {
+        bubblePreferred.textContent = String(preferred);
+        bubblePreferred.style.transform = thumbsClose ? "translateX(-18%)" : "translateX(-50%)";
+      }
+
+      const admitInput = $("#lyricMatchScoreThresholdInput");
+      const preferredInput = $("#lyricMatchPreferredScoreThresholdInput");
+      if (admitInput && (activeThumb || document.activeElement !== admitInput)) admitInput.value = String(admit);
+      if (preferredInput && (activeThumb || document.activeElement !== preferredInput)) preferredInput.value = String(preferred);
+
+      $$("[data-threshold-preset]").forEach(button => {
+        const preset = LYRIC_THRESHOLD_PRESETS[button.dataset.thresholdPreset];
+        const active = Boolean(preset && preset.admit === admit && preset.preferred === preferred);
+        button.setAttribute("aria-pressed", String(active));
+      });
+      const resetButton = $("#resetLyricMatchScoreThresholdButton");
+      if (resetButton) resetButton.disabled = admit === DEFAULT_MATCH_SCORE_THRESHOLD && preferred === DEFAULT_PREFERRED_SCORE_THRESHOLD;
+
+      const legend = $("#lyricMatchThresholdLegend");
+      if (legend) {
+        const admitRange = admit < preferred ? `${admit}–${preferred - 1}` : window.taskbarLyricsI18n.t("UI_LyricMatchZoneNone");
+        legend.innerHTML = `
+          <span class="diagnostics-legend-item"><span class="diagnostics-dot is-reject" aria-hidden="true"></span>${escapeHtml(window.taskbarLyricsI18n.t("UI_LyricMatchZoneReject"))} <strong>&lt; ${admit}</strong></span>
+          <span class="diagnostics-legend-item"><span class="diagnostics-dot is-admit" aria-hidden="true"></span>${escapeHtml(window.taskbarLyricsI18n.t("UI_LyricMatchZoneAdmit"))} <strong>${escapeHtml(admitRange)}</strong></span>
+          <span class="diagnostics-legend-item"><span class="diagnostics-dot is-preferred" aria-hidden="true"></span>${escapeHtml(window.taskbarLyricsI18n.t("UI_LyricMatchZonePreferred"))} <strong>≥ ${preferred}</strong></span>
+          <span class="diagnostics-legend-item">${escapeHtml(window.taskbarLyricsI18n.format("UI_LyricMatchCrossScriptCap", crossCap))}</span>`;
+      }
+
+      const equalHint = $("#lyricMatchEqualThresholdHint");
+      if (equalHint) {
+        const equal = admit === preferred;
+        equalHint.hidden = !equal;
+        equalHint.textContent = equal ? window.taskbarLyricsI18n.format("UI_LyricMatchEqualThresholdHint", admit, crossCap) : "";
+      }
+
+      const hint = $("#lyricMatchScoreThresholdHint");
+      if (hint) {
+        const showReport = Boolean(lyricDiagnosticsState.report && lyricDiagnosticsState.status === "success");
+        const reportPair = normalizeMatchScoreThresholds(
+          lyricDiagnosticsState.report?.minimumAcceptedMatchScore ?? admit,
+          lyricDiagnosticsState.report?.immediateAcceptanceScore ?? preferred,
+          "admit"
+        );
+        const changed = showReport && (reportPair.admit !== admit || reportPair.preferred !== preferred);
+        hint.hidden = !changed;
+        hint.textContent = changed ? window.taskbarLyricsI18n.format("UI_LyricMatchThresholdChangedHint", admit, preferred) : "";
+      }
+    }
+
+    function commitLyricMatchScoreThresholds(nextAdmit, nextPreferred, anchor = "admit") {
+      const { admit, preferred } = normalizeMatchScoreThresholds(nextAdmit, nextPreferred, anchor);
+      lyricThresholdLastMoved = anchor;
+      const current = normalizeMatchScoreThresholds(
+        state?.lyricMatchScoreThreshold,
+        state?.lyricMatchPreferredScoreThreshold,
+        "admit"
+      );
+      if (state) {
+        state.lyricMatchScoreThreshold = admit;
+        state.lyricMatchPreferredScoreThreshold = preferred;
+      }
+      const admitInput = $("#lyricMatchScoreThresholdInput");
+      const preferredInput = $("#lyricMatchPreferredScoreThresholdInput");
+      if (admitInput) admitInput.value = String(admit);
+      if (preferredInput) preferredInput.value = String(preferred);
+      renderLyricMatchScoreThreshold();
+      if (current.admit !== admit || current.preferred !== preferred) {
+        bridge.post({
+          type: "update",
+          key: "lyricMatchScoreThresholds",
+          value: { minScore: admit, preferredScore: preferred }
+        });
+      }
+    }
+
+    function syncLyricDiagnosticsFormToCurrentTrack() {
+      writeLyricDiagnosticsDraft(diagnosticTrackToDraft(lyricDiagnosticsCurrentTrack));
+      lyricDiagnosticsForm = {
+        syncedTrackKey: diagnosticTrackIdentityKey(lyricDiagnosticsCurrentTrack),
+        dirty: false,
+        titleError: false
+      };
+      renderLyricDiagnosticsTrack(lyricDiagnosticsCurrentTrack ?? lyricDiagnosticsState.report?.originalTrack ?? lyricDiagnosticsState.track);
+    }
+
+    function setLyricDiagnosticsCurrentTrack(track) {
+      lyricDiagnosticsCurrentTrack = track && typeof track === "object" ? track : null;
+      if (!lyricDiagnosticsForm.dirty) {
+        writeLyricDiagnosticsDraft(diagnosticTrackToDraft(lyricDiagnosticsCurrentTrack));
+        lyricDiagnosticsForm.syncedTrackKey = diagnosticTrackIdentityKey(lyricDiagnosticsCurrentTrack);
+        lyricDiagnosticsForm.titleError = false;
+      }
+      renderLyricDiagnosticsTrack(lyricDiagnosticsCurrentTrack ?? lyricDiagnosticsState.report?.originalTrack ?? lyricDiagnosticsState.track);
+    }
+
     function renderLyricDiagnosticsTrack(track) {
-      const panel = $("#lyricDiagnosticsTrackPanel");
       const container = $("#lyricDiagnosticsTrack");
+      const noTrackHint = $("#lyricDiagnosticsNoTrackHint");
+      const resetButton = $("#resetLyricDiagnosticsQueryButton");
+      const customNotice = $("#lyricDiagnosticsCustomQueryNotice");
+      const banner = $("#lyricDiagnosticsTrackChangedBanner");
+      const bannerText = $("#lyricDiagnosticsTrackChangedText");
+      const titleInput = $("#lyricDiagnosticsTitleInput");
+      const artistInput = $("#lyricDiagnosticsArtistInput");
+      const albumInput = $("#lyricDiagnosticsAlbumInput");
+      const titleErrorEl = $("#lyricDiagnosticsTitleError");
+      const busy = lyricDiagnosticsState.status === "running" || lyricDiagnosticsState.apply?.status === "running";
+
+      if (titleInput) {
+        titleInput.disabled = busy;
+        titleInput.setAttribute("aria-invalid", String(Boolean(lyricDiagnosticsForm.titleError)));
+      }
+      if (artistInput) artistInput.disabled = busy;
+      if (albumInput) albumInput.disabled = busy;
+      if (titleErrorEl) titleErrorEl.hidden = !lyricDiagnosticsForm.titleError;
+
+      const isCustom = isCustomLyricDiagnosticsDraft();
+      if (resetButton) {
+        resetButton.hidden = !isCustom;
+        resetButton.disabled = busy;
+      }
+      if (customNotice) {
+        customNotice.hidden = !(isCustom && lyricDiagnosticsCurrentTrack);
+        customNotice.textContent = isCustom && lyricDiagnosticsCurrentTrack
+          ? window.taskbarLyricsI18n.format("UI_LyricMatchCustomQueryNotice", formatDiagnosticTrackLabel(lyricDiagnosticsCurrentTrack))
+          : "";
+      }
+
+      const liveKey = diagnosticTrackIdentityKey(lyricDiagnosticsCurrentTrack);
+      const switchedWhileEditing = Boolean(lyricDiagnosticsForm.dirty && lyricDiagnosticsCurrentTrack && liveKey && liveKey !== lyricDiagnosticsForm.syncedTrackKey);
+      if (banner && bannerText) {
+        banner.hidden = !switchedWhileEditing;
+        bannerText.textContent = switchedWhileEditing
+          ? window.taskbarLyricsI18n.format("UI_LyricMatchTrackChangedNotice", formatDiagnosticTrackLabel(lyricDiagnosticsCurrentTrack))
+          : "";
+      }
+      const syncButton = $("#syncLyricDiagnosticsTrackButton");
+      if (syncButton) syncButton.disabled = busy;
+
       if (!track || typeof track !== "object") {
-        panel.hidden = true;
+        container.hidden = true;
         container.replaceChildren();
+        if (noTrackHint) noTrackHint.hidden = false;
         return;
       }
 
-      panel.hidden = false;
-      const title = diagnosticString(track.title, window.taskbarLyricsI18n.t("UI_UnknownSong"));
+      container.hidden = false;
+      if (noTrackHint) noTrackHint.hidden = true;
+      const targetLabel = formatDiagnosticTrackLabel(track);
       const sourceApp = diagnosticString(track.sourceApp);
       const songId = diagnosticString(track.songId);
+      const bindingLabel = window.taskbarLyricsI18n.t("UI_LyricMatchBindingTarget").replace(/[:：]\s*$/, "");
       container.innerHTML = `
-        <div class="diagnostics-track-item"><span>${window.taskbarLyricsI18n.t("UI_Track")}</span><strong title="${escapeHtml(title)}">${escapeHtml(title)}</strong></div>
-        <div class="diagnostics-track-item"><span>${window.taskbarLyricsI18n.t("UI_Artist")}</span><strong title="${escapeHtml(diagnosticTrackArtist(track))}">${escapeHtml(diagnosticTrackArtist(track))}</strong></div>
-        <div class="diagnostics-track-item"><span>${window.taskbarLyricsI18n.t("UI_Album")}</span><strong title="${escapeHtml(diagnosticString(track.album))}">${escapeHtml(diagnosticString(track.album))}</strong></div>
+        <div class="diagnostics-track-item"><span>${escapeHtml(bindingLabel)}</span><strong title="${escapeHtml(targetLabel)}">${escapeHtml(targetLabel)}</strong></div>
         <div class="diagnostics-track-item"><span>${window.taskbarLyricsI18n.t("UI_Players")}</span><strong title="${escapeHtml(sourceApp)}">${escapeHtml(sourceApp)}</strong></div>
         <div class="diagnostics-track-item"><span>${window.taskbarLyricsI18n.t("UI_DurationTrackID")}</span><strong title="${escapeHtml(`${formatDiagnosticDuration(track.durationSeconds ?? track.duration)} · ${songId}`)}">${escapeHtml(formatDiagnosticDuration(track.durationSeconds ?? track.duration))} · ${escapeHtml(songId)}</strong></div>`;
     }
@@ -641,7 +912,12 @@
       const summary = $("#lyricDiagnosticsReportSummary");
       const preferredProvider = diagnosticString(report?.preferredProvider, "");
       const musicKind = report?.isPureMusic === true ? window.taskbarLyricsI18n.t("UI_Instrumental") : report?.isPureMusic === false ? window.taskbarLyricsI18n.t("UI_RegularTrack") : window.taskbarLyricsI18n.t("UI_TrackTypeUnknown");
-      summary.innerHTML = `<span>${musicKind}</span><span>${window.taskbarLyricsI18n.t("UI_PreferredSource")}${escapeHtml(preferredProvider || window.taskbarLyricsI18n.t("UI_NotSpecified"))}</span>`;
+      const reportThresholds = normalizeMatchScoreThresholds(
+        report?.minimumAcceptedMatchScore ?? state?.lyricMatchScoreThreshold,
+        report?.immediateAcceptanceScore ?? state?.lyricMatchPreferredScoreThreshold,
+        "admit"
+      );
+      summary.innerHTML = `<span>${musicKind}</span><span>${window.taskbarLyricsI18n.t("UI_PreferredSource")}${escapeHtml(preferredProvider || window.taskbarLyricsI18n.t("UI_NotSpecified"))}</span><span>${escapeHtml(window.taskbarLyricsI18n.format("UI_LyricMatchThresholdSummary", reportThresholds.admit, reportThresholds.preferred))}</span>`;
       if (!providers.length) {
         container.innerHTML = `<div class="diagnostics-selection-empty"><strong>${window.taskbarLyricsI18n.t("UI_NoLyricSourceResultsReceived")}</strong><small>${window.taskbarLyricsI18n.t("UI_NoTerminalSourceStatusIsAvailableForThisRun")}</small></div>`;
         return;
@@ -733,8 +1009,8 @@
       const reportPanel = $("#lyricDiagnosticsReportPanel");
       const selectionPanel = $("#lyricDiagnosticsSelectionPanel");
       const report = current.report;
-      const track = current.track ?? report?.effectiveTrack ?? report?.originalTrack;
-      const title = diagnosticString(track?.title, window.taskbarLyricsI18n.t("UI_CurrentTrack"));
+      const track = lyricDiagnosticsCurrentTrack ?? report?.originalTrack ?? current.track;
+      const title = diagnosticString(current.queryTrack?.title ?? report?.effectiveTrack?.title ?? track?.title, window.taskbarLyricsI18n.t("UI_CurrentTrack"));
       const apply = current.apply;
       let message = window.taskbarLyricsI18n.t("UI_NoSearchYetClickFindLyricsToSeeMatches");
       if (current.status === "running") message = window.taskbarLyricsI18n.format("UI_SearchingForLyricsFor", title);
@@ -755,6 +1031,7 @@
       diagnosticApplyFocus = null;
 
       renderLyricDiagnosticsTrack(track);
+      renderLyricMatchScoreThreshold();
       reportPanel.hidden = !report || current.status !== "success";
       selectionPanel.hidden = !report || current.status !== "success";
       if (report && current.status === "success") {
@@ -785,9 +1062,25 @@
           : null;
       const track = payload.track && typeof payload.track === "object"
         ? payload.track
-        : hasApply
-          ? lyricDiagnosticsState.track
-          : null;
+        : report?.originalTrack
+          ? report.originalTrack
+          : hasApply
+            ? lyricDiagnosticsState.track
+            : null;
+      const queryTrack = payload.queryTrack && typeof payload.queryTrack === "object"
+        ? payload.queryTrack
+        : report?.usedCustomQuery && report?.effectiveTrack
+          ? diagnosticTrackToDraft(report.effectiveTrack)
+          : hasApply
+            ? lyricDiagnosticsState.queryTrack
+            : null;
+      const usedCustomQuery = typeof payload.usedCustomQuery === "boolean"
+        ? payload.usedCustomQuery
+        : typeof report?.usedCustomQuery === "boolean"
+          ? report.usedCustomQuery
+          : hasApply
+            ? lyricDiagnosticsState.usedCustomQuery
+            : false;
       const apply = hasApply
         ? {
           status: ["running", "success", "error"].includes(payload.apply.status) ? payload.apply.status : "error",
@@ -801,6 +1094,8 @@
       lyricDiagnosticsState = {
         status: status === "success" && !report ? "error" : status,
         track,
+        queryTrack,
+        usedCustomQuery,
         report,
         message: diagnosticString(payload.message, status === "success" && !report ? window.taskbarLyricsI18n.t("UI_InvalidMatchingResult") : ""),
         apply
@@ -895,6 +1190,9 @@
       if (pageId === "trackOffsets") {
         bridge.post({ type: "trackOffsetsPageActivated" });
         requestTrackOffsetPage(isCurrentPage ? trackOffsetPage : 1);
+      }
+      if (pageId === "lyricDiagnostics") {
+        bridge.post({ type: "lyricDiagnosticsPageActivated" });
       }
       renderTrackOffsets();
       if (pageId === "sources" && typeof playerSourceId === "string") openPlayerSettings(playerSourceId);
@@ -2882,6 +3180,7 @@
       renderSources();
       renderGettingStarted();
       renderTrackOffsets();
+      renderLyricMatchScoreThreshold();
       if ($("#playerSettingsDialog").open) renderPlayerSettings();
       syncLayoutBounds();
       syncWindowBounds();
@@ -3534,10 +3833,162 @@
     $$('[data-show-lyrics-window]').forEach(button => button.addEventListener("click", () => bridge.post({ type: "showLyricsWindow" })));
     $("#smtcMonitorButton").addEventListener("click", () => bridge.post({ type: "openSmtcMonitor" }));
     $("#spectrumTuningButton").addEventListener("click", () => bridge.post({ type: "openSpectrumTuning" }));
-    $("#runLyricDiagnosticsButton").addEventListener("click", () => {
-      if (lyricDiagnosticsState.status === "running") return;
-      setLyricDiagnosticsState({ status: "running" });
-      bridge.post({ type: "runLyricDiagnostics" });
+    function triggerLyricDiagnosticsSearch() {
+      if (lyricDiagnosticsState.status === "running" || lyricDiagnosticsState.apply?.status === "running") return;
+      const draft = readLyricDiagnosticsDraft();
+      if (!lyricDiagnosticsCurrentTrack && !draft.title) {
+        setLyricDiagnosticsState({ status: "running" });
+        bridge.post({ type: "runLyricDiagnostics" });
+        return;
+      }
+      if (!draft.title) {
+        lyricDiagnosticsForm.titleError = true;
+        renderLyricDiagnosticsTrack(lyricDiagnosticsCurrentTrack ?? lyricDiagnosticsState.report?.originalTrack ?? lyricDiagnosticsState.track);
+        $("#lyricDiagnosticsTitleInput")?.focus();
+        return;
+      }
+      lyricDiagnosticsForm.titleError = false;
+      const useCustom = !lyricDiagnosticsCurrentTrack || isCustomLyricDiagnosticsDraft();
+      if (useCustom) {
+        setLyricDiagnosticsState({ status: "running", track: lyricDiagnosticsCurrentTrack, queryTrack: draft, usedCustomQuery: true });
+        bridge.post({ type: "runLyricDiagnostics", value: { customQuery: draft } });
+      } else {
+        setLyricDiagnosticsState({ status: "running", track: lyricDiagnosticsCurrentTrack });
+        bridge.post({ type: "runLyricDiagnostics" });
+      }
+    }
+    $("#runLyricDiagnosticsButton").addEventListener("click", triggerLyricDiagnosticsSearch);
+    ["#lyricDiagnosticsTitleInput", "#lyricDiagnosticsArtistInput", "#lyricDiagnosticsAlbumInput"].forEach(selector => {
+      const input = $(selector);
+      input?.addEventListener("input", () => {
+        lyricDiagnosticsForm.dirty = true;
+        if (selector === "#lyricDiagnosticsTitleInput" && input.value.trim()) lyricDiagnosticsForm.titleError = false;
+        renderLyricDiagnosticsTrack(lyricDiagnosticsCurrentTrack ?? lyricDiagnosticsState.report?.originalTrack ?? lyricDiagnosticsState.track);
+      });
+      input?.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          triggerLyricDiagnosticsSearch();
+        }
+      });
+    });
+    $("#resetLyricDiagnosticsQueryButton")?.addEventListener("click", syncLyricDiagnosticsFormToCurrentTrack);
+    $("#syncLyricDiagnosticsTrackButton")?.addEventListener("click", syncLyricDiagnosticsFormToCurrentTrack);
+    const scoreFromDualSliderX = (clientX, cachedRect = null) => {
+      const slider = $("#lyricMatchScoreDualSlider");
+      const rect = cachedRect && cachedRect.width > 0 ? cachedRect : slider?.getBoundingClientRect();
+      if (!rect || rect.width <= 0) return clampMatchScoreThreshold(state?.lyricMatchScoreThreshold);
+      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      return Math.round(MIN_MATCH_SCORE_THRESHOLD + ratio * (MAX_PREFERRED_SCORE_THRESHOLD - MIN_MATCH_SCORE_THRESHOLD));
+    };
+    const updateLyricThresholdDragPreview = (nextAdmit, nextPreferred, anchor) => {
+      if (!lyricThresholdDrag) return;
+      const normalized = normalizeMatchScoreThresholds(nextAdmit, nextPreferred, anchor);
+      if (lyricThresholdDrag.admit === normalized.admit && lyricThresholdDrag.preferred === normalized.preferred) return;
+      lyricThresholdDrag.admit = normalized.admit;
+      lyricThresholdDrag.preferred = normalized.preferred;
+      renderLyricMatchScoreThreshold(normalized);
+    };
+    const finishLyricThresholdDrag = () => {
+      if (!lyricThresholdDrag) return;
+      const { activeThumb, admit, preferred } = lyricThresholdDrag;
+      lyricThresholdDrag = null;
+      commitLyricMatchScoreThresholds(admit, preferred, activeThumb);
+    };
+    $("#lyricMatchScoreDualSlider")?.addEventListener("pointerdown", event => {
+      if (event.button !== 0 && event.pointerType === "mouse") return;
+      const current = normalizeMatchScoreThresholds(state?.lyricMatchScoreThreshold, state?.lyricMatchPreferredScoreThreshold, "admit");
+      const rect = event.currentTarget.getBoundingClientRect();
+      const clicked = scoreFromDualSliderX(event.clientX, rect);
+      let chosen;
+      if (event.target.closest?.('[data-thumb="admit"]')) chosen = "admit";
+      else if (event.target.closest?.('[data-thumb="preferred"]')) chosen = "preferred";
+      else {
+        const distAdmit = Math.abs(clicked - current.admit);
+        const distPref = Math.abs(clicked - current.preferred);
+        chosen = distAdmit === distPref ? (clicked < current.admit ? "admit" : "preferred") : (distAdmit < distPref ? "admit" : "preferred");
+      }
+      lyricThresholdLastMoved = chosen;
+      const initial = chosen === "admit"
+        ? normalizeMatchScoreThresholds(clicked, current.preferred, "admit")
+        : normalizeMatchScoreThresholds(current.admit, clicked, "preferred");
+      lyricThresholdDrag = { activeThumb: chosen, admit: initial.admit, preferred: initial.preferred, rect };
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      renderLyricMatchScoreThreshold(initial);
+      if (chosen === "admit") $("#lyricMatchThumbAdmit")?.focus({ preventScroll: true });
+      else $("#lyricMatchThumbPreferred")?.focus({ preventScroll: true });
+    });
+    $("#lyricMatchScoreDualSlider")?.addEventListener("pointermove", event => {
+      if (!lyricThresholdDrag) return;
+      const score = scoreFromDualSliderX(event.clientX, lyricThresholdDrag.rect);
+      if (lyricThresholdDrag.activeThumb === "admit") updateLyricThresholdDragPreview(score, lyricThresholdDrag.preferred, "admit");
+      else updateLyricThresholdDragPreview(lyricThresholdDrag.admit, score, "preferred");
+    });
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach(type => {
+      $("#lyricMatchScoreDualSlider")?.addEventListener(type, finishLyricThresholdDrag);
+    });
+    $("#lyricMatchThumbAdmit")?.addEventListener("keydown", event => {
+      const current = normalizeMatchScoreThresholds(state?.lyricMatchScoreThreshold, state?.lyricMatchPreferredScoreThreshold, "admit");
+      if (event.key === "ArrowLeft" || event.key === "ArrowDown") { event.preventDefault(); commitLyricMatchScoreThresholds(current.admit - 1, current.preferred, "admit"); }
+      else if (event.key === "ArrowRight" || event.key === "ArrowUp") { event.preventDefault(); commitLyricMatchScoreThresholds(current.admit + 1, current.preferred, "admit"); }
+      else if (event.key === "Home") { event.preventDefault(); commitLyricMatchScoreThresholds(MIN_MATCH_SCORE_THRESHOLD, current.preferred, "admit"); }
+      else if (event.key === "End") { event.preventDefault(); commitLyricMatchScoreThresholds(MAX_MATCH_SCORE_THRESHOLD, current.preferred, "admit"); }
+    });
+    $("#lyricMatchThumbPreferred")?.addEventListener("keydown", event => {
+      const current = normalizeMatchScoreThresholds(state?.lyricMatchScoreThreshold, state?.lyricMatchPreferredScoreThreshold, "admit");
+      if (event.key === "ArrowLeft" || event.key === "ArrowDown") { event.preventDefault(); commitLyricMatchScoreThresholds(current.admit, current.preferred - 1, "preferred"); }
+      else if (event.key === "ArrowRight" || event.key === "ArrowUp") { event.preventDefault(); commitLyricMatchScoreThresholds(current.admit, current.preferred + 1, "preferred"); }
+      else if (event.key === "Home") { event.preventDefault(); commitLyricMatchScoreThresholds(current.admit, MIN_MATCH_SCORE_THRESHOLD, "preferred"); }
+      else if (event.key === "End") { event.preventDefault(); commitLyricMatchScoreThresholds(current.admit, MAX_PREFERRED_SCORE_THRESHOLD, "preferred"); }
+    });
+    $$("[data-threshold-preset]").forEach(button => {
+      button.addEventListener("click", () => {
+        const preset = LYRIC_THRESHOLD_PRESETS[button.dataset.thresholdPreset];
+        if (preset) commitLyricMatchScoreThresholds(preset.admit, preset.preferred, "admit");
+      });
+    });
+    $("#lyricMatchScoreThresholdInput")?.addEventListener("input", event => {
+      const raw = event.target.value;
+      if (!raw.trim()) return;
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed >= MIN_MATCH_SCORE_THRESHOLD && parsed <= MAX_MATCH_SCORE_THRESHOLD) {
+        const current = normalizeMatchScoreThresholds(state?.lyricMatchScoreThreshold, state?.lyricMatchPreferredScoreThreshold, "admit");
+        commitLyricMatchScoreThresholds(parsed, current.preferred, "admit");
+      }
+    });
+    $("#lyricMatchScoreThresholdInput")?.addEventListener("blur", event => {
+      const current = normalizeMatchScoreThresholds(state?.lyricMatchScoreThreshold, state?.lyricMatchPreferredScoreThreshold, "admit");
+      commitLyricMatchScoreThresholds(event.target.value, current.preferred, "admit");
+    });
+    $("#lyricMatchScoreThresholdInput")?.addEventListener("keydown", event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        const current = normalizeMatchScoreThresholds(state?.lyricMatchScoreThreshold, state?.lyricMatchPreferredScoreThreshold, "admit");
+        commitLyricMatchScoreThresholds(event.target.value, current.preferred, "admit");
+      }
+    });
+    $("#lyricMatchPreferredScoreThresholdInput")?.addEventListener("input", event => {
+      const raw = event.target.value;
+      if (!raw.trim()) return;
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed >= MIN_MATCH_SCORE_THRESHOLD && parsed <= MAX_PREFERRED_SCORE_THRESHOLD) {
+        const current = normalizeMatchScoreThresholds(state?.lyricMatchScoreThreshold, state?.lyricMatchPreferredScoreThreshold, "admit");
+        commitLyricMatchScoreThresholds(current.admit, parsed, "preferred");
+      }
+    });
+    $("#lyricMatchPreferredScoreThresholdInput")?.addEventListener("blur", event => {
+      const current = normalizeMatchScoreThresholds(state?.lyricMatchScoreThreshold, state?.lyricMatchPreferredScoreThreshold, "admit");
+      commitLyricMatchScoreThresholds(current.admit, event.target.value, "preferred");
+    });
+    $("#lyricMatchPreferredScoreThresholdInput")?.addEventListener("keydown", event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        const current = normalizeMatchScoreThresholds(state?.lyricMatchScoreThreshold, state?.lyricMatchPreferredScoreThreshold, "admit");
+        commitLyricMatchScoreThresholds(current.admit, event.target.value, "preferred");
+      }
+    });
+    $("#resetLyricMatchScoreThresholdButton")?.addEventListener("click", () => {
+      commitLyricMatchScoreThresholds(DEFAULT_MATCH_SCORE_THRESHOLD, DEFAULT_PREFERRED_SCORE_THRESHOLD, "admit");
     });
     document.addEventListener("click", event => {
       const button = event.target.closest?.("[data-lyric-diagnostics-apply]");
@@ -3750,6 +4201,9 @@
           break;
         case "trackOffsetSaveStatus":
           setTrackOffsetSaveStatus(message.payload);
+          break;
+        case "lyricDiagnosticsCurrentTrack":
+          setLyricDiagnosticsCurrentTrack(message.payload);
           break;
         case "lyricDiagnosticsState":
           setLyricDiagnosticsState(message.payload);

@@ -13,9 +13,12 @@ public sealed class LyricDiagnosticRunner : IDisposable
     private readonly LyricProviderTrustPolicy _trustPolicy;
     private readonly Func<TrackInfo, LyricSourceSelection>? _sourceSelectionResolver;
     private readonly TimeSpan? _sourceTimeout;
+    private readonly int _minimumAcceptedMatchScore;
+    private readonly int _immediateAcceptanceScore;
     private readonly object _stateGate = new();
     private LyricResolutionCoordinator? _coordinator;
     private TrackInfo? _diagnosticTrack;
+    private TrackInfo? _queryTrack;
     private Dictionary<CandidateKey, SourceTrackCandidate> _candidates = new();
     private HashSet<CandidateKey> _ambiguousCandidates = new();
     private bool _runCompleted;
@@ -31,7 +34,9 @@ public sealed class LyricDiagnosticRunner : IDisposable
         ILyricMappingResolver? mappingResolver = null,
         LyricProviderTrustPolicy? trustPolicy = null,
         TimeSpan? sourceTimeout = null,
-        Func<TrackInfo, LyricSourceSelection>? sourceSelectionResolver = null)
+        Func<TrackInfo, LyricSourceSelection>? sourceSelectionResolver = null,
+        int minimumAcceptedMatchScore = LyricMatchingPolicy.MinimumAcceptedMatchScore,
+        int immediateAcceptanceScore = LyricMatchingPolicy.ImmediateAcceptanceScore)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(decoders);
@@ -45,10 +50,19 @@ public sealed class LyricDiagnosticRunner : IDisposable
             _sources.Select(source => source.ProviderId));
         _sourceTimeout = sourceTimeout;
         _sourceSelectionResolver = sourceSelectionResolver;
+        (_minimumAcceptedMatchScore, _immediateAcceptanceScore) = LyricMatchingPolicy.NormalizeScoreThresholds(
+            minimumAcceptedMatchScore,
+            immediateAcceptanceScore);
     }
+
+    public Task<LyricDiagnosticReport> RunAsync(
+        TrackInfo track,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(track, customQuery: null, cancellationToken);
 
     public async Task<LyricDiagnosticReport> RunAsync(
         TrackInfo track,
+        LyricDiagnosticCustomQuery? customQuery,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(track);
@@ -58,7 +72,32 @@ public sealed class LyricDiagnosticRunner : IDisposable
             throw new InvalidOperationException("A lyric diagnostic runner can only be used once.");
         }
 
-        var mapping = (_mappingResolver ?? new SongSearchMapResolver()).Resolve(track);
+        var usedCustomQuery = customQuery is not null;
+        TrackInfo queryTrack;
+        LyricMapping mapping;
+        if (customQuery is not null)
+        {
+            var customTitle = customQuery.Title?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(customTitle))
+            {
+                throw new ArgumentException("Custom search title cannot be empty.", nameof(customQuery));
+            }
+
+            queryTrack = track with
+            {
+                Title = customTitle,
+                Artist = customQuery.Artist?.Trim() ?? string.Empty,
+                Album = customQuery.Album?.Trim() ?? string.Empty,
+                SongId = null
+            };
+            mapping = LyricMapping.Unchanged(queryTrack);
+        }
+        else
+        {
+            queryTrack = track;
+            mapping = (_mappingResolver ?? new SongSearchMapResolver()).Resolve(track);
+        }
+
         var trace = new CollectingTraceSink();
         var coordinator = new LyricResolutionCoordinator(
             _sources,
@@ -70,23 +109,33 @@ public sealed class LyricDiagnosticRunner : IDisposable
             sourceTimeout: _sourceTimeout,
             traceSink: trace,
             completeAllSourcesForTrace: true,
-            sourceSelectionResolver: _sourceSelectionResolver);
+            sourceSelectionResolver: _sourceSelectionResolver,
+            minimumAcceptedMatchScore: _minimumAcceptedMatchScore,
+            immediateAcceptanceScore: _immediateAcceptanceScore);
         lock (_stateGate)
         {
             _coordinator = coordinator;
             _diagnosticTrack = track;
+            _queryTrack = queryTrack;
         }
 
         try
         {
-            var resolved = await coordinator.ResolveAsync(track, cancellationToken);
+            var resolved = await coordinator.ResolveAsync(queryTrack, cancellationToken);
             if (IsDisposed)
             {
                 throw new OperationCanceledException();
             }
 
             var trustOrder = _sourceSelectionResolver?.Invoke(track).Order ?? _trustPolicy.Order;
-            var report = trace.CreateReport(track, trustOrder, resolved, mapping.PreferredProvider);
+            var report = trace.CreateReport(
+                track,
+                trustOrder,
+                resolved,
+                mapping.PreferredProvider,
+                _minimumAcceptedMatchScore,
+                _immediateAcceptanceScore,
+                usedCustomQuery);
             lock (_stateGate)
             {
                 if (_isDisposed || !ReferenceEquals(_coordinator, coordinator))
@@ -108,6 +157,7 @@ public sealed class LyricDiagnosticRunner : IDisposable
                 {
                     _coordinator = null;
                     _diagnosticTrack = null;
+                    _queryTrack = null;
                 }
             }
 
@@ -130,6 +180,7 @@ public sealed class LyricDiagnosticRunner : IDisposable
 
         LyricResolutionCoordinator? coordinator;
         SourceTrackCandidate? candidate;
+        TrackInfo? evaluationTrack;
         lock (_stateGate)
         {
             if (_isDisposed ||
@@ -152,6 +203,7 @@ public sealed class LyricDiagnosticRunner : IDisposable
             }
 
             coordinator = _coordinator;
+            evaluationTrack = _queryTrack ?? track;
         }
 
         if (coordinator is null || IsDisposed)
@@ -159,7 +211,7 @@ public sealed class LyricDiagnosticRunner : IDisposable
             return null;
         }
 
-        return await coordinator.ResolveCandidateAsync(track, candidate, cancellationToken);
+        return await coordinator.ResolveCandidateAsync(evaluationTrack, candidate, cancellationToken);
     }
 
     public void Dispose()
@@ -176,6 +228,7 @@ public sealed class LyricDiagnosticRunner : IDisposable
             coordinator = _coordinator;
             _coordinator = null;
             _diagnosticTrack = null;
+            _queryTrack = null;
             _candidates = new();
             _ambiguousCandidates = new();
             _runCompleted = false;
@@ -221,7 +274,10 @@ public sealed class LyricDiagnosticRunner : IDisposable
             TrackInfo originalTrack,
             IReadOnlyList<LyricProviderId> providerOrder,
             ResolvedLyrics? resolved,
-            string? preferredProvider)
+            string? preferredProvider,
+            int minimumAcceptedMatchScore,
+            int immediateAcceptanceScore,
+            bool usedCustomQuery)
         {
             var request = _request;
             var sourceLookup = _sources
@@ -245,9 +301,12 @@ public sealed class LyricDiagnosticRunner : IDisposable
                     variant.Album,
                     variant.Duration.TotalSeconds,
                     variant.RelaxationReasons)).ToArray() ?? [],
-                providerIds.Select(providerId => CreateProvider(providerId, sourceLookup, resolved)).ToArray(),
+                providerIds.Select(providerId => CreateProvider(providerId, sourceLookup, resolved, immediateAcceptanceScore)).ToArray(),
                 resolved is null ? null : CreateSelection(resolved),
-                request is null ? "The coordinator did not prepare a searchable request." : null);
+                request is null ? "The coordinator did not prepare a searchable request." : null,
+                minimumAcceptedMatchScore,
+                usedCustomQuery,
+                immediateAcceptanceScore);
         }
 
         public Dictionary<CandidateKey, SourceTrackCandidate> CreateCandidateLookup(
@@ -276,12 +335,13 @@ public sealed class LyricDiagnosticRunner : IDisposable
         private LyricDiagnosticProvider CreateProvider(
             LyricProviderId providerId,
             Dictionary<LyricProviderId, LyricResolutionSourceTrace> sourceLookup,
-            ResolvedLyrics? resolved)
+            ResolvedLyrics? resolved,
+            int immediateAcceptanceScore)
         {
             sourceLookup.TryGetValue(providerId, out var source);
             var candidates = _candidates
                 .Where(candidate => candidate.Candidate.ProviderId == providerId)
-                .Select(CreateCandidate)
+                .Select(candidate => CreateCandidate(candidate, immediateAcceptanceScore))
                 .ToArray();
             return new LyricDiagnosticProvider(
                 providerId.Value,
@@ -291,7 +351,9 @@ public sealed class LyricDiagnosticRunner : IDisposable
                 candidates);
         }
 
-        private static LyricDiagnosticCandidate CreateCandidate(LyricResolutionCandidateTrace trace) =>
+        private static LyricDiagnosticCandidate CreateCandidate(
+            LyricResolutionCandidateTrace trace,
+            int immediateAcceptanceScore) =>
             new(
                 trace.Candidate.CandidateId,
                 trace.Candidate.Title,
@@ -301,7 +363,7 @@ public sealed class LyricDiagnosticRunner : IDisposable
                 trace.Candidate.QueryVariantId,
                 trace.Candidate.FetchMetadata.Keys.Order(StringComparer.Ordinal).ToArray(),
                 trace.Evaluation.IsAdmitted,
-                trace.Evaluation.IsAdmitted && trace.Evaluation.Score >= LyricMatchingPolicy.ImmediateAcceptanceScore,
+                trace.Evaluation.IsAdmitted && trace.Evaluation.Score >= immediateAcceptanceScore,
                 trace.Evaluation.Score,
                 trace.Evaluation.RejectionReasons);
 

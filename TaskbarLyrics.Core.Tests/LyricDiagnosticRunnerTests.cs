@@ -187,17 +187,179 @@ public sealed class LyricDiagnosticRunnerTests
             .WaitAsync(TimeSpan.FromSeconds(2));
     }
 
+    [Fact]
+    public async Task RunAsyncWithCustomQuerySearchesCustomMetadataAndBindsApplyToOriginalTrack()
+    {
+        var originalTrack = new TrackInfo(
+            "apple-track",
+            "Sunny Day",
+            "Jay Chou",
+            "Ye Hui Mei",
+            "AppleMusic",
+            TimeSpan.FromSeconds(269),
+            SongId: "am-song-1");
+        LyricSearchPlan? capturedPlan = null;
+        var source = new TestSource(KnownLyricProviders.QQMusic);
+        source.SearchHandler = (plan, _) =>
+        {
+            capturedPlan = plan;
+            return Task.FromResult<IReadOnlyList<SourceTrackCandidate>>
+            ([
+                new SourceTrackCandidate(
+                    KnownLyricProviders.QQMusic,
+                    "qq-qingtian",
+                    "晴天",
+                    ["周杰伦"],
+                    "叶惠美",
+                    TimeSpan.FromSeconds(269),
+                    plan.Variants[0].Id,
+                    new Dictionary<string, string>(StringComparer.Ordinal))
+            ]);
+        };
+        source.FetchHandler = (candidate, _) => Task.FromResult<RawLyricPayload?>(CreatePayload(source, candidate));
+        var mappingCalls = 0;
+        var mappingResolver = new CountingMappingResolver(() =>
+        {
+            mappingCalls++;
+            return new LyricMapping("Wrong Mapped Title", "Wrong Artist", null, false);
+        });
+        using var runner = CreateRunner([source], mappingResolver: mappingResolver);
+
+        var report = await runner.RunAsync(
+            originalTrack,
+            new LyricDiagnosticCustomQuery("晴天", "周杰伦", ""));
+
+        Assert.NotNull(capturedPlan);
+        Assert.Equal("晴天", capturedPlan!.OriginalTrack.Title);
+        Assert.Equal(["周杰伦"], capturedPlan.OriginalTrack.Artists);
+        Assert.Equal(string.Empty, capturedPlan.OriginalTrack.Album);
+        Assert.Equal(TimeSpan.FromSeconds(269), capturedPlan.OriginalTrack.Duration);
+        Assert.Null(capturedPlan.OriginalTrack.SongId);
+        Assert.Equal(0, mappingCalls);
+        Assert.True(report.UsedCustomQuery);
+        Assert.Equal("Sunny Day", report.OriginalTrack.Title);
+        Assert.Equal("晴天", report.EffectiveTrack!.Title);
+        Assert.Equal("qq-qingtian", report.Selection!.CandidateId);
+
+        var resolvedForOriginal = await runner.ResolveCandidateAsync(originalTrack, "QQMusic", "qq-qingtian");
+        Assert.NotNull(resolvedForOriginal);
+        Assert.Equal("qq-qingtian", resolvedForOriginal!.CandidateId);
+
+        var resolvedForSwitchedTrack = await runner.ResolveCandidateAsync(
+            originalTrack with { Title = "Another Track" },
+            "QQMusic",
+            "qq-qingtian");
+        Assert.Null(resolvedForSwitchedTrack);
+    }
+
+    [Fact]
+    public async Task RunAsyncHonorsCustomMatchScoreThresholdAndNeverAdmitsZeroScoreConflicts()
+    {
+        var track = CreateTrack();
+        var source = new TestSource(KnownLyricProviders.QQMusic);
+        source.SearchHandler = (plan, _) => Task.FromResult<IReadOnlyList<SourceTrackCandidate>>
+        ([
+            new SourceTrackCandidate(
+                KnownLyricProviders.QQMusic,
+                "conflict-live",
+                "Diagnostic Song (Live)",
+                ["Diagnostic Artist"],
+                "Diagnostic Album",
+                TimeSpan.FromMinutes(3),
+                plan.Variants[0].Id,
+                new Dictionary<string, string>(StringComparer.Ordinal)),
+            new SourceTrackCandidate(
+                KnownLyricProviders.QQMusic,
+                "borderline",
+                "Diagnostic Song",
+                ["Zzz Unrelated Singer"],
+                "Different Album",
+                TimeSpan.FromSeconds(192),
+                plan.Variants[0].Id,
+                new Dictionary<string, string>(StringComparer.Ordinal))
+        ]);
+        source.FetchHandler = (candidate, _) => Task.FromResult<RawLyricPayload?>(CreatePayload(source, candidate));
+
+        using var defaultRunner = CreateRunner([source], minimumAcceptedMatchScore: 80);
+        var defaultReport = await defaultRunner.RunAsync(track);
+        var borderlineDefault = Assert.Single(defaultReport.Providers[0].Candidates, c => c.CandidateId == "borderline");
+        Assert.False(borderlineDefault.IsAdmitted);
+        Assert.InRange(borderlineDefault.Score, 60, 79);
+        Assert.Null(defaultReport.Selection);
+        Assert.Equal(80, defaultReport.MinimumAcceptedMatchScore);
+
+        using var relaxedRunner = CreateRunner([source], minimumAcceptedMatchScore: 60);
+        var relaxedReport = await relaxedRunner.RunAsync(track);
+        var conflictRelaxed = Assert.Single(relaxedReport.Providers[0].Candidates, c => c.CandidateId == "conflict-live");
+        var borderlineRelaxed = Assert.Single(relaxedReport.Providers[0].Candidates, c => c.CandidateId == "borderline");
+        Assert.False(conflictRelaxed.IsAdmitted);
+        Assert.Equal(0, conflictRelaxed.Score);
+        Assert.Contains("identity-conflict", conflictRelaxed.RejectionReasons);
+        Assert.True(borderlineRelaxed.IsAdmitted);
+        Assert.Equal("borderline", relaxedReport.Selection!.CandidateId);
+        Assert.Equal(60, relaxedReport.MinimumAcceptedMatchScore);
+        Assert.Equal(95, relaxedReport.ImmediateAcceptanceScore);
+    }
+
+    [Fact]
+    public async Task RunAsyncHonorsCustomImmediateAcceptanceScoreAndLinksCrossScriptCap()
+    {
+        var track = new TrackInfo(
+            "cross-script-track",
+            "晴天",
+            "Jay Chou",
+            "叶惠美",
+            "AppleMusic",
+            TimeSpan.FromSeconds(269));
+        var qq = new TestSource(KnownLyricProviders.QQMusic);
+        qq.SearchHandler = (plan, _) => Task.FromResult<IReadOnlyList<SourceTrackCandidate>>
+        ([
+            new SourceTrackCandidate(
+                KnownLyricProviders.QQMusic,
+                "qq-cross",
+                "晴天",
+                ["周杰伦"],
+                "叶惠美",
+                TimeSpan.FromSeconds(269),
+                plan.Variants[0].Id,
+                new Dictionary<string, string>(StringComparer.Ordinal))
+        ]);
+        qq.FetchHandler = (candidate, _) => Task.FromResult<RawLyricPayload?>(CreatePayload(qq, candidate));
+
+        using var runner = CreateRunner([qq], minimumAcceptedMatchScore: 30, immediateAcceptanceScore: 90);
+        var report = await runner.RunAsync(track);
+        var candidate = Assert.Single(report.Providers[0].Candidates);
+
+        Assert.Equal(30, report.MinimumAcceptedMatchScore);
+        Assert.Equal(90, report.ImmediateAcceptanceScore);
+        Assert.Equal(89, candidate.Score);
+        Assert.True(candidate.IsAdmitted);
+        Assert.False(candidate.IsHighConfidence);
+
+        using var exactOnlyRunner = CreateRunner([qq], minimumAcceptedMatchScore: 90, immediateAcceptanceScore: 90);
+        var exactOnlyReport = await exactOnlyRunner.RunAsync(track);
+        var rejectedCrossScript = Assert.Single(exactOnlyReport.Providers[0].Candidates);
+        Assert.Equal(89, rejectedCrossScript.Score);
+        Assert.False(rejectedCrossScript.IsAdmitted);
+    }
+
     private static LyricDiagnosticRunner CreateRunner(
         IEnumerable<TestSource> sources,
-        TimeSpan? sourceTimeout = null) =>
+        TimeSpan? sourceTimeout = null,
+        ILyricMappingResolver? mappingResolver = null,
+        int minimumAcceptedMatchScore = LyricMatchingPolicy.MinimumAcceptedMatchScore,
+        int immediateAcceptanceScore = LyricMatchingPolicy.ImmediateAcceptanceScore) =>
         new(
             sources,
             Array.Empty<ILyricPayloadDecoder>(),
             [new PlainTextLyricParser()],
+            mappingResolver: mappingResolver,
             trustPolicy: new LyricProviderTrustPolicy(
                 KnownLyricProviders.OnlineTrustOrder.Where(providerId => sources.Any(source => source.ProviderId == providerId)),
                 sources.Select(source => source.ProviderId)),
-            sourceTimeout: sourceTimeout);
+            sourceTimeout: sourceTimeout,
+            minimumAcceptedMatchScore: minimumAcceptedMatchScore,
+            immediateAcceptanceScore: immediateAcceptanceScore);
 
     private static TestSource CreateSuccessfulSource(
         LyricProviderId providerId,
@@ -302,6 +464,11 @@ public sealed class LyricDiagnosticRunnerTests
             FetchCalls++;
             return await base.FetchAsync(candidate, cancellationToken);
         }
+    }
+
+    private sealed class CountingMappingResolver(Func<LyricMapping> resolve) : ILyricMappingResolver
+    {
+        public LyricMapping Resolve(TrackInfo track) => resolve();
     }
 
 }

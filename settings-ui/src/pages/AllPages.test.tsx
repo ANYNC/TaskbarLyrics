@@ -80,10 +80,38 @@ const TEST_STRINGS: Record<string, string> = {
   UI_DelayMs: "延后 {0} ms",
   UI_InSync: "同步",
   UI_FindLyrics: "查找歌词",
+  UI_SearchAgain: "重新查找",
   UI_Searching: "查找中...",
   UI_UseThisTime: "本次使用",
   UI_UseAndRemember: "使用并记住",
   UI_MatchingCompleteUsableLyricsFound: "匹配完成，已找到可用歌词",
+  UI_Track: "曲目",
+  UI_Artist: "歌手",
+  UI_Album: "专辑",
+  UI_Points: "分",
+  UI_LyricMatchSearchCriteria: "搜索信息",
+  UI_LyricMatchTitleRequired: "请输入歌曲名称后再查找。",
+  UI_LyricMatchResetToCurrentTrack: "还原为当前歌曲",
+  UI_LyricMatchCustomQueryNotice: "当前使用自定义搜索条件，应用和记住的歌词仍会绑定到「{0}」。",
+  UI_LyricMatchTrackChangedNotice: "当前播放已切换为「{0}」。",
+  UI_LyricMatchSyncCurrentTrack: "同步当前歌曲",
+  UI_LyricMatchThresholdTitle: "匹配分数阈值",
+  UI_LyricMatchThresholdInputLabel: "准入分数线数值",
+  UI_LyricMatchPreferredInputLabel: "优选分数线数值",
+  UI_LyricMatchThresholdReset: "恢复默认",
+  UI_LyricMatchThresholdSummary: "准入 {0} 分 · 优选 {1} 分",
+  UI_LyricMatchThresholdChangedHint: "阈值已更新为 准入 {0} / 优选 {1} 分，点击「重新查找」可按新阈值刷新结果。",
+  UI_LyricMatchPresetLoose: "宽松",
+  UI_LyricMatchPresetBalanced: "均衡",
+  UI_LyricMatchPresetStrict: "严格",
+  UI_LyricMatchAdmitTitle: "准入分数线",
+  UI_LyricMatchPreferredTitle: "优选分数线",
+  UI_LyricMatchZoneReject: "拒绝",
+  UI_LyricMatchZoneAdmit: "普通准入",
+  UI_LyricMatchZonePreferred: "高置信优选",
+  UI_LyricMatchZoneNone: "无（仅接受优选）",
+  UI_LyricMatchCrossScriptCap: "跨语种上限 {0} 分",
+  UI_LyricMatchEqualThresholdHint: "当前准入线等于优选线（{0} 分）：仅自动接受高置信候选，跨语种歌手（上限 {1} 分）不会自动准入。",
   UI_Players: "播放器",
   UI_Enabled_6: "已启用 {0} / {1}",
   UI_Open: "打开",
@@ -932,5 +960,206 @@ describe("shadcn/ui Settings Pages Integration", () => {
     const adaptiveTrigger = screen.getByRole("button", { name: /UI_OpenCustomColorPicker/i });
     expect(adaptiveTrigger).toBeDisabled();
     expect(adaptiveTrigger).toHaveTextContent("自动检测");
+  });
+
+  it("supports prefilled custom query editing, track-switch guard, and score threshold on LyricDiagnosticsPage", async () => {
+    const sent = setupHostMock("lyricDiagnostics");
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(sent.some((message) => message.type === "lyricDiagnosticsPageActivated")).toBe(true);
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            lyricMatchScoreThreshold: 80,
+            lyricMatchPreferredScoreThreshold: 95,
+          },
+        },
+      });
+      window.settingsApp?.receive({
+        version: 1,
+        type: "lyricDiagnosticsCurrentTrack",
+        payload: {
+          title: "Sunny Day",
+          artist: "Jay Chou",
+          album: "Ye Hui Mei",
+          sourceApp: "AppleMusic",
+          durationSeconds: 269,
+          songId: "am-1",
+        },
+      });
+    });
+
+    const titleInput = screen.getByLabelText("曲目") as HTMLInputElement;
+    const artistInput = screen.getByLabelText("歌手") as HTMLInputElement;
+    const albumInput = screen.getByLabelText("专辑") as HTMLInputElement;
+    expect(titleInput.value).toBe("Sunny Day");
+    expect(artistInput.value).toBe("Jay Chou");
+    expect(albumInput.value).toBe("Ye Hui Mei");
+
+    // Empty title validation blocks search and sets aria-invalid
+    await user.clear(titleInput);
+    const sentCountBeforeInvalid = sent.length;
+    await user.click(screen.getByRole("button", { name: "查找歌词" }));
+    expect(sent.length).toBe(sentCountBeforeInvalid);
+    expect(titleInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("请输入歌曲名称后再查找。")).toBeInTheDocument();
+
+    // Custom Chinese input submits customQuery while keeping original track binding notice
+    await user.type(titleInput, "晴天");
+    await user.clear(artistInput);
+    await user.type(artistInput, "周杰伦");
+    await user.clear(albumInput);
+    expect(
+      screen.getByText("当前使用自定义搜索条件，应用和记住的歌词仍会绑定到「Sunny Day - Jay Chou」。")
+    ).toBeInTheDocument();
+
+    await user.keyboard("{Enter}");
+    expect(sent.at(-1)).toMatchObject({
+      type: "runLyricDiagnostics",
+      payload: {
+        customQuery: {
+          title: "晴天",
+          artist: "周杰伦",
+          album: "",
+        },
+      },
+    });
+
+    // Receiving a new playing track while user edited does not clobber inputs
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "lyricDiagnosticsState",
+        payload: {
+          status: "success",
+          report: {
+            originalTrack: { title: "Sunny Day", artist: "Jay Chou", sourceApp: "AppleMusic" },
+            effectiveTrack: { title: "晴天", artist: "周杰伦", sourceApp: "AppleMusic" },
+            minimumAcceptedMatchScore: 80,
+            immediateAcceptanceScore: 95,
+            usedCustomQuery: true,
+            providers: [],
+            selection: null,
+          },
+        },
+      });
+      window.settingsApp?.receive({
+        version: 1,
+        type: "lyricDiagnosticsCurrentTrack",
+        payload: {
+          title: "Nocturne",
+          artist: "Jay Chou",
+          album: "November's Chopin",
+          sourceApp: "AppleMusic",
+          durationSeconds: 226,
+        },
+      });
+    });
+
+    expect(titleInput.value).toBe("晴天");
+    expect(screen.getByText("当前播放已切换为「Nocturne - Jay Chou」。")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "同步当前歌曲" }));
+    expect(titleInput.value).toBe("Nocturne");
+    expect(albumInput.value).toBe("November's Chopin");
+
+    // Dual match score thresholds: lower bound 30, preferred line, presets, and reset
+    const admitInput = screen.getByLabelText("准入分数线数值") as HTMLInputElement;
+    const preferredInput = screen.getByLabelText("优选分数线数值") as HTMLInputElement;
+    expect(admitInput.value).toBe("80");
+    expect(preferredInput.value).toBe("95");
+
+    fireEvent.change(admitInput, { target: { value: "35" } });
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: {
+        key: "lyricMatchScoreThresholds",
+        value: { minScore: 35, preferredScore: 95 },
+      },
+    });
+    expect(
+      screen.getByText("阈值已更新为 准入 35 / 优选 95 分，点击「重新查找」可按新阈值刷新结果。")
+    ).toBeInTheDocument();
+
+    // Lowering preferred below admit pulls admit down cleanly
+    fireEvent.change(preferredInput, { target: { value: "30" } });
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: {
+        key: "lyricMatchScoreThresholds",
+        value: { minScore: 30, preferredScore: 30 },
+      },
+    });
+    expect(
+      screen.getByText(
+        "当前准入线等于优选线（30 分）：仅自动接受高置信候选，跨语种歌手（上限 29 分）不会自动准入。"
+      )
+    ).toBeInTheDocument();
+
+    // Preset pill applies paired thresholds
+    await user.click(screen.getByRole("button", { name: /宽松/ }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: {
+        key: "lyricMatchScoreThresholds",
+        value: { minScore: 70, preferredScore: 90 },
+      },
+    });
+
+    await user.click(screen.getByRole("button", { name: "恢复默认" }));
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: {
+        key: "lyricMatchScoreThresholds",
+        value: { minScore: 80, preferredScore: 95 },
+      },
+    });
+
+    // Dragging the dual slider previews locally without spamming host updates until pointerup
+    const dualSlider = document.getElementById("lyricMatchScoreDualSlider") as HTMLElement;
+    vi.spyOn(dualSlider, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 700,
+      height: 28,
+      right: 700,
+      bottom: 28,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    const admitThumb = dualSlider.querySelector('[data-thumb="admit"]') as HTMLElement;
+    const dispatchPointer = (
+      target: Element,
+      type: "pointerdown" | "pointermove" | "pointerup",
+      clientX: number
+    ) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX });
+      Object.defineProperty(ev, "pointerId", { value: 1 });
+      Object.defineProperty(ev, "pointerType", { value: "mouse" });
+      fireEvent(target, ev);
+    };
+    const sentBeforeDrag = sent.length;
+    dispatchPointer(admitThumb, "pointerdown", 500);
+    dispatchPointer(dualSlider, "pointermove", 300);
+    dispatchPointer(dualSlider, "pointermove", 400);
+    expect(admitThumb).toHaveAttribute("aria-valuenow", "70");
+    expect(admitInput.value).toBe("70");
+    expect(sent.length).toBe(sentBeforeDrag);
+
+    dispatchPointer(dualSlider, "pointerup", 400);
+    expect(sent.length).toBe(sentBeforeDrag + 1);
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: {
+        key: "lyricMatchScoreThresholds",
+        value: { minScore: 70, preferredScore: 95 },
+      },
+    });
   });
 });

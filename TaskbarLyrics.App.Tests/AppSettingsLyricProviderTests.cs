@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using TaskbarLyrics.Core.Models;
+using TaskbarLyrics.Core.Services;
 using Xunit;
 
 namespace TaskbarLyrics.App.Tests;
@@ -301,6 +302,44 @@ public sealed class AppSettingsLyricProviderTests
         Assert.True(next.SetPlayerLyricProviders("Netease", providers));
 
         Assert.True(AppSettingsChangeSet.Create(current, next).LyricSyncServiceChanged);
+    }
+
+    [Fact]
+    public void LyricMatchScoreThresholdDefaultsClampsIsolatesCacheAndRebuildsService()
+    {
+        var legacy = JsonSerializer.Deserialize<AppSettings>("{}")!;
+        Assert.Equal(LyricMatchingPolicy.MinimumAcceptedMatchScore, legacy.GetLyricMatchScoreThreshold());
+        Assert.Equal(LyricMatchingPolicy.ImmediateAcceptanceScore, legacy.GetLyricMatchPreferredScoreThreshold());
+        Assert.Null(legacy.GetLyricSourceSelection("AppleMusic").CacheContext);
+
+        var clampedLow = new AppSettings { LyricMatchScoreThreshold = 10, LyricMatchPreferredScoreThreshold = 20 }.Clone();
+        Assert.Equal(30, clampedLow.LyricMatchScoreThreshold);
+        Assert.Equal(30, clampedLow.LyricMatchPreferredScoreThreshold);
+
+        var clampedCrossed = new AppSettings { LyricMatchScoreThreshold = 90, LyricMatchPreferredScoreThreshold = 70 }.Clone();
+        Assert.Equal(90, clampedCrossed.LyricMatchScoreThreshold);
+        Assert.Equal(90, clampedCrossed.LyricMatchPreferredScoreThreshold);
+
+        var clampedHigh = new AppSettings { LyricMatchScoreThreshold = 100, LyricMatchPreferredScoreThreshold = 120 }.Clone();
+        Assert.Equal(95, clampedHigh.LyricMatchScoreThreshold);
+        Assert.Equal(100, clampedHigh.LyricMatchPreferredScoreThreshold);
+
+        var relaxed = new AppSettings { LyricMatchScoreThreshold = 68, LyricMatchPreferredScoreThreshold = 90 };
+        Assert.Equal("minScore=68,prefScore=90", relaxed.GetLyricSourceSelection("AppleMusic").CacheContext);
+        Assert.True(AppSettingsChangeSet.Create(new AppSettings(), relaxed).LyricSyncServiceChanged);
+
+        var preferredOnlyChanged = new AppSettings { LyricMatchPreferredScoreThreshold = 92 };
+        Assert.Equal("minScore=80,prefScore=92", preferredOnlyChanged.GetLyricSourceSelection("AppleMusic").CacheContext);
+        Assert.True(AppSettingsChangeSet.Create(new AppSettings(), preferredOnlyChanged).LyricSyncServiceChanged);
+
+        var customProviders = relaxed.GetPlayerLyricProviders("AppleMusic").ToList();
+        customProviders.Reverse();
+        Assert.True(relaxed.SetPlayerLyricProviders("AppleMusic", customProviders));
+        Assert.Contains("minScore=68,prefScore=90", relaxed.GetLyricSourceSelection("AppleMusic").CacheContext);
+
+        relaxed.LyricMatchScoreThreshold = LyricMatchingPolicy.MinimumAcceptedMatchScore;
+        relaxed.LyricMatchPreferredScoreThreshold = LyricMatchingPolicy.ImmediateAcceptanceScore;
+        Assert.DoesNotContain("minScore=", relaxed.GetLyricSourceSelection("AppleMusic").CacheContext);
     }
 
     [Fact]

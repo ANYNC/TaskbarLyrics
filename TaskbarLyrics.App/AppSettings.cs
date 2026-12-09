@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using TaskbarLyrics.Core.Models;
+using TaskbarLyrics.Core.Services;
 
 namespace TaskbarLyrics.App;
 
@@ -158,6 +159,10 @@ public sealed class AppSettings
     public bool ShowLyricTranslation { get; set; }
 
     public bool ShowLyricSearchStatus { get; set; } = true;
+
+    public int LyricMatchScoreThreshold { get; set; } = LyricMatchingPolicy.MinimumAcceptedMatchScore;
+
+    public int LyricMatchPreferredScoreThreshold { get; set; } = LyricMatchingPolicy.ImmediateAcceptanceScore;
 
     public bool EnableWordScanning { get; set; } = true;
 
@@ -440,6 +445,7 @@ public sealed class AppSettings
         NormalizePlayerSources();
         NormalizeLyricsTextAlignment();
         NormalizeCoverPosition();
+        NormalizeLyricMatchScoreThreshold();
         var cloned = (AppSettings)MemberwiseClone();
         cloned.SourceRecognitionOrder = SourceRecognitionOrder.ToList();
         cloned.CustomPlayerSources = CustomPlayerSources.ToList();
@@ -756,16 +762,46 @@ public sealed class AppSettings
         return true;
     }
 
+    public int GetLyricMatchScoreThreshold() =>
+        LyricMatchingPolicy.NormalizeMinimumAcceptedMatchScore(LyricMatchScoreThreshold);
+
+    public int GetLyricMatchPreferredScoreThreshold() =>
+        LyricMatchingPolicy.NormalizeImmediateAcceptanceScore(
+            LyricMatchPreferredScoreThreshold,
+            LyricMatchScoreThreshold);
+
+    public void NormalizeLyricMatchScoreThreshold()
+    {
+        (LyricMatchScoreThreshold, LyricMatchPreferredScoreThreshold) =
+            LyricMatchingPolicy.NormalizeScoreThresholds(
+                LyricMatchScoreThreshold,
+                LyricMatchPreferredScoreThreshold);
+    }
+
     public LyricSourceSelection GetLyricSourceSelection(string? sourceApp)
     {
         var source = ResolvePlayerSourceName(sourceApp);
         var providers = GetPlayerLyricProviders(sourceApp);
         var enabledOrder = providers.Where(item => item.Enabled)
             .Select(item => new LyricProviderId(item.ProviderId)).ToArray();
-        // Keep the original shared-order cache scope; other orders already have their own context.
+        // Keep the original shared-order cache scope; other orders and non-default thresholds have their own context.
         var defaults = PlayerSourceSettings.CreateDefaultLyricProviders();
-        var isDefault = source is null || providers.SequenceEqual(defaults);
-        var context = isDefault ? null : $"{source}:{string.Join(',', providers.Select(item => $"{item.ProviderId}:{(item.Enabled ? 1 : 0)}"))}";
+        var isDefaultOrder = source is null || providers.SequenceEqual(defaults);
+        var (threshold, preferredThreshold) = LyricMatchingPolicy.NormalizeScoreThresholds(
+            LyricMatchScoreThreshold,
+            LyricMatchPreferredScoreThreshold);
+        var isDefaultThreshold = threshold == LyricMatchingPolicy.MinimumAcceptedMatchScore &&
+            preferredThreshold == LyricMatchingPolicy.ImmediateAcceptanceScore;
+        string? context = isDefaultOrder
+            ? null
+            : $"{source}:{string.Join(',', providers.Select(item => $"{item.ProviderId}:{(item.Enabled ? 1 : 0)}"))}";
+        if (!isDefaultThreshold)
+        {
+            var thresholdScope = preferredThreshold == LyricMatchingPolicy.ImmediateAcceptanceScore
+                ? $"minScore={threshold.ToString(CultureInfo.InvariantCulture)}"
+                : $"minScore={threshold.ToString(CultureInfo.InvariantCulture)},prefScore={preferredThreshold.ToString(CultureInfo.InvariantCulture)}";
+            context = context is null ? thresholdScope : $"{context}|{thresholdScope}";
+        }
         return new LyricSourceSelection(enabledOrder, context);
     }
 
