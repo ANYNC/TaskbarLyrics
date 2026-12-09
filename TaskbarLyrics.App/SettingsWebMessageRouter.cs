@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using TaskbarLyrics.Core.Models;
 
 namespace TaskbarLyrics.App;
 
@@ -164,6 +165,82 @@ internal static class SettingsWebMessageRouter
             message,
             key: keyElement.ValueKind == JsonValueKind.String ? keyElement.GetString() : null,
             value: valueElement.Clone());
+    }
+
+    public static bool TryParseLyricDiagnosticRunRequest(
+        JsonElement? value,
+        out LyricDiagnosticCustomQuery? customQuery)
+    {
+        customQuery = null;
+        if (value is null or { ValueKind: JsonValueKind.Null })
+        {
+            return true;
+        }
+
+        if (value is not { ValueKind: JsonValueKind.Object } payload)
+        {
+            return false;
+        }
+
+        if (!payload.EnumerateObject().Any())
+        {
+            return true;
+        }
+
+        if (!payload.TryGetProperty("customQuery", out var queryElement) ||
+            queryElement.ValueKind == JsonValueKind.Null)
+        {
+            return payload.EnumerateObject().All(property => property.Name == "customQuery");
+        }
+
+        if (queryElement.ValueKind != JsonValueKind.Object ||
+            !queryElement.TryGetProperty("title", out var titleElement) ||
+            titleElement.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        var title = titleElement.GetString()?.Trim();
+        if (string.IsNullOrWhiteSpace(title) || title.Length > 200 || title.Any(char.IsControl))
+        {
+            return false;
+        }
+
+        if (!TryReadOptionalDiagnosticQueryField(queryElement, "artist", out var artist) ||
+            !TryReadOptionalDiagnosticQueryField(queryElement, "album", out var album))
+        {
+            return false;
+        }
+
+        customQuery = new LyricDiagnosticCustomQuery(title, artist, album);
+        return true;
+    }
+
+    private static bool TryReadOptionalDiagnosticQueryField(
+        JsonElement queryElement,
+        string propertyName,
+        out string value)
+    {
+        value = string.Empty;
+        if (!queryElement.TryGetProperty(propertyName, out var element) ||
+            element.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (element.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        var raw = element.GetString()?.Trim() ?? string.Empty;
+        if (raw.Length > 200 || raw.Any(char.IsControl))
+        {
+            return false;
+        }
+
+        value = raw;
+        return true;
     }
 
     public static bool TryParseLyricDiagnosticCandidateApplyRequest(

@@ -46,6 +46,8 @@ public sealed class LocalLyricProvider : ILyricProvider, IDisposable
     private readonly object _indexLock = new();
     private readonly List<LocalLyricEntry> _index = new();
     private readonly ILocalMediaIndex _mediaIndex;
+    private readonly int _minimumAcceptedMatchScore;
+    private readonly int _immediateAcceptanceScore;
     private int _sharedIndexVersion = -1;
     private int _isDisposed;
 
@@ -54,7 +56,10 @@ public sealed class LocalLyricProvider : ILyricProvider, IDisposable
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
     }
 
-    public LocalLyricProvider(IEnumerable<string>? rootFolders)
+    public LocalLyricProvider(
+        IEnumerable<string>? rootFolders,
+        int minimumAcceptedMatchScore = LyricMatchingPolicy.MinimumAcceptedMatchScore,
+        int immediateAcceptanceScore = LyricMatchingPolicy.ImmediateAcceptanceScore)
     {
         _rootFolders = (rootFolders ?? Enumerable.Empty<string>())
             .Where(path => !string.IsNullOrWhiteSpace(path))
@@ -62,6 +67,9 @@ public sealed class LocalLyricProvider : ILyricProvider, IDisposable
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         _mediaIndex = LocalMediaIndexRegistry.Acquire(_rootFolders);
+        (_minimumAcceptedMatchScore, _immediateAcceptanceScore) = LyricMatchingPolicy.NormalizeScoreThresholds(
+            minimumAcceptedMatchScore,
+            immediateAcceptanceScore);
     }
 
     public string SourceApp => "Local";
@@ -173,7 +181,7 @@ public sealed class LocalLyricProvider : ILyricProvider, IDisposable
         entries.Add(new LocalLyricEntry(lyricPath, stem, artist, title));
     }
 
-    private static LocalLyricMatch? FindBestMatch(TrackInfo track, IReadOnlyList<LocalLyricEntry> entries)
+    private LocalLyricMatch? FindBestMatch(TrackInfo track, IReadOnlyList<LocalLyricEntry> entries)
     {
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         LocalLyricMatch? best = null;
@@ -185,7 +193,7 @@ public sealed class LocalLyricProvider : ILyricProvider, IDisposable
             }
 
             var score = ScoreEntry(track, entry);
-            if (score < LyricMatchingPolicy.MinimumAcceptedMatchScore)
+            if (score <= 0 || score < _minimumAcceptedMatchScore)
             {
                 continue;
             }
@@ -199,10 +207,14 @@ public sealed class LocalLyricProvider : ILyricProvider, IDisposable
         return best;
     }
 
-    private static int ScoreEntry(TrackInfo track, LocalLyricEntry entry)
+    private int ScoreEntry(TrackInfo track, LocalLyricEntry entry)
     {
-        var score = LyricMatcher.Score(track, entry.Title, entry.Artist);
-        if (score >= LyricMatchingPolicy.MinimumAcceptedMatchScore)
+        var score = LyricMatcher.Score(
+            track,
+            entry.Title,
+            entry.Artist,
+            immediateAcceptanceScore: _immediateAcceptanceScore);
+        if (score >= _minimumAcceptedMatchScore)
         {
             return score;
         }

@@ -1,5 +1,10 @@
 namespace TaskbarLyrics.Core.Models;
 
+public sealed record LyricDiagnosticCustomQuery(
+    string Title,
+    string? Artist = null,
+    string? Album = null);
+
 public sealed record LyricDiagnosticReport(
     DateTimeOffset CapturedAtUtc,
     TrackInfo OriginalTrack,
@@ -9,7 +14,10 @@ public sealed record LyricDiagnosticReport(
     IReadOnlyList<LyricDiagnosticSearchVariant> SearchVariants,
     IReadOnlyList<LyricDiagnosticProvider> Providers,
     LyricDiagnosticSelection? Selection,
-    string? Error);
+    string? Error,
+    int MinimumAcceptedMatchScore = 80,
+    bool UsedCustomQuery = false,
+    int ImmediateAcceptanceScore = 95);
 
 public sealed record LyricDiagnosticSearchVariant(
     string Id,

@@ -126,6 +126,40 @@ public sealed class SettingsWebMessageRouterTests
     }
 
     [Fact]
+    public void TryParseLyricDiagnosticRunRequestSupportsDefaultAndCustomQueryPayloads()
+    {
+        var defaultMessage = SettingsWebMessageRouter.Parse(
+            "{\"version\":1,\"type\":\"runLyricDiagnostics\",\"payload\":{}}");
+        Assert.True(SettingsWebMessageRouter.TryParseLyricDiagnosticRunRequest(
+            defaultMessage!.Value,
+            out var defaultQuery));
+        Assert.Null(defaultQuery);
+
+        var customMessage = SettingsWebMessageRouter.Parse(
+            "{\"version\":1,\"type\":\"runLyricDiagnostics\",\"payload\":{\"customQuery\":{\"title\":\"  晴天  \",\"artist\":\" 周杰伦 \",\"album\":\"\"}}}");
+        Assert.True(SettingsWebMessageRouter.TryParseLyricDiagnosticRunRequest(
+            customMessage!.Value,
+            out var customQuery));
+        Assert.NotNull(customQuery);
+        Assert.Equal("晴天", customQuery!.Title);
+        Assert.Equal("周杰伦", customQuery.Artist);
+        Assert.Equal(string.Empty, customQuery.Album);
+    }
+
+    [Theory]
+    [InlineData("{\"version\":1,\"type\":\"runLyricDiagnostics\",\"payload\":{\"customQuery\":{\"title\":\"   \"}}}")]
+    [InlineData("{\"version\":1,\"type\":\"runLyricDiagnostics\",\"payload\":{\"customQuery\":{\"title\":\"Song\\nNext\"}}}")]
+    [InlineData("{\"version\":1,\"type\":\"runLyricDiagnostics\",\"payload\":{\"customQuery\":{\"title\":\"Song\",\"artist\":123}}}")]
+    [InlineData("{\"version\":1,\"type\":\"runLyricDiagnostics\",\"payload\":\"invalid\"}")]
+    public void TryParseLyricDiagnosticRunRequestRejectsInvalidPayloads(string json)
+    {
+        var message = SettingsWebMessageRouter.Parse(json);
+        Assert.False(SettingsWebMessageRouter.TryParseLyricDiagnosticRunRequest(
+            message!.Value,
+            out _));
+    }
+
+    [Fact]
     public void ParseWhenMessageIsEmptyReturnsNull()
     {
         Assert.Null(SettingsWebMessageRouter.Parse(""));

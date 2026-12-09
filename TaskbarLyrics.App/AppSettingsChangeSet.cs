@@ -57,6 +57,8 @@ internal readonly record struct AppSettingsChangeSet(
 
         var lyricSyncServiceChanged = isInitialApplication ||
             localMediaLibraryChanged ||
+            current.GetLyricMatchScoreThreshold() != next.GetLyricMatchScoreThreshold() ||
+            current.GetLyricMatchPreferredScoreThreshold() != next.GetLyricMatchPreferredScoreThreshold() ||
             !AreSamePlayerSourceSettings(current.PlayerSources, next.PlayerSources);
 
         var wordScanningChanged = isInitialApplication ||

@@ -91,8 +91,10 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
             new NeteaseLyricSource(),
             new LrcLibLyricSource()
         };
+        var minimumMatchScore = settings.GetLyricMatchScoreThreshold();
+        var immediateAcceptanceScore = settings.GetLyricMatchPreferredScoreThreshold();
         var localProvider = settings.EnableLocalLyrics && settings.LocalMusicFolders.Count > 0
-            ? new LocalLyricProvider(settings.LocalMusicFolders)
+            ? new LocalLyricProvider(settings.LocalMusicFolders, minimumMatchScore, immediateAcceptanceScore)
             : null;
         var cache = LyricPipelineCache.CreateDefault();
         return new LyricResolutionCoordinator(
@@ -102,7 +104,9 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
             cache,
             localProvider: localProvider,
             resolvedLyricCache: resolvedLyricCache,
-            sourceSelectionResolver: track => settings.GetLyricSourceSelection(track.SourceApp));
+            sourceSelectionResolver: track => settings.GetLyricSourceSelection(track.SourceApp),
+            minimumAcceptedMatchScore: minimumMatchScore,
+            immediateAcceptanceScore: immediateAcceptanceScore);
     }
 
     public LyricDiagnosticRunner CreateLyricDiagnosticRunner() =>
@@ -126,7 +130,9 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
             ],
             [new LyricifyPayloadDecoder()],
             [new LyricifyPayloadParser()],
-            sourceSelectionResolver: track => settings.GetLyricSourceSelection(track.SourceApp));
+            sourceSelectionResolver: track => settings.GetLyricSourceSelection(track.SourceApp),
+            minimumAcceptedMatchScore: settings.GetLyricMatchScoreThreshold(),
+            immediateAcceptanceScore: settings.GetLyricMatchPreferredScoreThreshold());
 
     public ValueTask<ResolvedLyricCacheStoreResult> RememberResolvedLyricsAsync(
         TrackInfo track,

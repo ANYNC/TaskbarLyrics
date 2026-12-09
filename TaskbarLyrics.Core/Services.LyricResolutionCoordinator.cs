@@ -22,6 +22,8 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
     private readonly ILyricResolutionTraceSink? _traceSink;
     private readonly bool _completeAllSourcesForTrace;
     private readonly TimeSpan _sourceTimeout;
+    private readonly int _minimumAcceptedMatchScore;
+    private readonly int _immediateAcceptanceScore;
     private readonly SemaphoreSlim _localGate = new(1, 1);
     private readonly CancellationTokenSource _lifetimeCancellation = new();
     private int _activeOperations;
@@ -43,7 +45,9 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
         ILyricResolutionTraceSink? traceSink = null,
         bool completeAllSourcesForTrace = false,
         IResolvedLyricCache? resolvedLyricCache = null,
-        Func<TrackInfo, LyricSourceSelection>? sourceSelectionResolver = null)
+        Func<TrackInfo, LyricSourceSelection>? sourceSelectionResolver = null,
+        int minimumAcceptedMatchScore = LyricMatchingPolicy.MinimumAcceptedMatchScore,
+        int immediateAcceptanceScore = LyricMatchingPolicy.ImmediateAcceptanceScore)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(decoders);
@@ -80,6 +84,9 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
         _completeAllSourcesForTrace = completeAllSourcesForTrace;
         _trustPolicy = trustPolicy ?? LyricProviderTrustPolicy.CreateDefault(sourceArray.Select(source => source.ProviderId));
         _sourceSelectionResolver = sourceSelectionResolver;
+        (_minimumAcceptedMatchScore, _immediateAcceptanceScore) = LyricMatchingPolicy.NormalizeScoreThresholds(
+            minimumAcceptedMatchScore,
+            immediateAcceptanceScore);
         _sourceTimeout = sourceTimeout ?? LyricMatchingPolicy.OnlineSourceTimeout;
         if (_sourceTimeout <= TimeSpan.Zero)
         {
@@ -275,7 +282,7 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
         if (_resolvedLyricCache is null ||
             resolvedLyrics is null ||
             !TryGetIdentityScore(resolvedLyrics, out var score) ||
-            score < LyricMatchingPolicy.MinimumAcceptedMatchScore)
+            score < _minimumAcceptedMatchScore)
         {
             return;
         }
@@ -329,7 +336,9 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
             {
                 var evaluation = LyricIdentityEvaluator.Evaluate(
                     TrackIdentity.FromTrackInfo(track),
-                    candidate);
+                    candidate,
+                    _minimumAcceptedMatchScore,
+                    _immediateAcceptanceScore);
                 var resolution = await ResolveCandidateAsync(
                     source,
                     new CandidateAdmission(candidate, evaluation),
@@ -454,7 +463,7 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
             if (primaryOutcome.State == LyricSourceTerminalState.Succeeded &&
                 primaryOutcome.Lyrics is not null &&
                 TryGetIdentityScore(primaryOutcome.Lyrics, out var primaryScore) &&
-                primaryScore >= LyricMatchingPolicy.ImmediateAcceptanceScore)
+                primaryScore >= _immediateAcceptanceScore)
             {
                 batchCancellation.Cancel();
                 return LyricResolutionResult.FromLyrics(primaryOutcome.Lyrics);
@@ -483,7 +492,7 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
             return SummarizeOutcomes(completedOutcomes);
         }
 
-        return LyricResolutionResult.FromLyrics(SelectBestOutcome(outcomes, trustOrder));
+        return LyricResolutionResult.FromLyrics(SelectBestOutcome(outcomes, trustOrder, _immediateAcceptanceScore));
     }
 
     private static LyricResolutionResult SummarizeOutcomes(IReadOnlyList<SourceOutcome> outcomes)
@@ -500,13 +509,14 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
 
     private static ResolvedLyrics SelectBestOutcome(
         IReadOnlyList<(LyricProviderId ProviderId, SourceOutcome Outcome)> outcomes,
-        IReadOnlyList<LyricProviderId> trustOrder)
+        IReadOnlyList<LyricProviderId> trustOrder,
+        int immediateAcceptanceScore)
     {
         var trustOrderArray = trustOrder.ToArray();
 
         var highConfidence = outcomes
             .Where(entry => TryGetIdentityScore(entry.Outcome.Lyrics!, out var score) &&
-                            score >= LyricMatchingPolicy.ImmediateAcceptanceScore)
+                            score >= immediateAcceptanceScore)
             .ToArray();
 
         var pool = highConfidence.Length > 0 ? highConfidence : outcomes;
@@ -582,7 +592,13 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
             }
 
             var evaluated = candidates
-                .Select(candidate => new CandidateAdmission(candidate, LyricIdentityEvaluator.Evaluate(identity, candidate)))
+                .Select(candidate => new CandidateAdmission(
+                    candidate,
+                    LyricIdentityEvaluator.Evaluate(
+                        identity,
+                        candidate,
+                        _minimumAcceptedMatchScore,
+                        _immediateAcceptanceScore)))
                 .ToArray();
             foreach (var admission in evaluated)
             {

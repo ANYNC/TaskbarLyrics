@@ -39,6 +39,18 @@
         lyricsTextAlignment: normalizeLyricsTextAlignment(nextState?.lyricsTextAlignment),
         singleLineLyrics: nextState?.singleLineLyrics === true,
         showLyricSearchStatus: nextState?.showLyricSearchStatus !== false,
+        lyricMatchScoreThreshold: Number.isFinite(Number(nextState?.lyricMatchScoreThreshold))
+          ? Math.min(95, Math.max(30, Math.round(Number(nextState.lyricMatchScoreThreshold))))
+          : 80,
+        lyricMatchPreferredScoreThreshold: (() => {
+          const admit = Number.isFinite(Number(nextState?.lyricMatchScoreThreshold))
+            ? Math.min(95, Math.max(30, Math.round(Number(nextState.lyricMatchScoreThreshold))))
+            : 80;
+          const rawPref = Number.isFinite(Number(nextState?.lyricMatchPreferredScoreThreshold))
+            ? Math.min(100, Math.max(30, Math.round(Number(nextState.lyricMatchPreferredScoreThreshold))))
+            : 95;
+          return Math.max(admit, rawPref);
+        })(),
         taskbarAvoidanceEnabled: nextState?.taskbarAvoidanceEnabled !== false,
         coverPosition: nextState?.coverPosition === "Right" ? "Right" : "Left",
         embeddedPanelBrightness: Number.isFinite(Number(nextState?.embeddedPanelBrightness)) ? Math.min(1, Math.max(0, Number(nextState.embeddedPanelBrightness))) : panelMaterialDefaults.embeddedPanelBrightness,

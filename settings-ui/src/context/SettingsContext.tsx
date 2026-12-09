@@ -22,6 +22,7 @@ import type {
   CurrentTrackOffset,
   FontOption,
   HostMessageEnvelope,
+  LyricDiagnosticCustomQuery,
   LyricDiagnosticReport,
   LyricDiagnosticsState,
   LyricDiagnosticTrack,
@@ -105,6 +106,8 @@ const INITIAL_TRACK_OFFSET_ENTRIES: TrackOffsetEntriesState = {
 const INITIAL_LYRIC_DIAGNOSTICS: LyricDiagnosticsState = {
   status: "idle",
   track: null,
+  queryTrack: null,
+  usedCustomQuery: false,
   report: null,
   message: "",
   apply: null,
@@ -190,7 +193,8 @@ export interface SettingsContextValue {
   clearTrackOffsets: () => void;
   // Lyric diagnostics
   lyricDiagnostics: LyricDiagnosticsState;
-  runLyricDiagnostics: () => void;
+  lyricDiagnosticsCurrentTrack: LyricDiagnosticTrack | null;
+  runLyricDiagnostics: (customQuery?: LyricDiagnosticCustomQuery | null) => void;
   applyLyricDiagnosticCandidate: (
     providerId: string,
     candidateId: string,
@@ -294,6 +298,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   );
   const [lyricDiagnostics, setLyricDiagnostics] =
     useState<LyricDiagnosticsState>(INITIAL_LYRIC_DIAGNOSTICS);
+  const [lyricDiagnosticsCurrentTrack, setLyricDiagnosticsCurrentTrack] =
+    useState<LyricDiagnosticTrack | null>(null);
   const [playerSessions, setPlayerSessions] = useState<PlayerSessionsState>(
     INITIAL_PLAYER_SESSIONS
   );
@@ -356,6 +362,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           setFocusCurrentTrackToken((c) => c + 1);
         }
       }
+      if (page === "lyricDiagnostics") {
+        postHostMessage({ type: "lyricDiagnosticsPageActivated" });
+      }
       if (page === "sources" && options?.openAddPlayer) {
         setOpenAddPlayerToken((c) => c + 1);
       }
@@ -378,6 +387,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const next: SettingsState = { ...prev, [key]: value };
       if (key === "lyricsFallback" && value && typeof value === "object") {
         next.spectrumDisplayMode = deriveSpectrumDisplayMode(value as LyricsFallbackSettings);
+      }
+      if (key === "lyricMatchScoreThresholds" && value && typeof value === "object") {
+        const pair = value as { minScore?: unknown; preferredScore?: unknown };
+        if (typeof pair.minScore === "number" && Number.isFinite(pair.minScore)) {
+          next.lyricMatchScoreThreshold = pair.minScore;
+        }
+        if (typeof pair.preferredScore === "number" && Number.isFinite(pair.preferredScore)) {
+          next.lyricMatchPreferredScoreThreshold = pair.preferredScore;
+        }
       }
       settingsRef.current = next;
       return next;
@@ -551,13 +569,28 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Lyric Diagnostics actions
-  const runLyricDiagnostics = useCallback(() => {
+  const runLyricDiagnostics = useCallback((customQuery?: LyricDiagnosticCustomQuery | null) => {
     setLyricDiagnostics((prev) => {
       if (prev.status === "running") return prev;
-      postHostMessage({ type: "runLyricDiagnostics" });
+      const trimmedTitle = customQuery?.title?.trim() ?? "";
+      const normalizedQuery =
+        customQuery && trimmedTitle.length > 0
+          ? {
+              title: trimmedTitle,
+              artist: customQuery.artist?.trim() ?? "",
+              album: customQuery.album?.trim() ?? "",
+            }
+          : null;
+      postHostMessage(
+        normalizedQuery
+          ? { type: "runLyricDiagnostics", value: { customQuery: normalizedQuery } }
+          : { type: "runLyricDiagnostics" }
+      );
       return {
         status: "running",
-        track: null,
+        track: prev.track,
+        queryTrack: normalizedQuery,
+        usedCustomQuery: Boolean(normalizedQuery),
         report: null,
         message: "",
         apply: null,
@@ -725,6 +758,14 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           }
           break;
         }
+        case "lyricDiagnosticsCurrentTrack": {
+          setLyricDiagnosticsCurrentTrack(
+            rawPayload && typeof rawPayload === "object"
+              ? (rawPayload as LyricDiagnosticTrack)
+              : null
+          );
+          break;
+        }
         case "lyricDiagnosticsState": {
           setLyricDiagnostics((prev) => {
             const rawStatus = payload.status;
@@ -748,9 +789,33 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
             const track =
               payload.track && typeof payload.track === "object"
                 ? (payload.track as LyricDiagnosticTrack)
-                : rawApply
-                  ? prev.track
-                  : null;
+                : report?.originalTrack
+                  ? report.originalTrack
+                  : rawApply
+                    ? prev.track
+                    : null;
+            const queryTrack =
+              payload.queryTrack && typeof payload.queryTrack === "object"
+                ? (payload.queryTrack as LyricDiagnosticCustomQuery)
+                : report?.usedCustomQuery && report.effectiveTrack
+                  ? {
+                      title: diagStr(report.effectiveTrack.title, ""),
+                      artist: Array.isArray(report.effectiveTrack.artists)
+                        ? report.effectiveTrack.artists.filter(Boolean).join(" / ")
+                        : diagStr(report.effectiveTrack.artist, ""),
+                      album: diagStr(report.effectiveTrack.album, ""),
+                    }
+                  : rawApply
+                    ? prev.queryTrack
+                    : null;
+            const usedCustomQuery =
+              typeof payload.usedCustomQuery === "boolean"
+                ? payload.usedCustomQuery
+                : typeof report?.usedCustomQuery === "boolean"
+                  ? report.usedCustomQuery
+                  : rawApply
+                    ? prev.usedCustomQuery
+                    : false;
             const apply = rawApply
               ? {
                   status: (rawApply.status === "running" ||
@@ -769,6 +834,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
             return {
               status: status === "success" && !report ? "error" : status,
               track,
+              queryTrack,
+              usedCustomQuery,
               report,
               message: diagStr(
                 payload.message,
@@ -890,6 +957,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
     window.settingsApp = { receive };
     postHostMessage({ type: "ready" });
+    if (activePageRef.current === "lyricDiagnostics") {
+      postHostMessage({ type: "lyricDiagnosticsPageActivated" });
+    }
 
     return () => {
       if (toastTimerRef.current !== null) {
@@ -946,6 +1016,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       deleteTrackOffset,
       clearTrackOffsets,
       lyricDiagnostics,
+      lyricDiagnosticsCurrentTrack,
       runLyricDiagnostics,
       applyLyricDiagnosticCandidate,
       playerSessions,
@@ -997,6 +1068,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       deleteTrackOffset,
       clearTrackOffsets,
       lyricDiagnostics,
+      lyricDiagnosticsCurrentTrack,
       runLyricDiagnostics,
       applyLyricDiagnosticCandidate,
       playerSessions,
