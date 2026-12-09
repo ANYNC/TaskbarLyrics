@@ -15,7 +15,7 @@ internal static class LyricsStyleScriptFactory
         var stylePayload = new
         {
             hostPixelsPerDip = double.IsFinite(pixelsPerDip) && pixelsPerDip > 0 ? pixelsPerDip : 1,
-            fontFamily = AppSettings.NormalizeFontFamily(settings.FontFamily),
+            fontFamily = AppSettings.NormalizeFontFamily(settings.GetFontFamily()),
             layoutScalePercent = metrics.ScalePercent,
             fontSize = metrics.FontSize,
             verticalTaskbar = metrics.IsVertical,
@@ -54,8 +54,8 @@ internal static class LyricsStyleScriptFactory
             spectrumLowHeight = metrics.SpectrumLowHeight,
             spectrumHighHeight = metrics.SpectrumHighHeight,
             spectrumMiddleHeight = metrics.SpectrumMiddleHeight,
-            fontWeight = settings.FontWeight,
-            adaptiveForeground = settings.ForegroundColorMode == ForegroundColorMode.Background,
+            fontWeight = settings.GetFontWeight(),
+            adaptiveForeground = settings.GetForegroundColorMode() == ForegroundColorMode.Background,
             colors.primaryColor,
             colors.secondaryColor,
             colors.translationColor,
@@ -66,7 +66,7 @@ internal static class LyricsStyleScriptFactory
             surfaceShadow = !settings.UseFloatingWindow && settings.ShowBorder
                 ? "inset 0 0 0 1px rgba(255, 255, 255, 0.16)"
                 : "none",
-            textShadow = settings.ShowTextShadow
+            textShadow = settings.GetShowTextShadow()
                 ? "0 1px 3px rgba(0, 0, 0, 0.2)"
                 : "none",
             textAlignment = settings.LyricsTextAlignment,

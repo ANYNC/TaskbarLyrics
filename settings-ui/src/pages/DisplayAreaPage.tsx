@@ -74,7 +74,8 @@ export function DisplayAreaPage() {
 
   const [advancedSizeOpen, setAdvancedSizeOpen] = useState(false);
   const [embeddedAppearanceOpen, setEmbeddedAppearanceOpen] = useState(false);
-  const [lastCustomHex, setLastCustomHex] = useState("#FFFFFF");
+  const [lastEmbeddedCustomHex, setLastEmbeddedCustomHex] = useState("#FFFFFF");
+  const [lastFloatingCustomHex, setLastFloatingCustomHex] = useState("#FFFFFF");
   const [highlightedTarget, setHighlightedTarget] = useState<"extensions" | "controlPanel" | "embeddedMode" | null>(null);
 
   const pendingPreviewsRef = useRef<Map<string, number>>(new Map());
@@ -247,14 +248,51 @@ export function DisplayAreaPage() {
   const triggerLyrics =
     !triggerLyricsRaw && (!triggerCoverRaw || !showCover) ? !showCover : triggerLyricsRaw;
 
-  const foregroundColorMode = settings?.foregroundColorMode ?? "System";
-  const incomingHex = fromArgb(settings?.foregroundColor);
+  const embeddedForegroundColorMode = settings?.foregroundColorMode ?? "System";
+  const floatingForegroundColorMode =
+    settings?.floatingForegroundColorMode ?? settings?.foregroundColorMode ?? "Background";
+  const embeddedIncomingHex = fromArgb(settings?.foregroundColor);
+  const floatingIncomingHex = fromArgb(
+    settings?.floatingForegroundColor ?? settings?.foregroundColor
+  );
 
   useEffect(() => {
-    if (foregroundColorMode === "Custom") {
-      setLastCustomHex(incomingHex);
+    if (embeddedForegroundColorMode === "Custom") {
+      setLastEmbeddedCustomHex(embeddedIncomingHex);
     }
-  }, [foregroundColorMode, incomingHex]);
+  }, [embeddedForegroundColorMode, embeddedIncomingHex]);
+
+  useEffect(() => {
+    if (floatingForegroundColorMode === "Custom") {
+      setLastFloatingCustomHex(floatingIncomingHex);
+    }
+  }, [floatingForegroundColorMode, floatingIncomingHex]);
+
+  const foregroundColorMode = isFloating
+    ? floatingForegroundColorMode
+    : embeddedForegroundColorMode;
+  const incomingHex = isFloating ? floatingIncomingHex : embeddedIncomingHex;
+  const lastCustomHex = isFloating ? lastFloatingCustomHex : lastEmbeddedCustomHex;
+  const fontFamilyKey = isFloating ? "floatingFontFamily" : "fontFamily";
+  const fontWeightKey = isFloating ? "floatingFontWeight" : "fontWeight";
+  const foregroundColorModeKey = isFloating
+    ? "floatingForegroundColorMode"
+    : "foregroundColorMode";
+  const foregroundColorKey = isFloating ? "floatingForegroundColor" : "foregroundColor";
+  const showTextShadowKey = isFloating ? "floatingShowTextShadow" : "showTextShadow";
+  const rawActiveFontFamily = isFloating
+    ? settings?.floatingFontFamily ?? settings?.fontFamily
+    : settings?.fontFamily;
+  const activeFontWeight = String(
+    isFloating
+      ? settings?.floatingFontWeight ?? settings?.fontWeight ?? "Normal"
+      : settings?.fontWeight ?? "Normal"
+  );
+  const activeShowTextShadow = Boolean(
+    isFloating
+      ? settings?.floatingShowTextShadow ?? settings?.showTextShadow
+      : settings?.showTextShadow
+  );
 
   const effectivePreviewColor =
     foregroundColorMode === "Dark"
@@ -350,15 +388,25 @@ export function DisplayAreaPage() {
 
   const commitCustomHex = (hex: string) => {
     const upper = fromArgb(hex);
-    setLastCustomHex(upper);
-    updateLocalSettings((prev) => ({
-      ...prev,
-      foregroundColorMode: "Custom",
-      foregroundColor: upper,
-      customForegroundColor: upper,
-    }));
+    if (isFloating) {
+      setLastFloatingCustomHex(upper);
+      updateLocalSettings((prev) => ({
+        ...prev,
+        floatingForegroundColorMode: "Custom",
+        floatingForegroundColor: upper,
+        customFloatingForegroundColor: upper,
+      }));
+    } else {
+      setLastEmbeddedCustomHex(upper);
+      updateLocalSettings((prev) => ({
+        ...prev,
+        foregroundColorMode: "Custom",
+        foregroundColor: upper,
+        customForegroundColor: upper,
+      }));
+    }
     markApplying();
-    postHostMessage({ type: "update", key: "foregroundColor", value: toArgb(upper) });
+    postHostMessage({ type: "update", key: foregroundColorKey, value: toArgb(upper) });
   };
 
   const coverDisplayValue: "Hidden" | "Left" | "Right" = !showCover
@@ -369,12 +417,12 @@ export function DisplayAreaPage() {
 
   const fontOptions = useMemo(() => {
     if (fonts.length > 0) return fonts;
-    const current = settings?.fontFamily || "Microsoft YaHei UI";
+    const current = rawActiveFontFamily || "Microsoft YaHei UI";
     return [{ value: current, label: current }];
-  }, [fonts, settings?.fontFamily]);
+  }, [fonts, rawActiveFontFamily]);
 
-  const activeFontFamily = fontOptions.some((f) => f.value === settings?.fontFamily)
-    ? String(settings?.fontFamily)
+  const activeFontFamily = fontOptions.some((f) => f.value === rawActiveFontFamily)
+    ? String(rawActiveFontFamily)
     : fontOptions[0]?.value ?? "Microsoft YaHei UI";
 
   const availableDisplays = Array.isArray(settings?.availableDisplays)
@@ -708,6 +756,124 @@ export function DisplayAreaPage() {
                   </div>
                 </CollapsibleContent>
               </Collapsible>
+            </section>
+
+            {/* TEXT STYLE GROUP (mode-specific: font, weight, color, text shadow) */}
+            <section
+              data-display-group="text-style"
+              className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]"
+            >
+              <div className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-3">
+                <h3 className="m-0 text-[14px] leading-[1.5] font-semibold">
+                  {t("UI_TextStyle")}
+                </h3>
+              </div>
+
+              <div className="grid gap-3 border-t border-border px-4 py-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+                  <div className="grid min-w-0 gap-1.5">
+                    <strong className="text-[13px] font-semibold text-foreground">
+                      {t("UI_Font")}
+                    </strong>
+                    <Select
+                      value={activeFontFamily}
+                      onValueChange={(v) => commitSetting(fontFamilyKey, v)}
+                    >
+                      <SelectTrigger
+                        className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
+                        aria-label={t("UI_Font")}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {fontOptions.map((font) => (
+                          <SelectItem key={font.value} value={font.value}>
+                            {font.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="grid min-w-0 gap-1.5">
+                    <strong className="text-[13px] font-semibold text-foreground">
+                      {t("UI_FontWeight")}
+                    </strong>
+                    <Select
+                      value={activeFontWeight}
+                      onValueChange={(v) => commitSetting(fontWeightKey, v)}
+                    >
+                      <SelectTrigger
+                        className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
+                        aria-label={t("UI_FontWeight")}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Light">{t("UI_Light_5")}</SelectItem>
+                        <SelectItem value="Normal">{t("UI_General")}</SelectItem>
+                        <SelectItem value="Medium">{t("UI_Medium")}</SelectItem>
+                        <SelectItem value="SemiBold">{t("UI_Semibold")}</SelectItem>
+                        <SelectItem value="Bold">{t("UI_Bold")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <div className="grid min-w-0 gap-1.5">
+                    <strong className="text-[13px] font-semibold text-foreground">
+                      {t("UI_TextColor")}
+                    </strong>
+                    <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(112px,0.85fr)] gap-2">
+                      <Select
+                        value={foregroundColorMode}
+                        onValueChange={(v) => commitSetting(foregroundColorModeKey, v)}
+                      >
+                        <SelectTrigger
+                          className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
+                          aria-label={t("UI_TextColorMode")}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="System">{t("UI_FollowSystem")}</SelectItem>
+                          <SelectItem value="Background">{t("UI_FollowLyricBackground")}</SelectItem>
+                          <SelectItem value="Dark">{t("UI_Dark")}</SelectItem>
+                          <SelectItem value="Light">{t("UI_Light")}</SelectItem>
+                          <SelectItem value="Custom">{t("UI_Custom")}</SelectItem>
+                        </SelectContent>
+                      </Select>
+
+                      <ColorPickerPopover
+                        color={effectivePreviewColor}
+                        disabled={foregroundColorMode !== "Custom"}
+                        displayLabel={
+                          foregroundColorMode === "Background" ? t("UI_AutoDetect") : undefined
+                        }
+                        swatchStyle={
+                          foregroundColorMode === "Background"
+                            ? { backgroundImage: "linear-gradient(135deg, #FFFFFF 50%, #111827 50%)" }
+                            : undefined
+                        }
+                        onApply={commitCustomHex}
+                      />
+                    </div>
+                  </div>
+
+                  <label className="flex h-9 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-input bg-secondary px-3">
+                    <span className="text-[13px] font-semibold whitespace-nowrap text-foreground">
+                      {t("UI_TextShadow")}
+                    </span>
+                    <Switch
+                      size="sm"
+                      checked={activeShowTextShadow}
+                      onCheckedChange={(checked) => commitSetting(showTextShadowKey, checked)}
+                      aria-label={t("UI_TextShadow")}
+                    />
+                  </label>
+                </div>
+              </div>
             </section>
 
             {/* POSITION GROUP */}
@@ -1117,13 +1283,13 @@ export function DisplayAreaPage() {
         </div>
       </Card>
 
-      {/* Consolidated Lyric Layout & Text Style Card (compact 2-zone grid, live changes apply directly to lyric window) */}
+      {/* Shared Lyric Layout Card (compact 3-column grid shared by both display modes) */}
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border">
           <div className="min-w-0">
-            <CardTitle>{t("UI_LayoutAndTextStyle")}</CardTitle>
+            <CardTitle>{t("UI_LyricLayout")}</CardTitle>
             <CardDescription className="mt-1">
-              {t("UI_LayoutAndTextStyleDesc")}
+              {t("UI_BothDisplayModesShareLineCountAlignmentAndCover")}
             </CardDescription>
           </div>
           {!showCover ? (
@@ -1134,7 +1300,7 @@ export function DisplayAreaPage() {
         </CardHeader>
 
         <CardContent className="grid gap-3 px-[18px] py-4">
-          {/* Zone 1: 3-column Layout sub-cards */}
+          {/* 3-column Layout sub-cards */}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.25fr)]">
             <div className="grid min-w-0 content-start gap-2 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))] p-3">
               <strong className="text-[13px] font-semibold text-foreground">
@@ -1190,110 +1356,6 @@ export function DisplayAreaPage() {
                 ]}
                 onValueChange={(v) => handleCoverDisplayChange(v as "Hidden" | "Left" | "Right")}
               />
-            </div>
-          </div>
-
-          {/* Zone 2: Compact Text Style sub-card */}
-          <div className="grid gap-3 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))] p-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-              <div className="grid min-w-0 gap-1.5">
-                <strong className="text-[13px] font-semibold text-foreground">
-                  {t("UI_Font")}
-                </strong>
-                <Select value={activeFontFamily} onValueChange={(v) => commitSetting("fontFamily", v)}>
-                  <SelectTrigger
-                    className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
-                    aria-label={t("UI_Font")}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {fontOptions.map((font) => (
-                      <SelectItem key={font.value} value={font.value}>
-                        {font.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="grid min-w-0 gap-1.5">
-                <strong className="text-[13px] font-semibold text-foreground">
-                  {t("UI_FontWeight")}
-                </strong>
-                <Select
-                  value={String(settings?.fontWeight ?? "Normal")}
-                  onValueChange={(v) => commitSetting("fontWeight", v)}
-                >
-                  <SelectTrigger
-                    className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
-                    aria-label={t("UI_FontWeight")}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Light">{t("UI_Light_5")}</SelectItem>
-                    <SelectItem value="Normal">{t("UI_General")}</SelectItem>
-                    <SelectItem value="Medium">{t("UI_Medium")}</SelectItem>
-                    <SelectItem value="SemiBold">{t("UI_Semibold")}</SelectItem>
-                    <SelectItem value="Bold">{t("UI_Bold")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-              <div className="grid min-w-0 gap-1.5">
-                <strong className="text-[13px] font-semibold text-foreground">
-                  {t("UI_TextColor")}
-                </strong>
-                <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(112px,0.85fr)] gap-2">
-                  <Select
-                    value={foregroundColorMode}
-                    onValueChange={(v) => commitSetting("foregroundColorMode", v)}
-                  >
-                    <SelectTrigger
-                      className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
-                      aria-label={t("UI_TextColorMode")}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="System">{t("UI_FollowSystem")}</SelectItem>
-                      <SelectItem value="Background">{t("UI_FollowLyricBackground")}</SelectItem>
-                      <SelectItem value="Dark">{t("UI_Dark")}</SelectItem>
-                      <SelectItem value="Light">{t("UI_Light")}</SelectItem>
-                      <SelectItem value="Custom">{t("UI_Custom")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-
-                  <ColorPickerPopover
-                    color={effectivePreviewColor}
-                    disabled={foregroundColorMode !== "Custom"}
-                    displayLabel={
-                      foregroundColorMode === "Background" ? t("UI_AutoDetect") : undefined
-                    }
-                    swatchStyle={
-                      foregroundColorMode === "Background"
-                        ? { backgroundImage: "linear-gradient(135deg, #FFFFFF 50%, #111827 50%)" }
-                        : undefined
-                    }
-                    onApply={commitCustomHex}
-                  />
-                </div>
-              </div>
-
-              <label className="flex h-9 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-input bg-secondary px-3">
-                <span className="text-[13px] font-semibold whitespace-nowrap text-foreground">
-                  {t("UI_TextShadow")}
-                </span>
-                <Switch
-                  size="sm"
-                  checked={Boolean(settings?.showTextShadow)}
-                  onCheckedChange={(checked) => commitSetting("showTextShadow", checked)}
-                  aria-label={t("UI_TextShadow")}
-                />
-              </label>
             </div>
           </div>
         </CardContent>

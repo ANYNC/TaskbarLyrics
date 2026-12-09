@@ -63,6 +63,7 @@ public partial class App : System.Windows.Application, IDisposable
         Settings = _settingsStore.Load();
         Text.ApplyPreference(Settings.UiLanguage);
         Settings.FontFamily = AppSettings.NormalizeFontFamily(Settings.FontFamily);
+        Settings.FloatingFontFamily = AppSettings.NormalizeFontFamily(Settings.FloatingFontFamily);
         Settings.SpectrumTuning ??= SpectrumTuningSettings.CreateDefault();
         Settings.GlobalMediaHotkeys ??= new GlobalMediaHotkeySettings();
         NativeWindowTheme.SetMode(Settings.ToolWindowTheme);

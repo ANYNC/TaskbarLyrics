@@ -17,17 +17,22 @@
     const gettingStartedPlayers = window.taskbarLyricsPlayerCompatibility.getPlayers();
     let gettingStartedPlayer = gettingStartedPlayers[0].id;
 
+    const fontWeightOptions = [{ value: "Light", label: window.taskbarLyricsI18n.t("UI_Light_5") }, { value: "Normal", label: window.taskbarLyricsI18n.t("UI_General") }, { value: "Medium", label: window.taskbarLyricsI18n.t("UI_Medium") }, { value: "SemiBold", label: window.taskbarLyricsI18n.t("UI_Semibold") }, { value: "Bold", label: window.taskbarLyricsI18n.t("UI_Bold") }];
+    const foregroundColorModeOptions = [
+      { value: "System", label: window.taskbarLyricsI18n.t("UI_FollowSystem") },
+      { value: "Background", label: window.taskbarLyricsI18n.t("UI_FollowLyricBackground") },
+      { value: "Dark", label: window.taskbarLyricsI18n.t("UI_Dark") },
+      { value: "Light", label: window.taskbarLyricsI18n.t("UI_Light") },
+      { value: "Custom", label: window.taskbarLyricsI18n.t("UI_Custom") }
+    ];
     const selectOptions = {
       spectrumDisplayMode: [{ value: "Disabled", label: window.taskbarLyricsI18n.t("UI_Close") }, { value: "PureMusicOnly", label: window.taskbarLyricsI18n.t("UI_InstrumentalOnly") }, { value: "PureMusicOrNoLyrics", label: window.taskbarLyricsI18n.t("UI_InstrumentalOrNoLyrics") }, { value: "Always", label: window.taskbarLyricsI18n.t("UI_Always") }],
       fontFamily: [],
-      fontWeight: [{ value: "Light", label: window.taskbarLyricsI18n.t("UI_Light_5") }, { value: "Normal", label: window.taskbarLyricsI18n.t("UI_General") }, { value: "Medium", label: window.taskbarLyricsI18n.t("UI_Medium") }, { value: "SemiBold", label: window.taskbarLyricsI18n.t("UI_Semibold") }, { value: "Bold", label: window.taskbarLyricsI18n.t("UI_Bold") }],
-      foregroundColorMode: [
-        { value: "System", label: window.taskbarLyricsI18n.t("UI_FollowSystem") },
-        { value: "Background", label: window.taskbarLyricsI18n.t("UI_FollowLyricBackground") },
-        { value: "Dark", label: window.taskbarLyricsI18n.t("UI_Dark") },
-        { value: "Light", label: window.taskbarLyricsI18n.t("UI_Light") },
-        { value: "Custom", label: window.taskbarLyricsI18n.t("UI_Custom") }
-      ],
+      floatingFontFamily: [],
+      fontWeight: fontWeightOptions,
+      floatingFontWeight: fontWeightOptions,
+      foregroundColorMode: foregroundColorModeOptions,
+      floatingForegroundColorMode: foregroundColorModeOptions,
       trackOffsetSourceFilter: [{ value: "All", label: window.taskbarLyricsI18n.t("UI_AllLyricSources") }],
       trackOffsetSort: [{ value: "updated", label: window.taskbarLyricsI18n.t("UI_RecentlyModified") }, { value: "title", label: window.taskbarLyricsI18n.t("UI_TrackTitle") }, { value: "offset", label: window.taskbarLyricsI18n.t("UI_Offset") }],
       uiLanguage: []
@@ -74,6 +79,7 @@
     let activeHotkeyRecorder = null;
     let colorDraft = { h: 0, s: 0, v: 1, hex: "#FFFFFF" };
     let colorPointerActive = false;
+    let activeColorTrigger = null;
     let updateState = "idle";
     let updateSequence = -1;
     let updateNoticeVersion = "";
@@ -2261,7 +2267,11 @@
       $$('[data-color-text="foregroundColor"]').forEach(control => {
         if (!control.classList.contains("invalid")) control.value = state.foregroundColor.toUpperCase();
       });
-      $$('[data-color-swatch]').forEach(swatch => { swatch.style.backgroundColor = state.foregroundColor; });
+      $$('[data-color-text="floatingForegroundColor"]').forEach(control => {
+        if (!control.classList.contains("invalid")) control.value = state.floatingForegroundColor.toUpperCase();
+      });
+      $$('[data-color-swatch="foregroundColor"]').forEach(swatch => { swatch.style.backgroundColor = state.foregroundColor; });
+      $$('[data-color-swatch="floatingForegroundColor"]').forEach(swatch => { swatch.style.backgroundColor = state.floatingForegroundColor; });
     }
 
     function renderMediaHotkeys() {
@@ -2399,8 +2409,11 @@
         : { value: font.value ?? font.Value, label: font.label ?? font.Label ?? font.value ?? font.Value }
       ).filter(font => font.value);
       selectOptions.fontFamily = normalized;
+      selectOptions.floatingFontFamily = normalized;
       if (!normalized.some(font => font.value === state.fontFamily)) state.fontFamily = normalized[0]?.value ?? "Microsoft YaHei UI";
+      if (!normalized.some(font => font.value === state.floatingFontFamily)) state.floatingFontFamily = normalized[0]?.value ?? "Microsoft YaHei UI";
       syncSelectTrigger($("#fontFamilySelect"));
+      syncSelectTrigger($("#floatingFontFamilySelect"));
     }
 
     function fromArgb(color) {
@@ -2426,14 +2439,16 @@
       liveRangeValues.clear();
       const previousPage = state?.page ?? (initialPageId || "sources");
       const previousCustom = state?.customForegroundColor;
+      const previousFloatingCustom = state?.customFloatingForegroundColor;
       const previousTrackOffsetSourceFilter = state?.trackOffsetSourceFilter ?? "All";
       const previousTrackOffsetSort = state?.trackOffsetSort ?? "updated";
       const foregroundColor = fromArgb(nextState.foregroundColor);
+      const floatingForegroundColor = fromArgb(nextState.floatingForegroundColor ?? nextState.foregroundColor);
       state = window.taskbarLyricsSettingsState.create(nextState, {
         page: previousPage,
         trackOffsetSourceFilter: previousTrackOffsetSourceFilter,
         trackOffsetSort: previousTrackOffsetSort
-      }, foregroundColor);
+      }, foregroundColor, floatingForegroundColor);
       const uiLanguageOptions = (Array.isArray(languages) ? languages : [])
         .filter(option => option && typeof option.value === "string" && typeof option.name === "string" && option.name.length > 0)
         .map(option => ({ value: option.value, label: option.name }));
@@ -2469,6 +2484,10 @@
       state.customForegroundColor = nextState.foregroundColorMode === "Custom"
         ? foregroundColor
         : previousCustom ?? foregroundColor;
+      const resolvedFloatingMode = nextState.floatingForegroundColorMode ?? nextState.foregroundColorMode;
+      state.customFloatingForegroundColor = resolvedFloatingMode === "Custom"
+        ? floatingForegroundColor
+        : previousFloatingCustom ?? floatingForegroundColor;
       repositoryUrl = nextState.repositoryUrl ?? "";
       sourceCatalog = allSources.map(source => ({
         ...source,
@@ -2579,6 +2598,11 @@
         state.customForegroundColor = state.foregroundColor;
         state.foregroundColorMode = "Custom";
       }
+      if (key === "floatingForegroundColor") {
+        state.floatingForegroundColor = fromArgb(value);
+        state.customFloatingForegroundColor = state.floatingForegroundColor;
+        state.floatingForegroundColorMode = "Custom";
+      }
       if (key === "lyricsFallback") state.spectrumDisplayMode = fallbackSpectrumMode(value);
       if (key === "coverCornerRadius") state.coverCornerRadius = Math.min(state.coverCornerRadius, state.coverSize / 2);
       syncColorMode(); applyDependencies(); syncLayoutBounds(); syncWindowBounds(); updateOutputs(); syncControls(); renderSpectrumAudioAccess(); renderFallbackRules();
@@ -2621,7 +2645,9 @@
         }
       }
       if (key === "lyricsLayoutScalePercent") announceNextLayoutPreview = true;
-      const payload = key === "foregroundColor" ? toArgb(state.foregroundColor) : state[key];
+      const payload = key === "foregroundColor" || key === "floatingForegroundColor"
+        ? toArgb(state[key])
+        : state[key];
       bridge.post({ type: "update", key, value: payload });
       if (key !== "coverCornerRadius" && previousCornerRadius !== state.coverCornerRadius) {
         bridge.post({ type: "update", key: "coverCornerRadius", value: state.coverCornerRadius });
@@ -2727,22 +2753,29 @@
       return true;
     }
 
-    function openColorPopover() {
-      if (!state) return;
+    function openColorPopover(trigger = $("#colorPickerButton")) {
+      if (!state || !trigger) return;
       closeSelect(false);
-      setColorDraftFromHex(state.customForegroundColor);
+      if (activeColorTrigger && activeColorTrigger !== trigger) closeColorPopover(false);
+      activeColorTrigger = trigger;
+      const customKey = trigger.dataset.setting === "floatingForegroundColor"
+        ? "customFloatingForegroundColor"
+        : "customForegroundColor";
+      setColorDraftFromHex(state[customKey]);
       $("#colorPopover").setAttribute("data-state", "open");
-      $("#colorPickerButton").setAttribute("aria-expanded", "true");
-      positionPopover($("#colorPopover"), $("#colorPickerButton"), 264);
+      trigger.setAttribute("aria-expanded", "true");
+      positionPopover($("#colorPopover"), trigger, 264);
       $("#colorSaturationSlider").focus({ preventScroll: true });
     }
 
     function closeColorPopover(returnFocus = true) {
       if ($("#colorPopover").getAttribute("data-state") !== "open") return;
+      const trigger = activeColorTrigger ?? $("#colorPickerButton");
       $("#colorPopover").removeAttribute("data-state");
-      $("#colorPickerButton").setAttribute("aria-expanded", "false");
+      trigger?.setAttribute("aria-expanded", "false");
       colorPointerActive = false;
-      if (returnFocus) $("#colorPickerButton").focus({ preventScroll: true });
+      activeColorTrigger = null;
+      if (returnFocus) trigger?.focus({ preventScroll: true });
     }
 
     function updateColorFromPointer(event) {
@@ -2760,15 +2793,24 @@
     }
 
     function syncColorMode() {
-      const custom = state.foregroundColorMode === "Custom";
-      if (state.foregroundColorMode === "Dark") state.foregroundColor = "#111827";
-      else if (state.foregroundColorMode === "Light") state.foregroundColor = "#FFFFFF";
-      else if (custom) state.foregroundColor = state.customForegroundColor;
-      $("[data-custom-color]").hidden = !custom;
-      $("[data-preset-color]").hidden = custom || state.foregroundColorMode === "Background";
-      $("[data-custom-color]").closest(".color-mode-control").classList.toggle("is-custom", custom);
-      $("[data-mode-swatch]").style.backgroundColor = state.foregroundColor;
-      $("[data-mode-value]").textContent = state.foregroundColor.toUpperCase();
+      const pairs = [
+        { group: "embedded", modeKey: "foregroundColorMode", colorKey: "foregroundColor", customKey: "customForegroundColor" },
+        { group: "floating", modeKey: "floatingForegroundColorMode", colorKey: "floatingForegroundColor", customKey: "customFloatingForegroundColor" }
+      ];
+      for (const { group, modeKey, colorKey, customKey } of pairs) {
+        const mode = state[modeKey];
+        const custom = mode === "Custom";
+        if (mode === "Dark") state[colorKey] = "#111827";
+        else if (mode === "Light") state[colorKey] = "#FFFFFF";
+        else if (custom) state[colorKey] = state[customKey];
+        const container = $(`[data-color-mode-group="${group}"]`);
+        if (!container) continue;
+        container.querySelector("[data-custom-color]").hidden = !custom;
+        container.querySelector("[data-preset-color]").hidden = custom || mode === "Background";
+        container.classList.toggle("is-custom", custom);
+        container.querySelector("[data-mode-swatch]").style.backgroundColor = state[colorKey];
+        container.querySelector("[data-mode-value]").textContent = state[colorKey].toUpperCase();
+      }
     }
 
     function renderReleaseNotes(html, fallback) {
@@ -3547,14 +3589,23 @@
 
     document.addEventListener("pointerdown", event => {
       if (activeSelectTrigger && !$("#selectPopover").contains(event.target) && !activeSelectTrigger.contains(event.target)) closeSelect(false);
-      if ($("#colorPopover").getAttribute("data-state") === "open" && !$("#colorPopover").contains(event.target) && !$("#colorPickerButton").contains(event.target)) closeColorPopover(false);
+      if ($("#colorPopover").getAttribute("data-state") === "open" &&
+          !$("#colorPopover").contains(event.target) &&
+          !$("#colorPickerButton")?.contains(event.target) &&
+          !$("#floatingColorPickerButton")?.contains(event.target)) closeColorPopover(false);
     });
 
     window.addEventListener("resize", () => { closeSelect(false); closeColorPopover(false); });
     window.addEventListener("blur", cancelHotkeyRecording);
     $$(".page").forEach(page => page.addEventListener("scroll", () => { closeSelect(false); closeColorPopover(false); }, { passive: true }));
 
-    $("#colorPickerButton").addEventListener("click", () => $("#colorPopover").getAttribute("data-state") !== "open" ? openColorPopover() : closeColorPopover(true));
+    ["#colorPickerButton", "#floatingColorPickerButton"].forEach(selector => {
+      const button = $(selector);
+      button?.addEventListener("click", () => {
+        if ($("#colorPopover").getAttribute("data-state") === "open" && activeColorTrigger === button) closeColorPopover(true);
+        else openColorPopover(button);
+      });
+    });
     $("#colorArea").addEventListener("pointerdown", event => {
       colorPointerActive = true;
       $("#colorArea").setPointerCapture(event.pointerId);
@@ -3590,9 +3641,17 @@
         $("#colorDraftInput").focus({ preventScroll: true });
         return;
       }
-      state.customForegroundColor = colorDraft.hex;
-      state.foregroundColorMode = "Custom";
-      commitSetting("foregroundColor", colorDraft.hex);
+      const targetKey = activeColorTrigger?.dataset.setting === "floatingForegroundColor"
+        ? "floatingForegroundColor"
+        : "foregroundColor";
+      if (targetKey === "floatingForegroundColor") {
+        state.customFloatingForegroundColor = colorDraft.hex;
+        state.floatingForegroundColorMode = "Custom";
+      } else {
+        state.customForegroundColor = colorDraft.hex;
+        state.foregroundColorMode = "Custom";
+      }
+      commitSetting(targetKey, colorDraft.hex);
       closeColorPopover(true);
     });
 
@@ -3714,10 +3773,12 @@
       scheduleSettingPreview(numberControl.dataset.setting, readSettingControlValue(numberControl), numberControl);
     });
 
-    $$('[data-color-text="foregroundColor"]').forEach(input => input.addEventListener("change", () => {
+    $$('[data-color-text="foregroundColor"], [data-color-text="floatingForegroundColor"]').forEach(input => input.addEventListener("change", () => {
+      const key = input.dataset.colorText;
+      const errorEl = $(key === "floatingForegroundColor" ? "#floatingForegroundColorError" : "#foregroundColorError");
       const valid = /^#[0-9a-f]{6}$/i.test(input.value);
-      setColorInputValidity(input, $("#foregroundColorError"), valid);
-      if (valid) commitSetting("foregroundColor", input.value.toUpperCase());
+      setColorInputValidity(input, errorEl, valid);
+      if (valid) commitSetting(key, input.value.toUpperCase());
     }));
 
     function updateNavigationTooltip(button) {

@@ -449,6 +449,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             case "resetWindowPresentation":
                 if (!SettingsWebMessageRouter.TryParseWindowPresentation(message.Value, out var resetFloating)) break;
                 _settings.ResetWindowPresentation(resetFloating);
+                App.ApplyStartupForegroundColor(_settings);
                 if (!resetFloating && !_settings.UseFloatingWindow) ClampEmbeddedLayoutToCurrentDisplays();
                 if (await SaveSettingsAndNotifyWebAsync() && resetFloating && System.Windows.Application.Current is App resetApp)
                     resetApp.ResetFloatingPositions();
@@ -1588,13 +1589,18 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
                     ? SystemParameters.WorkArea.Width
                     : taskbarConstraints.MaxWidth),
             FontFamily = FontCatalogService.ResolveInstalledFamily(AppSettings.NormalizeFontFamily(_settings.FontFamily)) ?? AppSettings.BundledFontFamily,
+            FloatingFontFamily = FontCatalogService.ResolveInstalledFamily(AppSettings.NormalizeFontFamily(_settings.FloatingFontFamily)) ?? AppSettings.BundledFontFamily,
             FontWeight = NormalizeFontWeight(_settings.FontWeight),
+            FloatingFontWeight = NormalizeFontWeight(_settings.FloatingFontWeight),
             ForegroundColorMode = _settings.ForegroundColorMode,
+            FloatingForegroundColorMode = _settings.FloatingForegroundColorMode,
             ForegroundColor = _settings.ForegroundColor,
+            FloatingForegroundColor = _settings.FloatingForegroundColor,
             ShowBackground = _settings.ShowBackground,
             BackgroundOpacity = _settings.BackgroundOpacity,
             ShowBorder = _settings.ShowBorder,
             ShowTextShadow = _settings.ShowTextShadow,
+            FloatingShowTextShadow = _settings.FloatingShowTextShadow,
             WindowWidth = _settings.WindowWidth,
             FloatingWindowWidth = _settings.FloatingWindowWidth,
             TaskbarAvoidanceEnabled = _settings.TaskbarAvoidanceEnabled,
@@ -1792,9 +1798,11 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         if (_settings.UseFloatingWindow && key is "windowWidth" or "lyricsLayoutScalePercent" or
             "taskbarAvoidanceEnabled" or "taskbarXAnchorPercent" or "taskbarYAnchorPercent" or "showBackground" or "backgroundOpacity" or
             "showBorder" or "enableControlPanel" or "controlPanelTriggerMethod" or "controlPanelTriggerCover" or "controlPanelTriggerLyrics" or
-            "embeddedPanelBrightness" or "embeddedPanelTintOpacity" or "embeddedPanelBlurAmount") return;
+            "embeddedPanelBrightness" or "embeddedPanelTintOpacity" or "embeddedPanelBlurAmount" or
+            "fontFamily" or "fontWeight" or "foregroundColor" or "foregroundColorMode" or "showTextShadow") return;
         if (!_settings.UseFloatingWindow && key is "forceAlwaysOnTop" or "floatingWindowLayer" or "enableFloatingControlPanel" or "showFloatingBackground" or
-            "floatingPanelBrightness" or "floatingPanelTintOpacity" or "floatingPanelBlurAmount") return;
+            "floatingPanelBrightness" or "floatingPanelTintOpacity" or "floatingPanelBlurAmount" or
+            "floatingFontFamily" or "floatingFontWeight" or "floatingForegroundColor" or "floatingForegroundColorMode" or "floatingShowTextShadow") return;
 
         switch (key)
         {
@@ -1955,6 +1963,9 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             case "showTextShadow":
                 _settings.ShowTextShadow = ReadBool(element, _settings.ShowTextShadow);
                 break;
+            case "floatingShowTextShadow":
+                _settings.FloatingShowTextShadow = ReadBool(element, _settings.FloatingShowTextShadow);
+                break;
             case "forceAlwaysOnTop":
                 _settings.ForceAlwaysOnTop = ReadBool(element, _settings.ForceAlwaysOnTop);
                 _settings.FloatingWindowLayer = _settings.ForceAlwaysOnTop ? FloatingWindowLayer.Fullscreen : FloatingWindowLayer.Window;
@@ -2045,16 +2056,30 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             case "fontFamily":
                 _settings.FontFamily = AppSettings.NormalizeFontFamily(ReadString(element, _settings.FontFamily));
                 break;
+            case "floatingFontFamily":
+                _settings.FloatingFontFamily = AppSettings.NormalizeFontFamily(ReadString(element, _settings.FloatingFontFamily));
+                break;
             case "fontWeight":
                 _settings.FontWeight = NormalizeFontWeight(ReadString(element, _settings.FontWeight));
+                break;
+            case "floatingFontWeight":
+                _settings.FloatingFontWeight = NormalizeFontWeight(ReadString(element, _settings.FloatingFontWeight));
                 break;
             case "foregroundColor":
                 _settings.ForegroundColorMode = ForegroundColorMode.Custom;
                 _settings.ForegroundColor = NormalizeColor(ReadString(element, _settings.ForegroundColor));
                 break;
+            case "floatingForegroundColor":
+                _settings.FloatingForegroundColorMode = ForegroundColorMode.Custom;
+                _settings.FloatingForegroundColor = NormalizeColor(ReadString(element, _settings.FloatingForegroundColor));
+                break;
             case "foregroundColorMode":
                 _settings.ForegroundColorMode = ReadForegroundColorMode(element, _settings.ForegroundColorMode);
-                ApplyForegroundColorMode();
+                ApplyForegroundColorMode(forFloating: false);
+                break;
+            case "floatingForegroundColorMode":
+                _settings.FloatingForegroundColorMode = ReadForegroundColorMode(element, _settings.FloatingForegroundColorMode);
+                ApplyForegroundColorMode(forFloating: true);
                 break;
             case "backgroundOpacity":
                 _settings.BackgroundOpacity = Math.Clamp(ReadDouble(element, _settings.BackgroundOpacity), 0, 1);
@@ -2182,7 +2207,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
 
     private static bool RequiresSettingsStateRefresh(string? key)
     {
-        return key is "foregroundColorMode" or "spectrumDisplayMode" or "useFloatingWindow" or "showCover" or
+        return key is "foregroundColorMode" or "floatingForegroundColorMode" or "spectrumDisplayMode" or "useFloatingWindow" or "showCover" or
             "controlPanelTriggerMethod" or "controlPanelTriggerCover" or "controlPanelTriggerLyrics" || IsMediaHotkeySetting(key);
     }
 
@@ -2246,7 +2271,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             FullOpen = true
         };
 
-        if (TryParseMediaColor(_settings.ForegroundColor, out var currentColor))
+        if (TryParseMediaColor(_settings.GetForegroundColor(), out var currentColor))
         {
             dialog.Color = Drawing.Color.FromArgb(currentColor.R, currentColor.G, currentColor.B);
         }
@@ -2256,8 +2281,17 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             return;
         }
 
-        _settings.ForegroundColor = $"#FF{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}";
-        _settings.ForegroundColorMode = ForegroundColorMode.Custom;
+        var selectedHex = $"#FF{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}";
+        if (_settings.UseFloatingWindow)
+        {
+            _settings.FloatingForegroundColor = selectedHex;
+            _settings.FloatingForegroundColorMode = ForegroundColorMode.Custom;
+        }
+        else
+        {
+            _settings.ForegroundColor = selectedHex;
+            _settings.ForegroundColorMode = ForegroundColorMode.Custom;
+        }
         await SaveSettingsAndNotifyWebAsync();
         await PushSettingsToWebAsync();
     }
@@ -2288,11 +2322,12 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         await PushSettingsToWebAsync();
     }
 
-    private void ApplyForegroundColorMode()
+    private void ApplyForegroundColorMode(bool forFloating)
     {
         ForegroundColorPolicy.ApplySelectedMode(
             _settings,
-            App.IsSystemUiUsingLightTheme());
+            App.IsSystemUiUsingLightTheme(),
+            forFloating);
     }
 
     private void OnUpdateChanged(UpdateCheckResult result)
@@ -2678,13 +2713,18 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         target.CoverCornerRadius = source.CoverCornerRadius;
         target.LyricsLayoutScalePercent = source.LyricsLayoutScalePercent;
         target.FontFamily = source.FontFamily;
+        target.FloatingFontFamily = source.FloatingFontFamily;
         target.FontWeight = source.FontWeight;
+        target.FloatingFontWeight = source.FloatingFontWeight;
         target.ForegroundColorMode = source.ForegroundColorMode;
+        target.FloatingForegroundColorMode = source.FloatingForegroundColorMode;
         target.ForegroundColor = source.ForegroundColor;
+        target.FloatingForegroundColor = source.FloatingForegroundColor;
         target.ShowBackground = source.ShowBackground;
         target.BackgroundOpacity = source.BackgroundOpacity;
         target.ShowBorder = source.ShowBorder;
         target.ShowTextShadow = source.ShowTextShadow;
+        target.FloatingShowTextShadow = source.FloatingShowTextShadow;
         target.WindowWidth = source.WindowWidth;
         target.FloatingWindowWidth = source.FloatingWindowWidth;
         target.HorizontalAnchor = source.HorizontalAnchor;
@@ -2863,13 +2903,18 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         public double EffectiveCoverCornerRadius { get; set; }
         public double EffectiveWindowWidth { get; set; }
         public string FontFamily { get; set; } = "";
+        public string FloatingFontFamily { get; set; } = "";
         public string FontWeight { get; set; } = "";
+        public string FloatingFontWeight { get; set; } = "";
         public ForegroundColorMode ForegroundColorMode { get; set; }
+        public ForegroundColorMode FloatingForegroundColorMode { get; set; }
         public string ForegroundColor { get; set; } = "";
+        public string FloatingForegroundColor { get; set; } = "";
         public bool ShowBackground { get; set; }
         public double BackgroundOpacity { get; set; }
         public bool ShowBorder { get; set; }
         public bool ShowTextShadow { get; set; }
+        public bool FloatingShowTextShadow { get; set; }
         public double WindowWidth { get; set; }
         public double FloatingWindowWidth { get; set; }
         public bool TaskbarAvoidanceEnabled { get; set; }

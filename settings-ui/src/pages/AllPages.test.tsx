@@ -131,6 +131,7 @@ const TEST_STRINGS: Record<string, string> = {
   UI_RestoreModeDefaults: "还原当前模式默认",
   UI_ShowLyricWindow: "显示歌词窗口",
   UI_LyricLayout: "歌词布局",
+  UI_BothDisplayModesShareLineCountAlignmentAndCover: "两种显示方式共用歌词行数、对齐方式和封面位置。",
   UI_LayoutAndTextStyle: "排版与文字样式",
   UI_CoverHiddenDimensionsInactive: "封面已隐藏 · 封面相关尺寸不生效",
   UI_TwoLines: "双行",
@@ -141,6 +142,7 @@ const TEST_STRINGS: Record<string, string> = {
   UI_TextStyle: "文字样式",
   UI_Font: "字体",
   UI_TextColor: "文字颜色",
+  UI_TextShadow: "文字阴影",
   UI_FollowLyricBackground: "跟随背景自适应",
   UI_AutoDetect: "自动检测",
   UI_Custom: "自定义",
@@ -873,8 +875,16 @@ describe("shadcn/ui Settings Pages Integration", () => {
             coverPosition: "Left",
             singleLineLyrics: false,
             enableControlPanel: true,
+            fontFamily: "Microsoft YaHei UI",
+            floatingFontFamily: "Source Han Sans SC",
+            fontWeight: "SemiBold",
+            floatingFontWeight: "Bold",
             foregroundColorMode: "Custom",
             foregroundColor: "#FF3B82F6",
+            floatingForegroundColorMode: "Custom",
+            floatingForegroundColor: "#FF112233",
+            showTextShadow: false,
+            floatingShowTextShadow: true,
             lyricsDisplayMode: "Selected",
             selectedDisplayIds: ["disp-1"],
             availableDisplays: [
@@ -898,14 +908,26 @@ describe("shadcn/ui Settings Pages Integration", () => {
     await user.click(screen.getByRole("radio", { name: "隐藏" }));
     expect(screen.getByText("封面已隐藏 · 封面相关尺寸不生效")).toBeInTheDocument();
 
-    // Switch to Floating Window mode
+    // Embedded Text Style lives inside the Display Mode card and updates embedded keys
+    const embeddedTextStyleGroup = document.querySelector('[data-display-group="text-style"]');
+    expect(embeddedTextStyleGroup).not.toBeNull();
+    expect(screen.getByText("歌词布局")).toBeInTheDocument();
+    const embeddedShadowSwitch = screen.getByRole("switch", { name: "文字阴影" });
+    expect(embeddedShadowSwitch).not.toBeChecked();
+    await user.click(embeddedShadowSwitch);
+    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "showTextShadow", value: true } });
+
+    // Switch to Floating Window mode -> Text Style reflects floating values and writes floating keys
     await user.click(screen.getByRole("radio", { name: /悬浮窗/i }));
     expect(sent.at(-1)).toMatchObject({
       type: "update",
       payload: { key: "useFloatingWindow", value: true },
     });
+    expect(screen.getByRole("switch", { name: "文字阴影" })).toBeChecked();
+    await user.click(screen.getByRole("switch", { name: "文字阴影" }));
+    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "floatingShowTextShadow", value: false } });
 
-    // Open Custom Color Popover, pick a hex value, and apply -> sends #FFRRGGBB
+    // Open Custom Color Popover in Floating mode, pick a hex value, and apply -> sends floatingForegroundColor
     const colorPickerTrigger = screen.getByRole("button", { name: /UI_OpenCustomColorPicker/i });
     expect(colorPickerTrigger).toBeEnabled();
     await user.click(colorPickerTrigger);
@@ -915,7 +937,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
     await user.click(screen.getByRole("button", { name: "应用" }));
     expect(sent.at(-1)).toMatchObject({
       type: "update",
-      payload: { key: "foregroundColor", value: "#FF22C55E" },
+      payload: { key: "floatingForegroundColor", value: "#FF22C55E" },
     });
 
     // Toggle second display monitor
@@ -933,8 +955,8 @@ describe("shadcn/ui Settings Pages Integration", () => {
         payload: {
           settings: {
             useFloatingWindow: true,
-            foregroundColorMode: "System",
-            foregroundColor: "#FFFFFFFF",
+            floatingForegroundColorMode: "System",
+            floatingForegroundColor: "#FFFFFFFF",
           },
           fonts: [{ value: "Microsoft YaHei UI", label: "Microsoft YaHei UI" }],
         },
@@ -950,8 +972,8 @@ describe("shadcn/ui Settings Pages Integration", () => {
         payload: {
           settings: {
             useFloatingWindow: true,
-            foregroundColorMode: "Background",
-            foregroundColor: "#FF336699",
+            floatingForegroundColorMode: "Background",
+            floatingForegroundColor: "#FF336699",
           },
           fonts: [{ value: "Microsoft YaHei UI", label: "Microsoft YaHei UI" }],
         },

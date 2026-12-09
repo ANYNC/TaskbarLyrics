@@ -10,34 +10,100 @@ internal static class ForegroundColorPolicy
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        if (settings.ForegroundColorMode != ForegroundColorMode.Background &&
-            IsLegacyCustomForeground(settings.ForegroundColor))
-        {
-            settings.ForegroundColorMode = ForegroundColorMode.Custom;
-            return false;
-        }
+        var embeddedMode = settings.ForegroundColorMode;
+        var embeddedColor = settings.ForegroundColor;
+        var embeddedChanged = ApplyStartupForMode(ref embeddedMode, ref embeddedColor, systemUsesLightTheme);
+        settings.ForegroundColorMode = embeddedMode;
+        settings.ForegroundColor = embeddedColor;
 
-        if (!Enum.IsDefined(settings.ForegroundColorMode))
-        {
-            settings.ForegroundColorMode = ForegroundColorMode.System;
-        }
+        var floatingMode = settings.FloatingForegroundColorMode;
+        var floatingColor = settings.FloatingForegroundColor;
+        var floatingChanged = ApplyStartupForMode(ref floatingMode, ref floatingColor, systemUsesLightTheme);
+        settings.FloatingForegroundColorMode = floatingMode;
+        settings.FloatingForegroundColor = floatingColor;
 
-        return ApplySelectedMode(settings, systemUsesLightTheme);
+        return settings.UseFloatingWindow ? floatingChanged : embeddedChanged;
     }
 
     public static bool ApplySystemTheme(AppSettings settings, bool systemUsesLightTheme)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        return settings.ForegroundColorMode == ForegroundColorMode.System &&
-            ApplySelectedMode(settings, systemUsesLightTheme);
+        var embeddedColor = settings.ForegroundColor;
+        var embeddedChanged = settings.ForegroundColorMode == ForegroundColorMode.System &&
+            ApplySelectedModeForMode(settings.ForegroundColorMode, ref embeddedColor, systemUsesLightTheme);
+        if (embeddedChanged)
+        {
+            settings.ForegroundColor = embeddedColor;
+        }
+
+        var floatingColor = settings.FloatingForegroundColor;
+        var floatingChanged = settings.FloatingForegroundColorMode == ForegroundColorMode.System &&
+            ApplySelectedModeForMode(settings.FloatingForegroundColorMode, ref floatingColor, systemUsesLightTheme);
+        if (floatingChanged)
+        {
+            settings.FloatingForegroundColor = floatingColor;
+        }
+
+        return settings.UseFloatingWindow ? floatingChanged : embeddedChanged;
     }
 
-    public static bool ApplySelectedMode(AppSettings settings, bool systemUsesLightTheme)
+    public static bool ApplySelectedMode(AppSettings settings, bool systemUsesLightTheme, bool? forFloating = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        var nextColor = settings.ForegroundColorMode switch
+        var targetFloating = forFloating ?? settings.UseFloatingWindow;
+        if (targetFloating)
+        {
+            var color = settings.FloatingForegroundColor;
+            var changed = ApplySelectedModeForMode(settings.FloatingForegroundColorMode, ref color, systemUsesLightTheme);
+            if (changed)
+            {
+                settings.FloatingForegroundColor = color;
+            }
+            return changed;
+        }
+
+        var embeddedColor = settings.ForegroundColor;
+        var embeddedChanged = ApplySelectedModeForMode(settings.ForegroundColorMode, ref embeddedColor, systemUsesLightTheme);
+        if (embeddedChanged)
+        {
+            settings.ForegroundColor = embeddedColor;
+        }
+        return embeddedChanged;
+    }
+
+    public static string GetRenderColor(AppSettings settings) =>
+        settings.GetForegroundColorMode() == ForegroundColorMode.Background
+            ? GetPresetColor(App.IsSystemUiUsingLightTheme())
+            : settings.GetForegroundColor();
+
+    private static bool ApplyStartupForMode(
+        ref ForegroundColorMode mode,
+        ref string color,
+        bool systemUsesLightTheme)
+    {
+        if (mode != ForegroundColorMode.Background &&
+            IsLegacyCustomForeground(color))
+        {
+            mode = ForegroundColorMode.Custom;
+            return false;
+        }
+
+        if (!Enum.IsDefined(mode))
+        {
+            mode = ForegroundColorMode.System;
+        }
+
+        return ApplySelectedModeForMode(mode, ref color, systemUsesLightTheme);
+    }
+
+    private static bool ApplySelectedModeForMode(
+        ForegroundColorMode mode,
+        ref string color,
+        bool systemUsesLightTheme)
+    {
+        var nextColor = mode switch
         {
             ForegroundColorMode.Dark => AppSettings.DarkForegroundColor,
             ForegroundColorMode.Light => AppSettings.LightForegroundColor,
@@ -47,19 +113,14 @@ internal static class ForegroundColorPolicy
             _ => null
         };
         if (nextColor is null ||
-            string.Equals(settings.ForegroundColor, nextColor, StringComparison.OrdinalIgnoreCase))
+            string.Equals(color, nextColor, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        settings.ForegroundColor = nextColor;
+        color = nextColor;
         return true;
     }
-
-    public static string GetRenderColor(AppSettings settings) =>
-        settings.ForegroundColorMode == ForegroundColorMode.Background
-            ? GetPresetColor(App.IsSystemUiUsingLightTheme())
-            : settings.ForegroundColor;
 
     public static string GetPresetColor(bool useDarkText) =>
         useDarkText ? AppSettings.DarkForegroundColor : AppSettings.LightForegroundColor;

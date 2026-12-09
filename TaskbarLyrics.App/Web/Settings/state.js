@@ -27,7 +27,7 @@
   window.taskbarLyricsSettingsState = {
     panelMaterialDefaults,
     normalizeControlPanelTriggers,
-    create(nextState, previousState, foregroundColor) {
+    create(nextState, previousState, foregroundColor, floatingForegroundColor = foregroundColor) {
       return normalizeControlPanelTriggers({
         ...nextState,
         floatingWindowLayer: ["Desktop", "Window", "Fullscreen"].includes(nextState?.floatingWindowLayer)
@@ -36,6 +36,13 @@
         enableFloatingControlPanel: nextState?.enableFloatingControlPanel ?? nextState?.enableControlPanel ?? true,
         showFloatingBackground: nextState?.showFloatingBackground === true,
         floatingLyricsLayoutScalePercent: nextState?.floatingLyricsLayoutScalePercent ?? nextState?.lyricsLayoutScalePercent ?? 100,
+        floatingFontFamily: nextState?.floatingFontFamily ?? nextState?.fontFamily ?? "Source Han Sans SC",
+        floatingFontWeight: nextState?.floatingFontWeight ?? nextState?.fontWeight ?? "Bold",
+        floatingForegroundColorMode: nextState?.floatingForegroundColorMode ?? nextState?.foregroundColorMode ?? "Background",
+        floatingForegroundColor: floatingForegroundColor ?? foregroundColor,
+        floatingShowTextShadow: nextState?.floatingShowTextShadow !== undefined
+          ? nextState.floatingShowTextShadow === true
+          : nextState?.showTextShadow === true,
         lyricsTextAlignment: normalizeLyricsTextAlignment(nextState?.lyricsTextAlignment),
         singleLineLyrics: nextState?.singleLineLyrics === true,
         showLyricSearchStatus: nextState?.showLyricSearchStatus !== false,

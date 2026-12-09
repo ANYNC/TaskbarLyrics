@@ -54,6 +54,16 @@ public sealed class SettingsStore
                 settings.FloatingLyricsLayoutScalePercent = settings.LyricsLayoutScalePercent;
             if (!document.RootElement.TryGetProperty(nameof(AppSettings.EnableFloatingControlPanel), out _))
                 settings.EnableFloatingControlPanel = settings.EnableControlPanel;
+            if (!document.RootElement.TryGetProperty(nameof(AppSettings.FloatingFontFamily), out _))
+                settings.FloatingFontFamily = settings.FontFamily;
+            if (!document.RootElement.TryGetProperty(nameof(AppSettings.FloatingFontWeight), out _))
+                settings.FloatingFontWeight = settings.FontWeight;
+            if (!document.RootElement.TryGetProperty(nameof(AppSettings.FloatingForegroundColorMode), out _))
+                settings.FloatingForegroundColorMode = settings.ForegroundColorMode;
+            if (!document.RootElement.TryGetProperty(nameof(AppSettings.FloatingForegroundColor), out _))
+                settings.FloatingForegroundColor = settings.ForegroundColor;
+            if (!document.RootElement.TryGetProperty(nameof(AppSettings.FloatingShowTextShadow), out _))
+                settings.FloatingShowTextShadow = settings.ShowTextShadow;
             settings.UiLanguage = Text.NormalizeLanguagePreference(settings.UiLanguage);
             settings.NormalizePlayerSources();
             settings.NormalizeLyricMatchScoreThreshold();
