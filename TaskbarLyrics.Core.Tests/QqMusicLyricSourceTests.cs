@@ -20,6 +20,7 @@ public sealed class QqMusicLyricSourceTests
         Assert.Equal("創作", first.Album);
         Assert.Equal(TimeSpan.FromSeconds(290), first.Duration);
 
+        Assert.Equal("噓月 (Live)", songs[1].Title);
         Assert.Equal(string.Empty, songs[1].Album);
 
         var candidate = QqMusicLyricSource.MapSong(first, CreateVariant());
@@ -35,15 +36,21 @@ public sealed class QqMusicLyricSourceTests
     {
         const string json = """
             {
-              "data": {
-                "song": {
-                  "list": [
-                    { "songid": 295618479, "songmid": "numeric-number", "songname": "Number" },
-                    { "songid": "325666794", "songmid": "numeric-string", "songname": "String" },
-                    { "songmid": "003WkhSf2FOUwq", "songname": "MidOnly" },
-                    { "songid": "0", "songmid": "zero", "songname": "Zero" },
-                    { "songid": "abc", "songmid": "alpha", "songname": "Alpha" }
-                  ]
+              "code": 0,
+              "req_0": {
+                "code": 0,
+                "data": {
+                  "body": {
+                    "item_song": {
+                      "items": [
+                        { "id": 295618479, "mid": "numeric-number", "title": "Number" },
+                        { "id": "325666794", "mid": "numeric-string", "title": "String" },
+                        { "mid": "003WkhSf2FOUwq", "title": "MidOnly" },
+                        { "id": "0", "mid": "zero", "title": "Zero" },
+                        { "id": "abc", "mid": "alpha", "title": "Alpha" }
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -61,13 +68,14 @@ public sealed class QqMusicLyricSourceTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("<html>502 Bad Gateway</html>")]
-    [InlineData("{\"data\":{\"song\":{\"list\":[]}}}")]
-    [InlineData("{\"data\":{}}")]
-    [InlineData("{\"song\":{\"list\":[{\"songid\":1}]}}")]
-    public void SearchResponseToleratesMissingOrMalformedPayload(string? json)
-    {
-        Assert.Empty(QqMusicResponseMapper.MapSearchResponse(json));
-    }
+    [InlineData("{\"req_0\":{\"code\":0,\"data\":{}}}")]
+    public void SearchResponseRejectsMissingOrMalformedPayload(string? json) =>
+        Assert.Throws<FormatException>(() => QqMusicResponseMapper.MapSearchResponse(json));
+
+    [Fact]
+    public void SearchResponseAcceptsSuccessfulEmptySongList() =>
+        Assert.Empty(QqMusicResponseMapper.MapSearchResponse(
+            """{"code":0,"req_0":{"code":0,"data":{"body":{"item_song":{"items":[]}}}}}"""));
 
     [Fact]
     public void LyricDownloadMarksHexContentAsEncryptedQrc()

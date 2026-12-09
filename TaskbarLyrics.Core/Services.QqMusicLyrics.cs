@@ -55,7 +55,6 @@ public sealed class QqMusicLyricSource : ILyricSource, IDisposable
             async (variant, token) =>
             {
                 var json = await _api.SearchAsync(BuildQuery(variant), token).ConfigureAwait(false);
-                QqMusicResponseMapper.ValidateSearchResponse(json);
                 return QqMusicResponseMapper.MapSearchResponse(json)
                     .Select(song => MapSong(song, variant))
                     .ToArray();
@@ -213,52 +212,44 @@ internal static partial class QqMusicResponseMapper
 
     public static IReadOnlyList<QqMusicSearchSong> MapSearchResponse(string? json)
     {
-        if (string.IsNullOrWhiteSpace(json))
+        using var document = ParseResponse(json);
+        var root = document.RootElement;
+        EnsureSuccess(root);
+        if (!TryGetProperty(root, QqMusicApiClient.SearchRequestKey, out var search))
         {
-            return [];
+            throw new FormatException("QQ search response has no search result.");
         }
 
-        JsonDocument document;
-        try
+        EnsureSuccess(search);
+        if (!TryGetProperty(search, "data", out var data) ||
+            !TryGetProperty(data, "body", out var body) ||
+            !TryGetProperty(body, "item_song", out var song) ||
+            !TryGetProperty(song, "items", out var list) ||
+            list.ValueKind != JsonValueKind.Array)
         {
-            document = JsonDocument.Parse(json);
-        }
-        catch (JsonException)
-        {
-            return [];
+            throw new FormatException("QQ search response has no song list.");
         }
 
-        using (document)
+        var songs = new List<QqMusicSearchSong>();
+        foreach (var item in list.EnumerateArray())
         {
-            if (!TryGetProperty(document.RootElement, "data", out var data) ||
-                !TryGetProperty(data, "song", out var song) ||
-                !TryGetProperty(song, "list", out var list) ||
-                list.ValueKind != JsonValueKind.Array)
+            var songId = ReadText(item, "id");
+            if (!IsUsableSongId(songId))
             {
-                return [];
+                continue;
             }
 
-            EnsureSuccess(document.RootElement);
-            var songs = new List<QqMusicSearchSong>();
-            foreach (var item in list.EnumerateArray())
-            {
-                var songId = ReadText(item, "songid");
-                if (!IsUsableSongId(songId))
-                {
-                    continue;
-                }
-
-                songs.Add(new QqMusicSearchSong(
-                    songId,
-                    ReadText(item, "songmid"),
-                    ReadText(item, "songname"),
-                    ReadArtists(item),
-                    ReadText(item, "albumname"),
-                    ReadSeconds(item, "interval")));
-            }
-
-            return songs;
+            TryGetProperty(item, "album", out var album);
+            songs.Add(new QqMusicSearchSong(
+                songId,
+                ReadText(item, "mid"),
+                ReadText(item, "title"),
+                ReadArtists(item),
+                ReadText(album, "name"),
+                ReadSeconds(item, "interval")));
         }
+
+        return songs;
     }
 
     public static RawLyricPayload? MapLyricDownload(SourceTrackCandidate candidate, string? response)
@@ -373,18 +364,6 @@ internal static partial class QqMusicResponseMapper
             }
         }
         return null;
-    }
-
-    public static void ValidateSearchResponse(string? json)
-    {
-        using var document = ParseResponse(json);
-        EnsureSuccess(document.RootElement);
-        if (!TryGetProperty(document.RootElement, "data", out var data) ||
-            !TryGetProperty(data, "song", out var song) ||
-            !TryGetProperty(song, "list", out var list) || list.ValueKind != JsonValueKind.Array)
-        {
-            throw new FormatException("QQ search response has no song list.");
-        }
     }
 
     public static QqMusicSearchSong? MapSongDetail(string? response, string requestedId)
