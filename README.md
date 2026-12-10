@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/promo/taskbarlyrics-ui-showcase.svg" alt="TaskbarLyrics — 播放控制与任务栏歌词效果展示" width="100%">
+  <img src="docs/images/promo/taskbarlyrics-dual-mode-showcase.svg" alt="TaskbarLyrics — 播放控制与任务栏歌词效果展示" width="100%">
 </p>
 
 <p align="center">
@@ -35,7 +35,7 @@
 | 网易云音乐 | 支持 | 时间轴信息不完整，歌词无法滚动，需配置 [inflink-rs](https://github.com/apoint123/inflink-rs) 补全识别与同步；应用内提供配置说明 |
 | 酷狗音乐 | 有限支持 | 时间轴信息不完整，歌词无法滚动；可尝试第三方酷狗播放器 [MoeKoeMusic](https://github.com/MoeKoeMusic/MoeKoeMusic) |
 | Spotify | 支持 |  |
-| Apple Music | 支持 | 时间轴信息不精准 |
+| Apple Music | 支持 | |
 | 汽水音乐 | 支持 |  |
 | Foobar 2000 | 支持 | 需要安装 [ungive/foo_mediacontrol](https://github.com/ungive/foo_mediacontrol) 插件补全时间轴信息|
 | 其他播放器 | 视播放器而定 | 需要向 Windows 提供可用的歌曲信息和播放进度 |

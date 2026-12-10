@@ -31,6 +31,32 @@
                 </ControlTemplate.Triggers>
             </ControlTemplate></Setter.Value></Setter>
         </Style>
+        <Style x:Key="ExtensionRailButton" TargetType="Button" BasedOn="{StaticResource MediaButton}">
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+                <Border x:Name="ButtonSurface" Background="{TemplateBinding Background}" CornerRadius="8" Opacity="0.82">
+                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="Tag" Value="accent"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.92"/></Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ButtonSurface" Property="Opacity" Value="1"/></Trigger>
+                    <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                            <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}" Value="True"/>
+                            <Condition Binding="{Binding ShowKeyboardFocus, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="True"/>
+                        </MultiDataTrigger.Conditions>
+                        <Setter TargetName="ButtonSurface" Property="Opacity" Value="1"/>
+                        <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="{DynamicResource PanelForeground}"/>
+                        <Setter TargetName="ButtonSurface" Property="BorderThickness" Value="1"/>
+                    </MultiDataTrigger>
+                    <Trigger Property="IsPressed" Value="True"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.65"/></Trigger>
+                    <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
+                        <Setter TargetName="ButtonSurface" Property="Opacity" Value="1"/>
+                    </DataTrigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.4"/></Trigger>
+                    <Trigger Property="Tag" Value="pending"><Setter TargetName="ButtonSurface" Property="Opacity" Value="1"/></Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
         <Style x:Key="ProgressButton" TargetType="RepeatButton">
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton">
