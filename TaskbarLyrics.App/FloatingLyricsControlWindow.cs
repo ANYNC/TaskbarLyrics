@@ -4,8 +4,10 @@ using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using TaskbarLyrics.Core.Models;
 using TaskbarLyrics.Core.Services;
+using TaskbarLyrics.Core.Utilities;
 using Color = System.Windows.Media.Color;
 using SystemColors = System.Windows.SystemColors;
 using Point = System.Windows.Point;
@@ -26,6 +28,11 @@ internal partial class FloatingLyricsControlWindow : Window
     private readonly Action<MediaHotkeyAction> _execute;
     private readonly Action<TimeSpan> _seek;
     private readonly TimeProvider _timeProvider;
+    private readonly PlayerExtensionController? _extensions;
+    private DateTimeOffset _suppressSyntheticFocusUntil;
+    private MediaHotkeyBinding? _suppressedSyntheticBinding;
+    private bool _extensionsVisible;
+    private bool _lastExtensionsStateVisible;
     private string _trackIdentity = string.Empty;
     private string _seekIdentity = string.Empty;
     private TimeSpan _duration;
@@ -36,8 +43,11 @@ internal partial class FloatingLyricsControlWindow : Window
     internal bool IsClosed { get; private set; }
     internal bool KeepOpenForKeyboard { get; private set; }
     internal bool IsPanelVisible { get; private set; }
+    internal bool HasVisiblePlayerExtensions => _extensions?.State.IsVisible == true;
+    internal Action<string>? OpenPlayerSettings { private get; set; }
     internal event EventHandler? Dismissed;
     internal event EventHandler? DragRequested;
+    internal event EventHandler? ExtensionsVisibilityChanged;
     private Point? _gripPress;
 
     private void OnGripPressed(object sender, MouseButtonEventArgs e)
@@ -72,7 +82,7 @@ internal partial class FloatingLyricsControlWindow : Window
     }
 
     internal FloatingLyricsControlWindow(Action<MediaHotkeyAction> execute, Action<TimeSpan> seek,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null, PlayerExtensionController? extensions = null)
     {
         InitializeComponent();
         var fontFolder = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts") + Path.DirectorySeparatorChar);
@@ -80,6 +90,13 @@ internal partial class FloatingLyricsControlWindow : Window
         _execute = execute;
         _seek = seek;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _extensions = extensions;
+        if (_extensions is not null)
+        {
+            _extensions.Changed += OnExtensionsChanged;
+            _lastExtensionsStateVisible = _extensions.State.IsVisible;
+            PaintPlayerExtensions();
+        }
         SourceInitialized += OnSourceInitialized;
         PreviewKeyDown += OnPreviewKeyDown;
         PreviewMouseDown += OnPreviewMouseDown;
@@ -139,19 +156,37 @@ internal partial class FloatingLyricsControlWindow : Window
         Resources["PanelLine"] = _highContrast ? SystemColors.WindowTextBrush : new SolidColorBrush(light ? Color.FromRgb(186, 188, 192) : Color.FromRgb(98, 101, 106));
         Resources["PanelButton"] = _highContrast ? SystemColors.HighlightBrush : new SolidColorBrush(light ? Color.FromRgb(41, 45, 52) : Color.FromRgb(238, 241, 245));
         Resources["PanelButtonText"] = _highContrast ? SystemColors.HighlightTextBrush : new SolidColorBrush(light ? Colors.White : Color.FromRgb(32, 33, 36));
+        PaintPlayerExtensions();
     }
 
-    internal void Prepare(Window owner, FloatingLyricsPanelPlacement placement, double scale, bool playbackControls = true)
+    internal void Prepare(Window owner, FloatingLyricsPanelPlacement placement, double scale,
+        bool playbackControls = true, bool playerExtensions = false)
     {
         if (IsClosed) return;
         Owner = owner;
         Topmost = owner.Topmost;
         KeepOpenForKeyboard = false;
         var narrow = playbackControls && placement.Bounds.Width / scale < 220;
+        var showExtensions = playbackControls && playerExtensions && HasVisiblePlayerExtensions;
         Actions.Visibility = SeekSlider.Visibility = ElapsedText.Visibility = DurationText.Visibility =
             playbackControls ? Visibility.Visible : Visibility.Collapsed;
         SeekRow.Height = new GridLength(playbackControls ? 16 : 0);
-        TimeRow.Height = new GridLength(playbackControls ? 14 : 0);
+        TimeRow.Height = new GridLength(!playbackControls ? 0 : showExtensions && !narrow ? 24 : 14);
+        ExtensionsRow.Height = new GridLength(showExtensions && narrow ? 30 : 0);
+        PlayerExtensions.Visibility = showExtensions ? Visibility.Visible : Visibility.Collapsed;
+        if (showExtensions)
+        {
+            System.Windows.Controls.Grid.SetRow(PlayerExtensions, narrow ? 4 : 3);
+            PlayerExtensions.HorizontalAlignment = narrow ? System.Windows.HorizontalAlignment.Stretch : System.Windows.HorizontalAlignment.Center;
+            PlayerExtensions.Margin = narrow ? new Thickness(0, 4, 0, 0) : new Thickness(0);
+            var buttonWidth = narrow ? double.NaN : 28;
+            var buttonHeight = narrow ? 26 : 22;
+            foreach (var button in new[] { OpenPlayerButton, FavoriteStatus, PlaybackOrderButton, OpenPlayerSettingsButton })
+            {
+                button.Width = buttonWidth;
+                button.Height = buttonHeight;
+            }
+        }
         System.Windows.Controls.Grid.SetRow(Actions, narrow ? 1 : 0);
         System.Windows.Controls.Grid.SetColumn(Actions, narrow ? 0 : 1);
         System.Windows.Controls.Grid.SetColumnSpan(Actions, narrow ? 2 : 1);
@@ -179,7 +214,16 @@ internal partial class FloatingLyricsControlWindow : Window
         var handle = new WindowInteropHelper(this).Handle;
         if (handle != IntPtr.Zero) NativeWindowInteraction.SetClickThrough(handle, enabled: !visible);
         VisualRoot.IsHitTestVisible = visible;
-        foreach (var control in new System.Windows.Controls.Control[] { PlayButton, PreviousButton, NextButton, SeekSlider }) control.IsTabStop = visible;
+        foreach (var control in new System.Windows.Controls.Control[]
+        {
+            PlayButton, PreviousButton, NextButton, SeekSlider,
+            OpenPlayerButton, FavoriteStatus, PlaybackOrderButton, OpenPlayerSettingsButton
+        }) control.IsTabStop = visible;
+        if (_extensionsVisible != visible)
+        {
+            _extensionsVisible = visible;
+            _extensions?.SetVisible(visible);
+        }
         if (!visible)
         {
             _gripPress = null;
@@ -273,11 +317,15 @@ internal partial class FloatingLyricsControlWindow : Window
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (!IsPanelVisible) return;
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            Dismissed?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+        if (IsSuppressedSyntheticFavoriteKey(e.Key)) return;
         ShowKeyboardFocus = true;
         KeepOpenForKeyboard = true;
-        if (e.Key != Key.Escape) return;
-        e.Handled = true;
-        Dismissed?.Invoke(this, EventArgs.Empty);
     }
     private void OnMouseMove(object sender, System.Windows.Input.MouseEventArgs e) => KeepOpenForKeyboard = false;
     private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e) => ShowKeyboardFocus = false;
@@ -287,9 +335,100 @@ internal partial class FloatingLyricsControlWindow : Window
         TaskbarPlacementService.ApplyToolWindowStyle(handle);
         NativeWindowInteraction.SetClickThrough(handle, enabled: !IsPanelVisible);
     }
+
+    private void OnExtensionsChanged()
+    {
+        if (IsClosed) return;
+        PaintPlayerExtensions();
+        var visible = HasVisiblePlayerExtensions;
+        if (_lastExtensionsStateVisible != visible)
+        {
+            _lastExtensionsStateVisible = visible;
+            ExtensionsVisibilityChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void PaintPlayerExtensions()
+    {
+        if (IsClosed || _extensions is null) return;
+        var state = _extensions.State;
+        PlayerExtensionPanelRenderer.ApplyVisibility(state, OpenPlayerButton, PlaybackOrderButton, FavoriteStatus);
+        PlayerExtensionPanelRenderer.PaintOpenApp(state, OpenPlayerButton, OpenPlayerIcon);
+        PlayerExtensionPanelRenderer.PaintPlaybackOrder(state, PlaybackOrderButton, PlaybackOrderIcon);
+        PlayerExtensionPanelRenderer.PaintFavorite(state, this, FavoriteStatus, FavoriteHeart);
+    }
+
+    private void OnOpenPlayer(object sender, RoutedEventArgs e)
+    {
+        if (!IsPanelVisible || !OpenPlayerButton.IsEnabled || _extensions is null) return;
+        AutomationProperties.SetName(OpenPlayerButton, Text.T("UI_OpenApp"));
+        TaskObserver.Observe(OpenPlayerAsync(), "floating open player");
+    }
+
+    private async Task OpenPlayerAsync()
+    {
+        if (_extensions is null) return;
+        var opened = await _extensions.OpenAppAsync();
+        if (!IsPanelVisible || IsClosed) return;
+        if (opened == true) Dismissed?.Invoke(this, EventArgs.Empty);
+        else if (opened == false) AutomationProperties.SetName(OpenPlayerButton, Text.T("UI_OpenPlayerUnavailable"));
+    }
+
+    private void OnPlaybackOrderClick(object sender, RoutedEventArgs e)
+    {
+        if (IsPanelVisible && PlaybackOrderButton.IsEnabled && _extensions is not null)
+            TaskObserver.Observe(_extensions.CycleOrderAsync(), "floating playback mode command");
+    }
+
+    private void OnFavoriteClick(object sender, RoutedEventArgs e)
+    {
+        if (!IsPanelVisible || !FavoriteStatus.IsEnabled || _extensions is null) return;
+        var pointer = !ShowKeyboardFocus;
+        TaskObserver.Observe(_extensions.ToggleFavoriteAsync(async (binding, cancellationToken) =>
+        {
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (pointer && binding is { } shortcut)
+            {
+                _suppressedSyntheticBinding = shortcut;
+                _suppressSyntheticFocusUntil = _timeProvider.GetUtcNow().AddMilliseconds(250);
+            }
+        }), "floating favorite command");
+    }
+
+    private void OnOpenPlayerSettings(object sender, RoutedEventArgs e)
+    {
+        if (!IsPanelVisible || _extensions is null || !_extensions.State.IsVisible ||
+            _extensions.State.SettingsSourceId is not { } id || OpenPlayerSettings is not { } open) return;
+        Dismissed?.Invoke(this, EventArgs.Empty);
+        open(id);
+    }
+
+    private bool IsSuppressedSyntheticFavoriteKey(Key key)
+    {
+        if (ShowKeyboardFocus || _suppressedSyntheticBinding is not { } binding) return false;
+        if (_timeProvider.GetUtcNow() > _suppressSyntheticFocusUntil)
+        {
+            _suppressedSyntheticBinding = null;
+            return false;
+        }
+        var virtualKey = KeyInterop.VirtualKeyFromKey(key);
+        if (virtualKey == binding.VirtualKey) return true;
+        return key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.System;
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         IsClosed = true;
+        if (_extensions is not null)
+        {
+            _extensions.Changed -= OnExtensionsChanged;
+            if (_extensionsVisible)
+            {
+                _extensionsVisible = false;
+                _extensions.SetVisible(false);
+            }
+        }
         SourceInitialized -= OnSourceInitialized;
         PreviewKeyDown -= OnPreviewKeyDown;
         PreviewMouseDown -= OnPreviewMouseDown;

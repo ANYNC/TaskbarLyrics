@@ -35,6 +35,10 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
   const favoriteLabel = t("UI_PlayerFavoriteBinding");
   const globalEnabled = settings?.showPlayerExtensions === true;
   const isFloating = settings?.useFloatingWindow === true;
+  const panelEnabled = isFloating
+    ? settings?.enableFloatingControlPanel !== false
+    : settings?.enableControlPanel === true;
+  const activeInPanel = globalEnabled && panelEnabled;
 
   const focusRecorder = () => {
     requestAnimationFrame(() => recorderRef.current?.focus({ preventScroll: true }));
@@ -74,11 +78,9 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
     setActivePage("displayArea", { focusPlayerExtensions: true });
   };
 
-  const statusDescription = isFloating
-    ? t("UI_PlayerExtensionsTaskbarOnly")
-    : globalEnabled
-      ? t("UI_PlayerExtensionsEnabledInPanel")
-      : t("UI_PlayerExtensionsGlobalSetting");
+  const statusDescription = activeInPanel
+    ? t("UI_PlayerExtensionsEnabledInPanel")
+    : t("UI_PlayerExtensionsGlobalSetting");
 
   return (
     <section
@@ -92,17 +94,17 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
             <span
               className={cn(
                 "inline-flex shrink-0 items-center gap-1 text-[11px] leading-none font-medium",
-                globalEnabled && !isFloating ? "text-[var(--success)]" : "text-muted-foreground"
+                activeInPanel ? "text-[var(--success)]" : "text-muted-foreground"
               )}
             >
               <span
                 aria-hidden="true"
                 className={cn(
                   "size-1.5 rounded-full",
-                  globalEnabled && !isFloating ? "bg-[var(--success)]" : "bg-muted-foreground/60"
+                  activeInPanel ? "bg-[var(--success)]" : "bg-muted-foreground/60"
                 )}
               />
-              <span>{globalEnabled ? t("UI_Enabled") : t("UI_Off")}</span>
+              <span>{activeInPanel ? t("UI_Enabled") : t("UI_Off")}</span>
             </span>
           </div>
           <Button
@@ -112,7 +114,7 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
             className="h-6 shrink-0 gap-0.5 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
             onClick={navigateToDisplayArea}
           >
-            <span>{!globalEnabled && !isFloating ? t("UI_GoToEnable") : t("UI_GoToSettings")}</span>
+            <span>{!activeInPanel ? t("UI_GoToEnable") : t("UI_GoToSettings")}</span>
             <ChevronRight className="size-3.5" aria-hidden="true" />
           </Button>
         </div>

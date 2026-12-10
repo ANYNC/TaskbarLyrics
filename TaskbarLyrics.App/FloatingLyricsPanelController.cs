@@ -33,6 +33,7 @@ internal sealed class FloatingLyricsPanelController : IDisposable
         internal double Scale;
         internal bool HighContrast;
         internal bool Topmost;
+        internal bool PlayerExtensions;
         internal Func<Rect>? CoverBounds;
         internal Action<bool, bool>? LockChanged;
         internal bool Locked;
@@ -47,6 +48,7 @@ internal sealed class FloatingLyricsPanelController : IDisposable
     private readonly DispatcherTimer _timer;
     private readonly Func<FloatingLyricsControlWindow> _create;
     private readonly Func<(System.Windows.Point Position, IntPtr Root)?> _readPointer;
+    private readonly Func<bool>? _hasPlayerExtensions;
     private FloatingMaterialCompositor? _context;
     private Target? _candidate;
     private Target? _active;
@@ -69,10 +71,12 @@ internal sealed class FloatingLyricsPanelController : IDisposable
     private Rect _sizeOriginalBounds;
 
     internal FloatingLyricsPanelController(Dispatcher dispatcher, Func<FloatingLyricsControlWindow> create,
-        Func<(System.Windows.Point Position, IntPtr Root)?>? readPointer = null)
+        Func<(System.Windows.Point Position, IntPtr Root)?>? readPointer = null,
+        Func<bool>? hasPlayerExtensions = null)
     {
         _create = create;
         _readPointer = readPointer ?? ReadPointer;
+        _hasPlayerExtensions = hasPlayerExtensions;
         _timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromMilliseconds(50) };
         _timer.Tick += Tick;
     }
@@ -281,6 +285,29 @@ internal sealed class FloatingLyricsPanelController : IDisposable
             }
         }
     }
+
+    private void PanelExtensionsVisibilityChanged(object? sender, EventArgs e)
+    {
+        if (!_enabled) return;
+        foreach (var target in _targets)
+        {
+            if (target.Panel == sender)
+            {
+                target.LyricsBounds = Rect.Empty;
+                Prepare(target, keepOpen: true);
+            }
+        }
+    }
+
+    internal void RefreshLayout()
+    {
+        if (!_enabled) return;
+        foreach (var target in _targets)
+        {
+            target.LyricsBounds = Rect.Empty;
+            Prepare(target, keepOpen: true);
+        }
+    }
     private void TargetClosed(object? sender, EventArgs e)
     {
         if (sender is not Window window) return;
@@ -390,8 +417,10 @@ internal sealed class FloatingLyricsPanelController : IDisposable
         var workArea = new Rect(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top);
         try
         {
+            var showExtensions = ShowPlaybackControls && (_hasPlayerExtensions?.Invoke() ?? target.Panel?.HasVisiblePlayerExtensions == true);
             if (target.Material is not null && target.LyricsBounds == bounds &&
-                target.Scale == scale && target.WorkArea == workArea && target.HighContrast == SystemParameters.HighContrast)
+                target.Scale == scale && target.WorkArea == workArea && target.HighContrast == SystemParameters.HighContrast &&
+                target.PlayerExtensions == showExtensions)
             {
                 if (target.Topmost != target.Window.Topmost)
                 {
@@ -408,9 +437,9 @@ internal sealed class FloatingLyricsPanelController : IDisposable
             if (_active == target && !remainVisible) Close(immediate: true);
             if (target.Material is not null && target.HighContrast != SystemParameters.HighContrast) Release(target);
             var placement = _dragging == target
-                ? FloatingLyricsPanelPlacement.Follow(bounds, target.Above, scale, ShowPlaybackControls)
-                : FloatingLyricsPanelPlacement.Place(bounds, workArea, scale, ShowPlaybackControls);
-            var requiredHeight = FloatingLyricsPanelPlacement.GetHeight(bounds.Width / scale, ShowPlaybackControls) * scale;
+                ? FloatingLyricsPanelPlacement.Follow(bounds, target.Above, scale, ShowPlaybackControls, showExtensions)
+                : FloatingLyricsPanelPlacement.Place(bounds, workArea, scale, ShowPlaybackControls, showExtensions);
+            var requiredHeight = FloatingLyricsPanelPlacement.GetHeight(bounds.Width / scale, ShowPlaybackControls, showExtensions) * scale;
             target.CanExpand = !target.Locked && placement.Bounds.Height >= requiredHeight;
             if (!target.CanExpand && remainVisible)
             {
@@ -423,10 +452,11 @@ internal sealed class FloatingLyricsPanelController : IDisposable
             {
                 target.Panel = _create();
                 target.Panel.DragRequested += PanelDragRequested;
+                target.Panel.ExtensionsVisibilityChanged += PanelExtensionsVisibilityChanged;
             }
             if (target.CanExpand)
             {
-                target.Panel!.Prepare(target.Window, placement, scale, ShowPlaybackControls);
+                target.Panel!.Prepare(target.Window, placement, scale, ShowPlaybackControls, showExtensions);
                 target.Panel.SetPanelVisible(remainVisible, immediate: true);
             }
             target.LyricsBounds = bounds;
@@ -437,6 +467,7 @@ internal sealed class FloatingLyricsPanelController : IDisposable
             target.Scale = scale;
             target.HighContrast = SystemParameters.HighContrast;
             target.Topmost = target.Window.Topmost;
+            target.PlayerExtensions = showExtensions;
             ApplyPalette(target);
             target.MaterialBounds = Rect.Empty;
             UpdateMaterial(target);
@@ -635,7 +666,11 @@ internal sealed class FloatingLyricsPanelController : IDisposable
         target.Panel?.SetPanelVisible(false, immediate: true);
         target.Material?.Dispose(); target.Material = null;
         target.BackgroundSampler?.ResumeAfterPanel();
-        if (target.Panel is not null) target.Panel.DragRequested -= PanelDragRequested;
+        if (target.Panel is not null)
+        {
+            target.Panel.DragRequested -= PanelDragRequested;
+            target.Panel.ExtensionsVisibilityChanged -= PanelExtensionsVisibilityChanged;
+        }
         target.Panel?.Close(); target.Panel = null;
         target.ResizeGrip?.Close(); target.ResizeGrip = null;
         target.LyricsBounds = Rect.Empty; target.CardBounds = Rect.Empty; target.MaterialBounds = Rect.Empty;

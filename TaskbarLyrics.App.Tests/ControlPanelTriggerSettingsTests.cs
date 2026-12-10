@@ -129,4 +129,23 @@ public sealed class ControlPanelTriggerSettingsTests
         Assert.Contains("\"controlPanelTriggerMethod\":\"Hover\"", script);
         Assert.Contains("\"controlPanelTriggerLyrics\":true", script);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BothDisplayModesApplyPlayerExtensionChangesImmediately(bool floating)
+    {
+        var current = new AppSettings { UseFloatingWindow = floating };
+        var toggled = current.Clone();
+        toggled.ShowPlayerExtensions = true;
+        var toggleChanges = AppSettingsChangeSet.Create(current, toggled);
+        Assert.True(toggleChanges.VisualStyleChanged);
+        Assert.True(toggleChanges.RequiresLyricsWindowApply);
+
+        var shortcutChanged = current.Clone();
+        shortcutChanged.NeteaseFavoriteShortcut = "Ctrl+Shift+K";
+        var shortcutChanges = AppSettingsChangeSet.Create(current, shortcutChanged);
+        Assert.True(shortcutChanges.VisualStyleChanged);
+        Assert.True(shortcutChanges.RequiresLyricsWindowApply);
+    }
 }

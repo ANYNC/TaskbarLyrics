@@ -462,6 +462,75 @@ public sealed partial class FloatingPanelInputTests
     }
 
     [Fact]
+    public void FloatingControlPanelPlacesExtensionsInlineWhenWideWrapsWhenNarrowAndRespectsControlsToggle()
+    {
+        Assert.Equal(106, FloatingLyricsPanelPlacement.GetHeight(420, playbackControls: true, playerExtensions: true));
+        Assert.Equal(106, FloatingLyricsPanelPlacement.GetHeight(220, playbackControls: true, playerExtensions: true));
+        Assert.Equal(158, FloatingLyricsPanelPlacement.GetHeight(219, playbackControls: true, playerExtensions: true));
+        Assert.Equal(56, FloatingLyricsPanelPlacement.GetHeight(420, playbackControls: false, playerExtensions: true));
+
+        RunSta(() =>
+        {
+            var actions = new StubExtensionActions();
+            var registry = new PlayerExtensionRegistry([
+                new TestExtensionAdapter(actions),
+                new TestExtensionAdapter(actions, supportsFavorite: false, sourceApp: "Spotify", settingsSourceId: "spotify")
+            ]);
+            using var controller = new PlayerExtensionController(registry);
+            controller.Configure(new AppSettings { UseFloatingWindow = true, EnableFloatingControlPanel = true, ShowPlayerExtensions = true });
+            controller.Update(ExtensionContext(ExtensionTrack("Spotify"), PlaybackOrder.RepeatList, true, true));
+
+            var owner = new Window { Width = 420, Height = 60, ShowInTaskbar = false, WindowStyle = WindowStyle.None };
+            var panel = new FloatingLyricsControlWindow(_ => { }, _ => { }, extensions: controller);
+            string? openedSettings = null;
+            var dismissed = 0;
+            panel.OpenPlayerSettings = id => openedSettings = id;
+            panel.Dismissed += (_, _) => dismissed++;
+            try
+            {
+                owner.Show();
+                var wide = new FloatingLyricsPanelPlacement(new Rect(0, 60, 420, 106), Above: false);
+                panel.Prepare(owner, wide, 1.0, playbackControls: true, playerExtensions: true);
+                panel.SetPanelVisible(true, immediate: true);
+
+                var extBar = (FrameworkElement)panel.FindName("PlayerExtensions");
+                var timeRow = (RowDefinition)panel.FindName("TimeRow");
+                var extRow = (RowDefinition)panel.FindName("ExtensionsRow");
+                var favorite = (Button)panel.FindName("FavoriteStatus");
+                var heart = Assert.IsType<System.Windows.Shapes.Path>(panel.FindName("FavoriteHeart"));
+
+                Assert.Equal(Visibility.Visible, extBar.Visibility);
+                Assert.Equal(3, Grid.GetRow(extBar));
+                Assert.Equal(24, timeRow.Height.Value);
+                Assert.Equal(0, extRow.Height.Value);
+                Assert.Equal(Visibility.Visible, favorite.Visibility);
+                Assert.False(favorite.IsEnabled);
+                Assert.Null(heart.Fill);
+                Assert.NotNull(heart.Stroke);
+
+                var narrow = new FloatingLyricsPanelPlacement(new Rect(0, 60, 180, 158), Above: false);
+                panel.Prepare(owner, narrow, 1.0, playbackControls: true, playerExtensions: true);
+                Assert.Equal(4, Grid.GetRow(extBar));
+                Assert.Equal(14, timeRow.Height.Value);
+                Assert.Equal(30, extRow.Height.Value);
+                Assert.Equal(HorizontalAlignment.Stretch, extBar.HorizontalAlignment);
+
+                ((Button)panel.FindName("OpenPlayerSettingsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal("spotify", openedSettings);
+                Assert.Equal(1, dismissed);
+
+                controller.Configure(new AppSettings { UseFloatingWindow = true, EnableFloatingControlPanel = false, ShowPlayerExtensions = true });
+                Assert.False(controller.State.IsVisible);
+            }
+            finally
+            {
+                panel.Close();
+                owner.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void NetEaseActionsCanBeHiddenIndependentlyAndAllOffCollapsesTheRail()
     {
         RunSta(() =>

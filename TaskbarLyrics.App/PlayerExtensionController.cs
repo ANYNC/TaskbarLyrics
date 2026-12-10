@@ -209,7 +209,7 @@ internal sealed class PlayerExtensionController(
 
     private void UpdateCapabilities()
     {
-        var enabled = _settings.ShowPlayerExtensions && !_settings.UseFloatingWindow;
+        var enabled = _settings.ShowPlayerExtensions && (!_settings.UseFloatingWindow || _settings.EnableFloatingControlPanel);
         var showOpen = enabled && IsEnabled(_adapter?.OpenApp);
         var showOrder = enabled && IsEnabled(_adapter?.PlaybackOrder);
         var showFavorite = enabled && IsEnabled(_adapter?.Favorite);

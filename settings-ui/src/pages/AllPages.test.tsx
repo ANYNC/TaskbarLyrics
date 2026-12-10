@@ -982,6 +982,28 @@ describe("shadcn/ui Settings Pages Integration", () => {
     const adaptiveTrigger = screen.getByRole("button", { name: /UI_OpenCustomColorPicker/i });
     expect(adaptiveTrigger).toBeDisabled();
     expect(adaptiveTrigger).toHaveTextContent("自动检测");
+
+    // Floating mode exposes the shared Player Extensions switch and disables it when floating controls are off.
+    const floatingExtSwitch = screen.getByRole("switch", { name: "UI_PlayerExtensions" });
+    expect(floatingExtSwitch).toBeEnabled();
+    await user.click(floatingExtSwitch);
+    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "showPlayerExtensions", value: true } });
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            useFloatingWindow: true,
+            enableFloatingControlPanel: false,
+            showPlayerExtensions: true,
+          },
+          fonts: [{ value: "Microsoft YaHei UI", label: "Microsoft YaHei UI" }],
+        },
+      });
+    });
+    expect(screen.getByRole("switch", { name: "UI_PlayerExtensions" })).toBeDisabled();
   });
 
   it("supports prefilled custom query editing, track-switch guard, and score threshold on LyricDiagnosticsPage", async () => {
