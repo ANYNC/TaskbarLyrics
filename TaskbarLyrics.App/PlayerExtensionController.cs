@@ -6,6 +6,7 @@ namespace TaskbarLyrics.App;
 
 internal sealed record PlayerExtensionViewState(
     string? SettingsSourceId, bool ShowOpenApp, bool ShowPlaybackOrder, bool ShowFavorite,
+    bool OpenAppSupported, bool PlaybackOrderSupported, bool FavoriteSupported,
     bool CanOpenApp, bool CanChangeOrder, bool CanToggleFavorite, bool MissingFavoriteShortcut,
     PlaybackOrder? Order, bool OrderPending, bool OrderFailed,
     FavoriteStatus Favorite, bool FavoritePending, string? FavoriteFeedbackKey)
@@ -43,7 +44,7 @@ internal sealed class PlayerExtensionController(
     private CancellationTokenSource? _openCommand;
 
     internal PlayerExtensionViewState State { get; private set; } = new(
-        null, false, false, false, false, false, false, false, null, false, false, FavoriteStatus.Unknown, false, null);
+        null, false, false, false, false, false, false, false, false, false, false, null, false, false, FavoriteStatus.Unknown, false, null);
 
     internal event Action? Changed;
 
@@ -308,6 +309,7 @@ internal sealed class PlayerExtensionController(
         var hasSession = !string.IsNullOrEmpty(_context?.SessionSourceId);
         var missingShortcut = _showFavorite && _adapter?.FavoriteShortcut is not null && _shortcut is null;
         var next = new PlayerExtensionViewState(_adapter?.SettingsSourceId, _showOpen, _showOrder, _showFavorite,
+            _adapter?.OpenApp is not null, _adapter?.PlaybackOrder is not null, _adapter?.Favorite is not null,
             _showOpen && _openCommand is null,
             _showOrder && hasSession && _context?.CanChangeOrder == true && _pendingOrder is null && _orderCommand is null,
             _showFavorite && hasSession && !missingShortcut && !_favorite.IsPending,
