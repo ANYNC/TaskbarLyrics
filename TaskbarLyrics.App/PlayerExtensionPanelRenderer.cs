@@ -103,13 +103,20 @@ internal static class PlayerExtensionPanelRenderer
         }
 
         heart.Data = FavoriteHeartIcon;
-        heart.Stroke = null;
         var liked = state.Favorite == FavoriteState.Liked;
-        button.Tag = state.FavoritePending ? "pending" : null;
+        button.Tag = state.FavoritePending ? "pending" : liked ? "accent" : null;
         button.IsEnabled = state.CanToggleFavorite;
-        heart.Fill = SystemParameters.HighContrast
-            ? (liked ? SystemColors.WindowTextBrush : SystemColors.GrayTextBrush)
-            : liked ? FavoriteLikedBrush : (System.Windows.Media.Brush)host.FindResource("PanelSubtle");
+        if (liked)
+        {
+            var likedBrush = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : FavoriteLikedBrush;
+            heart.Fill = likedBrush;
+            heart.Stroke = likedBrush;
+        }
+        else
+        {
+            heart.Fill = null;
+            ApplyStroke(heart, unsupported: state.Favorite == FavoriteState.Unknown);
+        }
         heart.Opacity = state.Favorite == FavoriteState.Unknown && !SystemParameters.HighContrast ? 0.65 : 1;
         var description = Text.T(state.Favorite switch
         {

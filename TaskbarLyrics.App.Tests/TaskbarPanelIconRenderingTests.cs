@@ -108,8 +108,8 @@ public sealed partial class FloatingPanelInputTests
             Assert.True(order.IsEnabled);
             Assert.Null(order.ContextMenu);
             Assert.False(favorite.IsEnabled);
-            Assert.Null(heart.Stroke);
-            var unknownColor = Assert.IsType<SolidColorBrush>(heart.Fill).Color;
+            Assert.Null(heart.Fill);
+            Assert.NotNull(heart.Stroke);
             var unknownOpacity = heart.Opacity;
             panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
             actions.Status = FavoriteStatus.Liked;
@@ -119,11 +119,13 @@ public sealed partial class FloatingPanelInputTests
             Assert.Contains(Text.T("UI_PlayerFavoriteCached"), AutomationProperties.GetName(favorite));
             actions.Status = FavoriteStatus.NotLiked;
             controller.SetVisible(true);
-            Assert.Equal(unknownColor, Assert.IsType<SolidColorBrush>(heart.Fill).Color);
+            Assert.Null(heart.Fill);
+            Assert.NotNull(heart.Stroke);
             Assert.Contains(Text.T("UI_PlayerFavoriteNotLiked"), AutomationProperties.GetName(favorite));
             if (!SystemParameters.HighContrast) Assert.True(heart.Opacity > unknownOpacity);
             actions.Status = FavoriteStatus.Unknown;
             controller.SetVisible(true);
+            Assert.Null(heart.Fill);
             Assert.Contains(Text.T("UI_PlayerFavoriteUnknown"), AutomationProperties.GetName(favorite));
 
             panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
@@ -444,8 +446,8 @@ public sealed partial class FloatingPanelInputTests
             Assert.Same(supportedOpenData, openIcon.Data);
             Assert.True(favoriteButton.IsEnabled);
             Assert.Same(supportedHeartData, heartIcon.Data);
-            Assert.NotNull(heartIcon.Fill);
-            Assert.Null(heartIcon.Stroke);
+            Assert.Null(heartIcon.Fill);
+            Assert.NotNull(heartIcon.Stroke);
             Assert.Equal(Visibility.Visible, orderButton.Visibility);
             Assert.False(orderButton.IsEnabled);
             Assert.NotSame(supportedOrderData, orderIcon.Data);
@@ -468,20 +470,20 @@ public sealed partial class FloatingPanelInputTests
         var centerCard = new Rect(700, 400, 420, 150);
         var rightRail = FloatingLyricsPanelPlacement.PlaceExtensionRail(centerCard, workArea, 1.0);
         Assert.False(rightRail.OnLeft);
-        Assert.Equal(new Rect(1128, 400, 40, 150), rightRail.RailBounds);
+        Assert.Equal(new Rect(1128, 400, 46, 150), rightRail.RailBounds);
         Assert.Equal(new Rect(1120, 400, 8, 150), rightRail.BridgeBounds);
 
         var rightEdgeCard = new Rect(1490, 400, 420, 150);
         var flippedRail = FloatingLyricsPanelPlacement.PlaceExtensionRail(rightEdgeCard, workArea, 1.0);
         Assert.True(flippedRail.OnLeft);
-        Assert.Equal(new Rect(1442, 400, 40, 150), flippedRail.RailBounds);
+        Assert.Equal(new Rect(1436, 400, 46, 150), flippedRail.RailBounds);
         Assert.Equal(new Rect(1482, 400, 8, 150), flippedRail.BridgeBounds);
 
         var shortCard = new Rect(700, 400, 420, 110);
         var minHeightRail = FloatingLyricsPanelPlacement.PlaceExtensionRail(shortCard, workArea, 1.0);
-        Assert.Equal(new Rect(1128, 400, 40, 124), minHeightRail.RailBounds);
+        Assert.Equal(new Rect(1128, 400, 46, 146), minHeightRail.RailBounds);
 
-        // With extensions enabled in floating mode, lyrics scale clamps so DesiredWindowHeight + 96 >= 124 without stretching the control panel.
+        // With extensions enabled in floating mode, lyrics scale clamps so DesiredWindowHeight + 96 >= 146 without stretching the control panel.
         var clampedSettings = new AppSettings
         {
             UseFloatingWindow = true,
@@ -541,6 +543,11 @@ public sealed partial class FloatingPanelInputTests
                 Assert.True(orderButton.IsEnabled);
                 Assert.Equal(Visibility.Visible, favorite.Visibility);
                 Assert.False(favorite.IsEnabled);
+                rail.UpdateLayout();
+                var openSurface = Assert.IsType<Border>(openButton.Template.FindName("ButtonSurface", openButton));
+                var favoriteSurface = Assert.IsType<Border>(favorite.Template.FindName("ButtonSurface", favorite));
+                Assert.Equal(SystemParameters.HighContrast ? 1.0 : 0.82, openSurface.Opacity, 3);
+                Assert.Equal(0.4, favoriteSurface.Opacity, 3);
                 Assert.Null(heart.Fill);
                 Assert.NotNull(heart.Stroke);
                 Assert.Contains(Text.T("UI_CapabilityUnsupported"), AutomationProperties.GetName(favorite));

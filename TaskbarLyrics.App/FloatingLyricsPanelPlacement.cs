@@ -9,8 +9,8 @@ internal readonly record struct FloatingLyricsPanelPlacement(Rect Bounds, bool A
     internal const double WideControlPanelHeight = 96;
     internal const double NarrowControlPanelHeight = 128;
     internal const double CompactControlPanelHeight = 56;
-    internal const double ExtensionRailWidth = 40;
-    internal const double ExtensionRailHeight = 124;
+    internal const double ExtensionRailWidth = 46;
+    internal const double ExtensionRailHeight = 146;
     internal const double ExtensionRailGap = 8;
     internal const double MinimumFloatingExtensionLyricsHeight = ExtensionRailHeight - WideControlPanelHeight;
 
