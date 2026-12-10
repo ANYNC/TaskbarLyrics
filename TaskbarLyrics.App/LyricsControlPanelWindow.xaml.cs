@@ -474,6 +474,8 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         Resources["PanelLine"] = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : new SolidColorBrush(light ? Color.FromRgb(186, 188, 192) : Color.FromRgb(98, 101, 106));
         Resources["PanelButton"] = SystemParameters.HighContrast ? SystemColors.HighlightBrush : new SolidColorBrush(light ? Color.FromRgb(41, 45, 52) : Color.FromRgb(238, 241, 245));
         Resources["PanelButtonText"] = SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : new SolidColorBrush(light ? Colors.White : Color.FromRgb(32, 33, 36));
+        PaintOpenApp();
+        PaintPlaybackOrder();
         PaintFavorite();
         _material?.Configure(light, _materialBrightness, _materialTintOpacity, _materialBlurAmount);
         _extensionMaterial?.Configure(light, _materialBrightness, _materialTintOpacity, _materialBlurAmount);

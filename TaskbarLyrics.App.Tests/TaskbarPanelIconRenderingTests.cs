@@ -274,17 +274,25 @@ public sealed partial class FloatingPanelInputTests
         return new LyricsControlPanelWindow(_ => { }, _ => { }, controller);
     }
 
-    private sealed class TestExtensionAdapter(StubExtensionActions actions, bool supportsFavorite = true) : IPlayerExtensionAdapter
+    private sealed class TestExtensionAdapter(
+        StubExtensionActions actions,
+        bool supportsFavorite = true,
+        bool supportsOpenApp = true,
+        bool supportsPlaybackOrder = true,
+        string? sourceApp = null,
+        string? settingsSourceId = null) : IPlayerExtensionAdapter
     {
         private readonly NeteasePlayerExtensionAdapter _settings = new();
-        public string SourceApp => supportsFavorite ? "Netease" : "Spotify";
-        public string SettingsSourceId => supportsFavorite ? "netease" : "spotify";
+        private bool IsFullDefault => supportsFavorite && supportsOpenApp && supportsPlaybackOrder && sourceApp is null;
+        public string SourceApp => sourceApp ?? (supportsFavorite ? "Netease" : "Spotify");
+        public string SettingsSourceId => settingsSourceId ?? (supportsFavorite ? "netease" : "spotify");
         public PlayerExtensionCapability<IOpenPlayerCapability>? OpenApp =>
-            new(_ => actions, supportsFavorite ? _settings.OpenApp?.Setting : null);
+            supportsOpenApp ? new(_ => actions, IsFullDefault ? _settings.OpenApp?.Setting : null) : null;
         public PlayerExtensionCapability<IPlaybackOrderCapability>? PlaybackOrder =>
-            new(_ => actions, supportsFavorite ? _settings.PlaybackOrder?.Setting : null);
-        public PlayerExtensionCapability<IFavoriteCapability>? Favorite => supportsFavorite ? new(_ => actions, _settings.Favorite?.Setting) : null;
-        public PlayerExtensionShortcut? FavoriteShortcut => supportsFavorite ? _settings.FavoriteShortcut : null;
+            supportsPlaybackOrder ? new(_ => actions, IsFullDefault ? _settings.PlaybackOrder?.Setting : null) : null;
+        public PlayerExtensionCapability<IFavoriteCapability>? Favorite =>
+            supportsFavorite ? new(_ => actions, IsFullDefault ? _settings.Favorite?.Setting : null) : null;
+        public PlayerExtensionShortcut? FavoriteShortcut => IsFullDefault ? _settings.FavoriteShortcut : null;
     }
 
     private sealed class StubExtensionActions(
@@ -376,9 +384,80 @@ public sealed partial class FloatingPanelInputTests
             panel.Show();
             Assert.Equal(Visibility.Visible, ((Button)panel.FindName("OpenPlayerButton")).Visibility);
             Assert.True(((Button)panel.FindName("PlaybackOrderButton")).IsEnabled);
-            Assert.Equal(Visibility.Collapsed, ((Button)panel.FindName("FavoriteStatus")).Visibility);
+            var favorite = (Button)panel.FindName("FavoriteStatus");
+            var heart = Assert.IsType<System.Windows.Shapes.Path>(panel.FindName("FavoriteHeart"));
+            Assert.Equal(Visibility.Visible, favorite.Visibility);
+            Assert.False(favorite.IsEnabled);
+            Assert.Null(heart.Fill);
+            Assert.NotNull(heart.Stroke);
+            Assert.Contains(Text.T("UI_CapabilityUnsupported"), AutomationProperties.GetName(favorite));
             ((Button)panel.FindName("OpenPlayerSettingsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal("spotify", opened);
+        });
+    }
+
+    [Fact]
+    public void UnsupportedCapabilitiesRenderDedicatedDisabledIconsAndRestoreWhenSwitchingBack()
+    {
+        RunSta(() =>
+        {
+            var actions = new StubExtensionActions();
+            var registry = new PlayerExtensionRegistry([
+                new TestExtensionAdapter(actions),
+                new TestExtensionAdapter(actions, supportsFavorite: false, supportsOpenApp: false, supportsPlaybackOrder: true,
+                    sourceApp: "OrderOnly", settingsSourceId: "orderonly"),
+                new TestExtensionAdapter(actions, supportsFavorite: true, supportsOpenApp: true, supportsPlaybackOrder: false,
+                    sourceApp: "NoOrder", settingsSourceId: "noorder")
+            ]);
+            using var panel = new LyricsControlPanelWindow(_ => { }, _ => { }, new PlayerExtensionController(registry));
+            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
+            var openButton = (Button)panel.FindName("OpenPlayerButton");
+            var openIcon = Assert.IsType<System.Windows.Shapes.Path>(panel.FindName("OpenPlayerIcon"));
+            var favoriteButton = (Button)panel.FindName("FavoriteStatus");
+            var heartIcon = Assert.IsType<System.Windows.Shapes.Path>(panel.FindName("FavoriteHeart"));
+            var orderButton = (Button)panel.FindName("PlaybackOrderButton");
+            var orderIcon = Assert.IsType<System.Windows.Shapes.Path>(panel.FindName("PlaybackOrderIcon"));
+
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack("Netease"), PlaybackOrder.RepeatList, true, true));
+            var supportedOpenData = openIcon.Data;
+            var supportedHeartData = heartIcon.Data;
+            var supportedOrderData = orderIcon.Data;
+            Assert.True(openButton.IsEnabled);
+            Assert.True(favoriteButton.IsEnabled);
+            Assert.True(orderButton.IsEnabled);
+
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack("OrderOnly"), PlaybackOrder.RepeatList, true, true));
+            Assert.Equal(Visibility.Visible, openButton.Visibility);
+            Assert.False(openButton.IsEnabled);
+            Assert.NotSame(supportedOpenData, openIcon.Data);
+            Assert.Contains(Text.T("UI_CapabilityUnsupported"), AutomationProperties.GetName(openButton));
+            Assert.Equal(Visibility.Visible, favoriteButton.Visibility);
+            Assert.False(favoriteButton.IsEnabled);
+            Assert.NotSame(supportedHeartData, heartIcon.Data);
+            Assert.Null(heartIcon.Fill);
+            Assert.NotNull(heartIcon.Stroke);
+            Assert.Contains(Text.T("UI_CapabilityUnsupported"), AutomationProperties.GetName(favoriteButton));
+            Assert.True(orderButton.IsEnabled);
+
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack("NoOrder"), PlaybackOrder.RepeatList, true, true));
+            Assert.True(openButton.IsEnabled);
+            Assert.Same(supportedOpenData, openIcon.Data);
+            Assert.True(favoriteButton.IsEnabled);
+            Assert.Same(supportedHeartData, heartIcon.Data);
+            Assert.NotNull(heartIcon.Fill);
+            Assert.Null(heartIcon.Stroke);
+            Assert.Equal(Visibility.Visible, orderButton.Visibility);
+            Assert.False(orderButton.IsEnabled);
+            Assert.NotSame(supportedOrderData, orderIcon.Data);
+            Assert.Contains(Text.T("UI_CapabilityUnsupported"), AutomationProperties.GetName(orderButton));
+
+            panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack("Netease"), PlaybackOrder.RepeatList, true, true));
+            Assert.True(openButton.IsEnabled);
+            Assert.True(favoriteButton.IsEnabled);
+            Assert.True(orderButton.IsEnabled);
+            Assert.Same(supportedOpenData, openIcon.Data);
+            Assert.Same(supportedHeartData, heartIcon.Data);
+            Assert.Same(supportedOrderData, orderIcon.Data);
         });
     }
 

@@ -74,14 +74,14 @@
       <Button x:Name="OpenPlayerButton" Height="28" Style="{StaticResource MediaButton}" Click="OnOpenPlayer"
               AutomationProperties.Name="{local:Translate Text='UI_OpenApp'}">
        <Viewbox Width="17" Height="17"><Canvas Width="24" Height="24">
-        <Path Stroke="{DynamicResource PanelForeground}" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+        <Path x:Name="OpenPlayerIcon" Stroke="{DynamicResource PanelForeground}" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
               Data="M4,4 H20 A2,2 0 0 1 22,6 V18 A2,2 0 0 1 20,20 H4 A2,2 0 0 1 2,18 V6 A2,2 0 0 1 4,4 Z M10,4 V8 M2,8 H22 M6,4 V8"/>
        </Canvas></Viewbox>
       </Button>
       <Button x:Name="FavoriteStatus" Height="28" Style="{StaticResource MediaButton}" Click="OnFavoriteClick"
               AutomationProperties.Name="{local:Translate Text='UI_PlayerFavoriteUnknown'}" IsEnabled="False">
        <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24">
-        <Path x:Name="FavoriteHeart" Fill="{DynamicResource PanelSubtle}"
+        <Path x:Name="FavoriteHeart" Fill="{DynamicResource PanelSubtle}" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
               Data="M19,14 C20.49,12.54 22,10.79 22,8.5 A5.5,5.5 0 0 0 16.5,3 C14.74,3 13.5,3.5 12,5 C10.5,3.5 9.26,3 7.5,3 A5.5,5.5 0 0 0 2,8.5 C2,10.8 3.5,12.55 5,14 L12,21 Z"/>
        </Canvas></Viewbox>
       </Button>
