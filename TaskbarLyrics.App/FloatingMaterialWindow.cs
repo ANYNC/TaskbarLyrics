@@ -32,6 +32,7 @@ internal sealed class FloatingMaterialWindow : IFloatingPanelMaterial
     private bool _visible;
     private bool _disposed;
     public IntPtr Handle => _source.Handle;
+    public IntPtr BottomHandle => _shadowWindow.Handle != IntPtr.Zero ? _shadowWindow.Handle : Handle;
     internal bool UsesBackdrop { get; }
 
     internal FloatingMaterialWindow(FloatingMaterialCompositor context)

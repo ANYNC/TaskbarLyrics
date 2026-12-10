@@ -125,7 +125,9 @@ internal readonly record struct AppSettingsChangeSet(
             current.CoverSize != next.CoverSize ||
             current.CoverGap != next.CoverGap ||
             current.CoverCornerRadius != next.CoverCornerRadius ||
-            current.GetLyricsLayoutScalePercent() != next.GetLyricsLayoutScalePercent();
+            current.GetLyricsLayoutScalePercent() != next.GetLyricsLayoutScalePercent() ||
+            (next.UseFloatingWindow && (current.ShowPlayerExtensions != next.ShowPlayerExtensions ||
+                current.EnableFloatingControlPanel != next.EnableFloatingControlPanel));
 
         var windowLayoutChanged = isInitialApplication ||
             current.GetWindowWidth() != next.GetWindowWidth() ||
