@@ -97,6 +97,15 @@ public sealed class FloatingWindowSizeTests
     }
 
     [Fact]
+    public void VerticalZoomStopsAtConfiguredMinimumScalePercent()
+    {
+        var gesture = new FloatingWindowSizeGesture(new(420, 100), new Point(), 1, 420, 1920, minScalePercent: 56);
+        var result = gesture.Calculate(new Point(0, 5000));
+        Assert.Equal(56, result.ScalePercent);
+        Assert.Equal(420, result.Width);
+    }
+
+    [Fact]
     public void CommittingSizeMergesOnlyItsFieldsAndRoundTripsExistingSettings()
     {
         var original = new AppSettings { WindowWidth = 700, FloatingWindowWidth = 420, LyricsLayoutScalePercent = 100, XOffset = 57, UseFloatingWindow = true };

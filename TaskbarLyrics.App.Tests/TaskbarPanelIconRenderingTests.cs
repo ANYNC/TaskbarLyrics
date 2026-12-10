@@ -462,12 +462,50 @@ public sealed partial class FloatingPanelInputTests
     }
 
     [Fact]
-    public void FloatingControlPanelPlacesExtensionsInlineWhenWideWrapsWhenNarrowAndRespectsControlsToggle()
+    public void FloatingExtensionSideRailPlacesOnRightFlipsAtScreenEdgeAndSupportsDisabledIcons()
     {
-        Assert.Equal(106, FloatingLyricsPanelPlacement.GetHeight(420, playbackControls: true, playerExtensions: true));
-        Assert.Equal(106, FloatingLyricsPanelPlacement.GetHeight(220, playbackControls: true, playerExtensions: true));
-        Assert.Equal(158, FloatingLyricsPanelPlacement.GetHeight(219, playbackControls: true, playerExtensions: true));
-        Assert.Equal(56, FloatingLyricsPanelPlacement.GetHeight(420, playbackControls: false, playerExtensions: true));
+        var workArea = new Rect(0, 0, 1920, 1040);
+        var centerCard = new Rect(700, 400, 420, 150);
+        var rightRail = FloatingLyricsPanelPlacement.PlaceExtensionRail(centerCard, workArea, 1.0);
+        Assert.False(rightRail.OnLeft);
+        Assert.Equal(new Rect(1128, 400, 40, 150), rightRail.RailBounds);
+        Assert.Equal(new Rect(1120, 400, 8, 150), rightRail.BridgeBounds);
+
+        var rightEdgeCard = new Rect(1490, 400, 420, 150);
+        var flippedRail = FloatingLyricsPanelPlacement.PlaceExtensionRail(rightEdgeCard, workArea, 1.0);
+        Assert.True(flippedRail.OnLeft);
+        Assert.Equal(new Rect(1442, 400, 40, 150), flippedRail.RailBounds);
+        Assert.Equal(new Rect(1482, 400, 8, 150), flippedRail.BridgeBounds);
+
+        var shortCard = new Rect(700, 400, 420, 110);
+        var minHeightRail = FloatingLyricsPanelPlacement.PlaceExtensionRail(shortCard, workArea, 1.0);
+        Assert.Equal(new Rect(1128, 400, 40, 124), minHeightRail.RailBounds);
+
+        // With extensions enabled in floating mode, lyrics scale clamps so DesiredWindowHeight + 96 >= 124 without stretching the control panel.
+        var clampedSettings = new AppSettings
+        {
+            UseFloatingWindow = true,
+            EnableFloatingControlPanel = true,
+            ShowPlayerExtensions = true,
+            FloatingLyricsLayoutScalePercent = 25
+        };
+        var minScale = LyricsLayoutMetrics.GetMinimumFloatingScalePercent(clampedSettings, 1.0);
+        Assert.True(minScale > 25);
+        var clampedMetrics = LyricsLayoutMetrics.Create(clampedSettings, 1.0);
+        Assert.Equal(minScale, clampedMetrics.ScalePercent);
+        Assert.True(clampedMetrics.DesiredWindowHeight >= FloatingLyricsPanelPlacement.MinimumFloatingExtensionLyricsHeight);
+        var clampedLyrics = new Rect(700, 400, 420, clampedMetrics.DesiredWindowHeight);
+        var clampedPlacement = FloatingLyricsPanelPlacement.Place(clampedLyrics, workArea, 1.0, playbackControls: true);
+        Assert.Equal(96, clampedPlacement.Bounds.Height);
+        var clampedCard = Rect.Union(clampedLyrics, clampedPlacement.Bounds);
+        Assert.True(clampedCard.Height >= FloatingLyricsPanelPlacement.ExtensionRailHeight);
+        var clampedRail = FloatingLyricsPanelPlacement.PlaceExtensionRail(clampedCard, workArea, 1.0);
+        Assert.Equal(clampedCard.Top, clampedRail.RailBounds.Top);
+        Assert.Equal(clampedCard.Height, clampedRail.RailBounds.Height);
+
+        Assert.Equal(96, FloatingLyricsPanelPlacement.GetHeight(420, playbackControls: true));
+        Assert.Equal(128, FloatingLyricsPanelPlacement.GetHeight(219, playbackControls: true));
+        Assert.Equal(56, FloatingLyricsPanelPlacement.GetHeight(420, playbackControls: false));
 
         RunSta(() =>
         {
@@ -481,41 +519,33 @@ public sealed partial class FloatingPanelInputTests
             controller.Update(ExtensionContext(ExtensionTrack("Spotify"), PlaybackOrder.RepeatList, true, true));
 
             var owner = new Window { Width = 420, Height = 60, ShowInTaskbar = false, WindowStyle = WindowStyle.None };
-            var panel = new FloatingLyricsControlWindow(_ => { }, _ => { }, extensions: controller);
+            var rail = new FloatingPlayerExtensionsWindow(controller);
             string? openedSettings = null;
             var dismissed = 0;
-            panel.OpenPlayerSettings = id => openedSettings = id;
-            panel.Dismissed += (_, _) => dismissed++;
+            rail.OpenPlayerSettings = id => openedSettings = id;
+            rail.Dismissed += (_, _) => dismissed++;
             try
             {
                 owner.Show();
-                var wide = new FloatingLyricsPanelPlacement(new Rect(0, 60, 420, 106), Above: false);
-                panel.Prepare(owner, wide, 1.0, playbackControls: true, playerExtensions: true);
-                panel.SetPanelVisible(true, immediate: true);
+                rail.Prepare(owner, rightRail.RailBounds);
+                rail.SetPanelVisible(true, immediate: true);
 
-                var extBar = (FrameworkElement)panel.FindName("PlayerExtensions");
-                var timeRow = (RowDefinition)panel.FindName("TimeRow");
-                var extRow = (RowDefinition)panel.FindName("ExtensionsRow");
-                var favorite = (Button)panel.FindName("FavoriteStatus");
-                var heart = Assert.IsType<System.Windows.Shapes.Path>(panel.FindName("FavoriteHeart"));
+                var favorite = (Button)rail.FindName("FavoriteStatus");
+                var heart = Assert.IsType<System.Windows.Shapes.Path>(rail.FindName("FavoriteHeart"));
+                var openButton = (Button)rail.FindName("OpenPlayerButton");
+                var orderButton = (Button)rail.FindName("PlaybackOrderButton");
 
-                Assert.Equal(Visibility.Visible, extBar.Visibility);
-                Assert.Equal(3, Grid.GetRow(extBar));
-                Assert.Equal(24, timeRow.Height.Value);
-                Assert.Equal(0, extRow.Height.Value);
+                Assert.Equal(Visibility.Visible, openButton.Visibility);
+                Assert.True(openButton.IsEnabled);
+                Assert.Equal(Visibility.Visible, orderButton.Visibility);
+                Assert.True(orderButton.IsEnabled);
                 Assert.Equal(Visibility.Visible, favorite.Visibility);
                 Assert.False(favorite.IsEnabled);
                 Assert.Null(heart.Fill);
                 Assert.NotNull(heart.Stroke);
+                Assert.Contains(Text.T("UI_CapabilityUnsupported"), AutomationProperties.GetName(favorite));
 
-                var narrow = new FloatingLyricsPanelPlacement(new Rect(0, 60, 180, 158), Above: false);
-                panel.Prepare(owner, narrow, 1.0, playbackControls: true, playerExtensions: true);
-                Assert.Equal(4, Grid.GetRow(extBar));
-                Assert.Equal(14, timeRow.Height.Value);
-                Assert.Equal(30, extRow.Height.Value);
-                Assert.Equal(HorizontalAlignment.Stretch, extBar.HorizontalAlignment);
-
-                ((Button)panel.FindName("OpenPlayerSettingsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                ((Button)rail.FindName("OpenPlayerSettingsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.Equal("spotify", openedSettings);
                 Assert.Equal(1, dismissed);
 
@@ -524,7 +554,7 @@ public sealed partial class FloatingPanelInputTests
             }
             finally
             {
-                panel.Close();
+                rail.Close();
                 owner.Close();
             }
         });

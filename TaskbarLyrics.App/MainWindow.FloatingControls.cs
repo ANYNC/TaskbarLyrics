@@ -18,7 +18,8 @@ public partial class MainWindow
     private void InitializeFloatingControls()
     {
         _floatingControls = new FloatingLyricsPanelController(Dispatcher, CreateFloatingControls,
-            hasPlayerExtensions: () => _playerExtensions.State.IsVisible);
+            hasPlayerExtensions: () => _playerExtensions.State.IsVisible,
+            createExtensions: CreateFloatingExtensions);
         _floatingControls.Register(this, () => PlacementDisplay, () => _isLyricsContentVisible && _isWebDocumentReady && _regionVisibility.IsInteractive,
             SetFloatingControlSurface, DragFloatingWindow,
             () => NativeWindowInteraction.GetScreenBounds(CoverHitSurface), SetFloatingLockState, _regionVisibility, _backgroundSampler);
@@ -27,7 +28,8 @@ public partial class MainWindow
             {
                 _floatingPlacement.RememberCurrentPosition();
                 FloatingSizeCommitted?.Invoke(size);
-            });
+            },
+            scale => LyricsLayoutMetrics.GetMinimumFloatingScalePercent(_currentSettings, scale));
     }
 
     internal void RegisterFloatingLyricsHost(LyricsMirrorWindow mirror)
@@ -40,7 +42,8 @@ public partial class MainWindow
             {
                 mirror.RememberFloatingPosition();
                 FloatingSizeCommitted?.Invoke(size);
-            });
+            },
+            scale => LyricsLayoutMetrics.GetMinimumFloatingScalePercent(_currentSettings, scale));
     }
 
     internal void ResetFloatingPositions()
@@ -77,12 +80,18 @@ public partial class MainWindow
     {
         var panel = new FloatingLyricsControlWindow(
             action => TaskObserver.Observe(ExecuteMediaHotkeyAsync(action, CancellationToken.None), "floating control action"),
-            position => TaskObserver.Observe(_mediaPlaybackController.SeekToAsync(position, CancellationToken.None), "floating control seek"),
-            extensions: _playerExtensions);
-        panel.OpenPlayerSettings = _openPlayerSettings;
+            position => TaskObserver.Observe(_mediaPlaybackController.SeekToAsync(position, CancellationToken.None), "floating control seek"));
         panel.Dismissed += (_, _) => _floatingControls?.Close();
         UpdateFloatingControls(panel);
         return panel;
+    }
+
+    private FloatingPlayerExtensionsWindow CreateFloatingExtensions()
+    {
+        var rail = new FloatingPlayerExtensionsWindow(_playerExtensions);
+        rail.OpenPlayerSettings = _openPlayerSettings;
+        rail.Dismissed += (_, _) => _floatingControls?.Close();
+        return rail;
     }
 
     private void UpdateFloatingControls(FloatingLyricsControlWindow? panel)

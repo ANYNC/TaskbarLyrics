@@ -90,12 +90,61 @@ internal sealed record LyricsLayoutMetrics
 
     public bool IsSingleLine { get; init; }
 
+    public static double GetMinimumFloatingScalePercent(AppSettings settings, double pixelsPerDip = 1)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!settings.UseFloatingWindow || !settings.EnableFloatingControlPanel || !settings.ShowPlayerExtensions)
+        {
+            return AppSettings.MinimumLyricsLayoutScalePercent;
+        }
+
+        pixelsPerDip = NormalizePixelsPerDip(pixelsPerDip);
+        var requiredHeight = FloatingLyricsPanelPlacement.MinimumFloatingExtensionLyricsHeight;
+        var low = (int)AppSettings.MinimumLyricsLayoutScalePercent;
+        var high = (int)AppSettings.MaximumLyricsLayoutScalePercent;
+        if (CalculateFloatingWindowHeight(settings, low, pixelsPerDip) >= requiredHeight)
+        {
+            return low;
+        }
+
+        while (low < high)
+        {
+            var mid = low + (high - low) / 2;
+            if (CalculateFloatingWindowHeight(settings, mid, pixelsPerDip) >= requiredHeight)
+            {
+                high = mid;
+            }
+            else
+            {
+                low = mid + 1;
+            }
+        }
+
+        return low;
+    }
+
+    private static double CalculateFloatingWindowHeight(AppSettings settings, double scalePercent, double pixelsPerDip)
+    {
+        var scale = scalePercent / 100;
+        var baseFontSize = AppSettings.ClampFontSize(settings.FontSize);
+        var baseCoverSize = AppSettings.ClampCoverSize(settings.CoverSize);
+        var fontSize = baseFontSize * scale * (settings.SingleLineLyrics ? SingleLineFontSizeMultiplier : 1);
+        var coverSize = AlignPixel(baseCoverSize * scale, pixelsPerDip);
+        var hostHorizontalPadding = AlignPixel(BaseHostHorizontalPadding * scale, pixelsPerDip);
+        var coverVerticalSpacing = 2 * hostHorizontalPadding;
+        var minimumWindowHeight = AlignPixel(BaseWindowMinimumHeight * scale, pixelsPerDip);
+        var textHeight = fontSize * (settings.SingleLineLyrics ? 1.15 : 2.15) + (BaseTextVerticalSpacing * scale);
+        return AlignPixelUp(Math.Max(minimumWindowHeight,
+            settings.ShowCover ? Math.Max(textHeight, coverSize + coverVerticalSpacing) : textHeight), pixelsPerDip);
+    }
+
     public static LyricsLayoutMetrics Create(AppSettings settings, double pixelsPerDip = 1, TaskbarBounds? taskbar = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         pixelsPerDip = NormalizePixelsPerDip(pixelsPerDip);
 
-        var scalePercent = AppSettings.ClampLyricsLayoutScalePercent(settings.GetLyricsLayoutScalePercent());
+        var minScalePercent = GetMinimumFloatingScalePercent(settings, pixelsPerDip);
+        var scalePercent = Math.Max(minScalePercent, AppSettings.ClampLyricsLayoutScalePercent(settings.GetLyricsLayoutScalePercent()));
         var scale = scalePercent / 100;
         var baseFontSize = AppSettings.ClampFontSize(settings.FontSize);
         var baseCoverSize = AppSettings.ClampCoverSize(settings.CoverSize);

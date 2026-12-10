@@ -16,8 +16,11 @@ internal readonly record struct FloatingWindowSize(double Width, double ScalePer
 }
 
 internal sealed class FloatingWindowSizeGesture(FloatingWindowSize initial, Point startPixels,
-    double pixelsPerDip, double initialWidthInDips, double maxWidthInDips)
+    double pixelsPerDip, double initialWidthInDips, double maxWidthInDips,
+    double minScalePercent = AppSettings.MinimumLyricsLayoutScalePercent)
 {
+    private readonly double _minScalePercent = AppSettings.ClampLyricsLayoutScalePercent(minScalePercent);
+
     internal FloatingWindowSize Initial => initial;
 
     internal FloatingWindowSize Calculate(Point positionPixels)
@@ -27,7 +30,7 @@ internal sealed class FloatingWindowSizeGesture(FloatingWindowSize initial, Poin
         if (delta.X == 0 && delta.Y == 0) return initial;
         var width = delta.X == 0 ? initial.Width
             : AppSettings.ClampEffectiveWindowWidth(initialWidthInDips + delta.X, maxWidthInDips);
-        var scale = AppSettings.ClampLyricsLayoutScalePercent(Math.Round(initial.ScalePercent - delta.Y));
+        var scale = Math.Max(_minScalePercent, AppSettings.ClampLyricsLayoutScalePercent(Math.Round(initial.ScalePercent - delta.Y)));
         return new(width, scale);
     }
 }
