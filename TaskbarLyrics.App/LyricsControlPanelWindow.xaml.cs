@@ -29,7 +29,6 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         private set => SetValue(ShowKeyboardFocusProperty, value);
     }
 
-    private static readonly SolidColorBrush FavoriteLikedBrush = CreateFrozenBrush(Color.FromRgb(225, 55, 90));
     private readonly Action<MediaHotkeyAction> _execute;
     private readonly Action<TimeSpan> _seek;
     private readonly TimeProvider _timeProvider = TimeProvider.System;
@@ -109,13 +108,6 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
     }
 
     internal void ConfigurePlayerExtensions(AppSettings settings) => _extensions.Configure(settings);
-
-    private static SolidColorBrush CreateFrozenBrush(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
-    }
 
     private string? _coverUri;
     private string? _sourceUri;

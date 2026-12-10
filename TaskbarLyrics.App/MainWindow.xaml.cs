@@ -189,7 +189,7 @@ public partial class MainWindow : Window, IDisposable
             _currentSettings.ControlPanelTriggerLyrics != snapshot.ControlPanelTriggerLyrics ||
             _compositionRoot.PlayerExtensions.VisibilityChanged(_currentSettings, snapshot);
         _currentSettings = snapshot;
-        _controlPanelWindow?.ConfigurePlayerExtensions(snapshot);
+        _playerExtensions.Configure(snapshot);
         _backgroundSampler.Configure(snapshot.GetForegroundColorMode() == ForegroundColorMode.Background);
         _floatingPlacement.Configure(snapshot);
         _hasAppliedSettings = true;
@@ -200,6 +200,10 @@ public partial class MainWindow : Window, IDisposable
         if (!keepControlPanelOpen && (!snapshot.GetEnableControlPanel() || panelTriggersChanged || changes.WindowLayoutChanged || changes.LyricsLayoutChanged || changes.TaskbarEmbeddingChanged))
         {
             CloseControlPanel();
+        }
+        if (snapshot.UseFloatingWindow && panelTriggersChanged)
+        {
+            _floatingControls?.RefreshLayout();
         }
 
         if (changes.PlayerRecognitionChanged)
@@ -962,7 +966,7 @@ public partial class MainWindow : Window, IDisposable
             _controlPanelWindow?.UpdateTimeline(
                 _currentPlaybackPosition, _currentTrack?.Duration ?? TimeSpan.Zero,
                 _isCurrentPlaybackPlaying, _canSeek);
-            _controlPanelWindow?.UpdatePlayerExtensions(_playerExtensionContext);
+            _playerExtensions.Update(_playerExtensionContext);
             if (_floatingControls is not null)
                 foreach (var panel in _floatingControls.Panels) UpdateFloatingControls(panel);
             _isTimerTickRunning = false;

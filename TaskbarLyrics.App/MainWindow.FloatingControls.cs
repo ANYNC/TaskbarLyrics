@@ -17,7 +17,8 @@ public partial class MainWindow
 
     private void InitializeFloatingControls()
     {
-        _floatingControls = new FloatingLyricsPanelController(Dispatcher, CreateFloatingControls);
+        _floatingControls = new FloatingLyricsPanelController(Dispatcher, CreateFloatingControls,
+            hasPlayerExtensions: () => _playerExtensions.State.IsVisible);
         _floatingControls.Register(this, () => PlacementDisplay, () => _isLyricsContentVisible && _isWebDocumentReady && _regionVisibility.IsInteractive,
             SetFloatingControlSurface, DragFloatingWindow,
             () => NativeWindowInteraction.GetScreenBounds(CoverHitSurface), SetFloatingLockState, _regionVisibility, _backgroundSampler);
@@ -76,7 +77,9 @@ public partial class MainWindow
     {
         var panel = new FloatingLyricsControlWindow(
             action => TaskObserver.Observe(ExecuteMediaHotkeyAsync(action, CancellationToken.None), "floating control action"),
-            position => TaskObserver.Observe(_mediaPlaybackController.SeekToAsync(position, CancellationToken.None), "floating control seek"));
+            position => TaskObserver.Observe(_mediaPlaybackController.SeekToAsync(position, CancellationToken.None), "floating control seek"),
+            extensions: _playerExtensions);
+        panel.OpenPlayerSettings = _openPlayerSettings;
         panel.Dismissed += (_, _) => _floatingControls?.Close();
         UpdateFloatingControls(panel);
         return panel;
