@@ -61,8 +61,9 @@ public sealed class AppCompositionRootTests
     [Fact]
     public void CreateLyricResolutionCoordinatorRegistersOnlyNewTrustOrderedSources()
     {
+        using var cache = SqliteLyricCache.CreateDefault();
         using var coordinator = AppCompositionRoot
-            .CreateLyricResolutionCoordinator(new AppSettings());
+            .CreateLyricResolutionCoordinator(new AppSettings(), cache.Pipeline);
 
         Assert.Equal(KnownLyricProviders.OnlineTrustOrder, coordinator.ProviderTrustOrder);
     }

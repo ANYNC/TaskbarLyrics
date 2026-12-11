@@ -108,9 +108,10 @@ public sealed class JsonLyricCacheStore<TPayload> : ILyricCacheStore<TPayload>
 
         try
         {
-            var loaded = File.Exists(_filePath)
-                ? JsonSerializer.Deserialize<Dictionary<string, TPayload>>(File.ReadAllText(_filePath), SerializerOptions)
-                : null;
+            using var stream = File.Exists(_filePath) ? File.OpenRead(_filePath) : null;
+            var loaded = stream is null
+                ? null
+                : JsonSerializer.Deserialize<Dictionary<string, TPayload>>(stream, SerializerOptions);
             _disk = new Dictionary<string, TPayload>(StringComparer.OrdinalIgnoreCase);
             if (loaded is not null)
             {
