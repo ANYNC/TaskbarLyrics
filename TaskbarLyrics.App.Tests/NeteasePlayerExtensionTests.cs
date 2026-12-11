@@ -113,6 +113,84 @@ public sealed class NeteasePlayerExtensionTests
         Assert.Equal(FavoriteStatus.NotLiked, db.Index.Read(42));
     }
 
+    [Fact]
+    public void UsesTheActiveAccountPlaylistAndReadsLiveMembershipWithoutRequestCache()
+    {
+        using var db = new FavoriteDatabase();
+        db.Execute("""
+            DROP TABLE requestCache;
+            CREATE TABLE persistentModel (uniKey TEXT PRIMARY KEY, jsonStr TEXT);
+            INSERT INTO persistentModel VALUES
+                ('host', '{"data":{"uid":"100","isAnonymous":false}}'),
+                ('async:hostResource', '{"data":{"starPlaylistId":"8","createPlaylist":[
+                    {"id":"8","userId":100,"specialType":5}],"likeTrackIds":[42]}}');
+            """);
+        Assert.Equal(FavoriteStatus.NotLiked, db.Index.Read(42));
+        Assert.Equal(FavoriteStatus.Liked, db.Index.Read(43));
+
+        db.SetIndex("""{"id":"8","trackIds":[42]}""");
+        Assert.Equal(FavoriteStatus.Liked, db.Index.Read(42));
+        Assert.Equal(FavoriteStatus.NotLiked, db.Index.Read(43));
+    }
+
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("wal")]
+    public void AccountSwitchRejectsStaleHostResourceAndUsesOnlyTheNewOwnersPlaylist(string journalMode)
+    {
+        using var db = new FavoriteDatabase();
+        db.Execute($"PRAGMA journal_mode = {journalMode}");
+        db.Execute("""
+            CREATE TABLE persistentModel (uniKey TEXT PRIMARY KEY, jsonStr TEXT);
+            INSERT INTO persistentModel VALUES
+                ('host', '{"data":{"uid":"100","isAnonymous":false}}'),
+                ('async:hostResource', '{"data":{"starPlaylistId":"8","createPlaylist":[
+                    {"id":"8","userId":"100","specialType":5}]}}');
+            UPDATE requestCache SET jsonStr = '{"cache":{"playlist":{"id":8,"userId":100,"specialType":5}}}'
+                WHERE id = '/playlist/detail/8';
+            """);
+        Assert.Equal(FavoriteStatus.Liked, db.Index.Read(43));
+
+        db.Execute("""
+            UPDATE persistentModel SET jsonStr = '{"data":{"uid":200,"isAnonymous":false}}' WHERE uniKey = 'host';
+            """);
+        Assert.Equal(FavoriteStatus.Unknown, db.Index.Read(43));
+        Assert.False(db.Index.TryPeek(43, out _));
+
+        db.Execute("""
+            INSERT INTO playlistTrackIds VALUES ('9', '{"id":"9","trackIds":[42]}');
+            INSERT INTO requestCache VALUES ('/playlist/detail/9',
+                '{"cache":{"playlist":{"id":"9","userId":"200","specialType":5}}}');
+            """);
+        db.Clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.Equal(FavoriteStatus.Liked, db.Index.Read(42));
+        Assert.Equal(FavoriteStatus.NotLiked, db.Index.Read(43));
+
+        db.Execute("""
+            UPDATE persistentModel SET jsonStr = '{"data":{"uid":200,"isAnonymous":true}}' WHERE uniKey = 'host';
+            """);
+        Assert.Equal(FavoriteStatus.Unknown, db.Index.Read(42));
+        Assert.False(db.Index.TryPeek(42, out _));
+    }
+
+    [Fact]
+    public void LegacyCacheIgnoresPlaylistsWithoutAnIndexAndPlaylistsViewedByAnotherUser()
+    {
+        using var db = new FavoriteDatabase();
+        db.Execute("""
+            INSERT INTO requestCache VALUES
+                ('{"url":"/xeapi/v6/playlist/detail","uid":"100"}-1796992684698',
+                    json_object('cache', '{"playlist":{"id":"9","userId":"100","specialType":5}}')),
+                ('{"url":"/xeapi/v6/playlist/detail","uid":"100"}-1796992684699',
+                    json_object('cache', '{"playlist":{"id":"10","userId":"200","specialType":5}}')),
+                ('/playlist/detail/malformed', json_object('cache', 'invalid payload'));
+            INSERT INTO playlistTrackIds VALUES ('10', '{"trackIds":[42]}');
+            """);
+
+        Assert.Equal(FavoriteStatus.Liked, db.Index.Read(43));
+        Assert.Equal(FavoriteStatus.NotLiked, db.Index.Read(42));
+    }
+
     [Theory]
     [InlineData("invalid json")]
     [InlineData("{\"trackIds\":[42,{}]}")]
@@ -136,11 +214,13 @@ public sealed class NeteasePlayerExtensionTests
         Assert.Equal(FavoriteStatus.NotLiked, db.Index.Read(42));
         db.Execute("DELETE FROM playlistTrackIds WHERE id = '8'");
         Assert.Equal(FavoriteStatus.Unknown, db.Index.Read(42));
+        Assert.False(db.Index.TryPeek(42, out _));
         db.Execute("""
             INSERT INTO playlistTrackIds VALUES ('8', '{"trackIds":[42]}');
             INSERT INTO playlistTrackIds VALUES ('9', '{"trackIds":[42]}');
             INSERT INTO requestCache VALUES ('/playlist/detail/9', '{"cache":{"playlist":{"id":9,"specialType":5}}}');
             """);
+        Assert.Equal(FavoriteStatus.Liked, db.Index.Read(42));
         db.Clock.Advance(TimeSpan.FromSeconds(31));
         Assert.Equal(FavoriteStatus.Unknown, db.Index.Read(42));
         db.Execute("DELETE FROM requestCache WHERE id = '/playlist/detail/8'");
