@@ -4,6 +4,8 @@ namespace TaskbarLyrics.Core.Abstractions;
 
 public interface ILyricPipelineCache
 {
+    ValueTask PrepareAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
     bool TryGetRaw(
         LyricProviderId providerId,
         string candidateId,

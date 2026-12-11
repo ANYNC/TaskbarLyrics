@@ -45,12 +45,13 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
             "TaskbarLyrics", "floating-window-positions.json")));
 
     public FloatingWindowPlacement CreateFloatingWindowPlacement(System.Windows.Window window) => new(window, _floatingWindowPositions.Value);
+    private readonly SqliteLyricCache _lyricCache = SqliteLyricCache.CreateDefault();
     private readonly IResolvedLyricCache _resolvedLyricCache;
-    private readonly Action _clearPipelineCache;
+    private readonly Action? _clearPipelineCache;
 
     public AppCompositionRoot()
-        : this(JsonResolvedLyricCache.CreateDefault(), LyricPipelineCache.ClearDefault)
     {
+        _resolvedLyricCache = _lyricCache;
     }
 
     internal AppCompositionRoot(
@@ -59,7 +60,7 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
     {
         _resolvedLyricCache = resolvedLyricCache ??
             throw new ArgumentNullException(nameof(resolvedLyricCache));
-        _clearPipelineCache = clearPipelineCache ?? LyricPipelineCache.ClearDefault;
+        _clearPipelineCache = clearPipelineCache;
     }
 
     public MusicSessionServices CreateMusicSessionServices()
@@ -72,7 +73,7 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
         AppSettings settings,
         TrackLyricOffsetStore trackLyricOffsetStore)
     {
-        var coordinator = CreateLyricResolutionCoordinator(settings, _resolvedLyricCache);
+        var coordinator = CreateLyricResolutionCoordinator(settings, _lyricCache.Pipeline, _resolvedLyricCache);
         return new LyricSyncService(
             coordinator,
             sourceApp => TimeSpan.FromMilliseconds(settings.GetPlayerLyricOffsetMilliseconds(sourceApp)),
@@ -82,6 +83,7 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
 
     internal static LyricResolutionCoordinator CreateLyricResolutionCoordinator(
         AppSettings settings,
+        ILyricPipelineCache cache,
         IResolvedLyricCache? resolvedLyricCache = null)
     {
         var sources = new ILyricSource[]
@@ -96,7 +98,6 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
         var localProvider = settings.EnableLocalLyrics && settings.LocalMusicFolders.Count > 0
             ? new LocalLyricProvider(settings.LocalMusicFolders, minimumMatchScore, immediateAcceptanceScore)
             : null;
-        var cache = LyricPipelineCache.CreateDefault();
         return new LyricResolutionCoordinator(
             sources,
             [new LyricifyPayloadDecoder()],
@@ -134,31 +135,33 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
             minimumAcceptedMatchScore: settings.GetLyricMatchScoreThreshold(),
             immediateAcceptanceScore: settings.GetLyricMatchPreferredScoreThreshold());
 
-    public ValueTask<ResolvedLyricCacheStoreResult> RememberResolvedLyricsAsync(
+    public async ValueTask<ResolvedLyricCacheStoreResult> RememberResolvedLyricsAsync(
         TrackInfo track,
         ResolvedLyrics resolvedLyrics,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var stored = _resolvedLyricCache is IContextualResolvedLyricCache contextual
+        await _resolvedLyricCache.PrepareAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return _resolvedLyricCache is IContextualResolvedLyricCache contextual
             ? contextual.StoreWithResult(track, resolvedLyrics, LyricSourceSelection.ManualCacheContext)
             : _resolvedLyricCache.StoreWithResult(track, resolvedLyrics);
-        return ValueTask.FromResult(stored);
     }
 
     public void ClearLyricCache()
     {
-        _clearPipelineCache();
+        _clearPipelineCache?.Invoke();
         _resolvedLyricCache.Clear();
     }
 
     public void Dispose()
     {
         Updates.Dispose();
-        if (_resolvedLyricCache is IDisposable disposable)
+        if (!ReferenceEquals(_resolvedLyricCache, _lyricCache) && _resolvedLyricCache is IDisposable disposable)
         {
             disposable.Dispose();
         }
+        _lyricCache.Dispose();
     }
 
     public LocalMediaCoverProvider? CreateLocalMediaCoverProvider(AppSettings settings)

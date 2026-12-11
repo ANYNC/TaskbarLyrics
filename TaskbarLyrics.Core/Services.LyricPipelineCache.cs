@@ -10,26 +10,48 @@ public sealed class LyricPipelineCache : ILyricPipelineCache
 {
     public const int RawCacheVersion = 1;
     public const int ParsedCacheVersion = 1;
+    internal const string RawFileName = "lyric-pipeline-raw-v1.json";
+    internal const string ParsedFileName = "lyric-pipeline-parsed-v1.json";
 
     private static readonly string DefaultCacheDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "TaskbarLyrics",
         "database");
     private static readonly JsonLyricCacheStore<RawLyricCacheEnvelope> DefaultRawStore = new(
-        Path.Combine(DefaultCacheDirectory, "lyric-pipeline-raw-v1.json"));
+        Path.Combine(DefaultCacheDirectory, RawFileName));
     private static readonly JsonLyricCacheStore<ParsedLyricCacheEnvelope> DefaultParsedStore = new(
-        Path.Combine(DefaultCacheDirectory, "lyric-pipeline-parsed-v1.json"));
+        Path.Combine(DefaultCacheDirectory, ParsedFileName));
 
     private readonly ILyricCacheStore<RawLyricCacheEnvelope> _rawStore;
-    private readonly ILyricCacheStore<ParsedLyricCacheEnvelope> _parsedStore;
+    private readonly ILyricCacheStore<ParsedLyricCacheEnvelope>? _parsedStore;
+    private readonly Func<CancellationToken, ValueTask>? _prepare;
 
     public LyricPipelineCache(
         ILyricCacheStore<RawLyricCacheEnvelope> rawStore,
         ILyricCacheStore<ParsedLyricCacheEnvelope> parsedStore)
+        : this(rawStore, parsedStore ?? throw new ArgumentNullException(nameof(parsedStore)), null)
+    {
+    }
+
+    internal LyricPipelineCache(
+        ILyricCacheStore<RawLyricCacheEnvelope> rawStore,
+        Func<CancellationToken, ValueTask> prepare)
+        : this(rawStore, null, prepare)
+    {
+    }
+
+    private LyricPipelineCache(
+        ILyricCacheStore<RawLyricCacheEnvelope> rawStore,
+        ILyricCacheStore<ParsedLyricCacheEnvelope>? parsedStore,
+        Func<CancellationToken, ValueTask>? prepare)
     {
         _rawStore = rawStore ?? throw new ArgumentNullException(nameof(rawStore));
-        _parsedStore = parsedStore ?? throw new ArgumentNullException(nameof(parsedStore));
+        _parsedStore = parsedStore;
+        _prepare = prepare;
     }
+
+    public ValueTask PrepareAsync(CancellationToken cancellationToken) =>
+        _prepare?.Invoke(cancellationToken) ?? ValueTask.CompletedTask;
 
     public static LyricPipelineCache CreateDefault() => new(DefaultRawStore, DefaultParsedStore);
 
@@ -101,7 +123,7 @@ public sealed class LyricPipelineCache : ILyricPipelineCache
     {
         var key = BuildKey(providerId, candidateId);
         _rawStore.Remove(key);
-        _parsedStore.Remove(key);
+        _parsedStore?.Remove(key);
     }
 
     public bool TryGetParsed(
@@ -112,6 +134,13 @@ public sealed class LyricPipelineCache : ILyricPipelineCache
         out ParsedLyrics? parsedLyrics,
         out LyricAcquisitionKind acquisition)
     {
+        if (_parsedStore is null)
+        {
+            parsedLyrics = null;
+            acquisition = LyricAcquisitionKind.Unknown;
+            return false;
+        }
+
         ArgumentNullException.ThrowIfNull(rawPayload);
         ValidateVersion(parserId, nameof(parserId));
         ValidateVersion(parserVersion, nameof(parserVersion));
@@ -164,6 +193,11 @@ public sealed class LyricPipelineCache : ILyricPipelineCache
         string parserVersion,
         string normalizationVersion)
     {
+        if (_parsedStore is null)
+        {
+            return;
+        }
+
         ArgumentNullException.ThrowIfNull(rawPayload);
         ArgumentNullException.ThrowIfNull(parsedLyrics);
         ValidateVersion(parserId, nameof(parserId));

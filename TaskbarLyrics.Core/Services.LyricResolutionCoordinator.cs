@@ -128,6 +128,11 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
                 return LyricResolutionResult.FromLyrics(null);
             }
 
+            if (_resolvedLyricCache is not null)
+            {
+                await _resolvedLyricCache.PrepareAsync(token);
+            }
+
             if (TryGetCachedLyrics(track, selection, out var cachedLyrics, out var cacheContext))
             {
                 cachedLyrics = await RefreshCachedQqLyricsAsync(track, cachedLyrics!, cacheContext, token);
@@ -160,6 +165,7 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
             if (!string.IsNullOrWhiteSpace(mapping.PreferredProvider) &&
                 selection.Order.Any(provider => string.Equals(provider.Value, mapping.PreferredProvider, StringComparison.OrdinalIgnoreCase)))
             {
+                await _cache.PrepareAsync(token);
                 var preferred = await ResolvePreferredAsync(
                     mappedTrack,
                     searchPlan,
@@ -178,6 +184,10 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
                 return LyricResolutionResult.FromLyrics(local);
             }
 
+            if (selection.Order.Count > 0)
+            {
+                await _cache.PrepareAsync(token);
+            }
             var online = await ResolveOnlineAsync(mappedTrack, searchPlan, requestId, selection.Order, token);
             TryStoreAutomaticResolution(track, online.Lyrics, selection);
             LogSelection(requestId, online.Lyrics);
@@ -328,6 +338,7 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
                 return null;
             }
 
+            await _cache.PrepareAsync(linkedCancellation.Token);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(linkedCancellation.Token);
             timeout.CancelAfter(_sourceTimeout);
             var gate = _sourceGates[source.ProviderId.Value];
