@@ -97,6 +97,7 @@ internal partial class LyricsMirrorWindow : Window, IDisposable
             generation, phase, TaskbarPlacementService.GetTaskbarEdge(DisplayMonitor)));
 
     internal Rect GetCoverBounds() => NativeWindowInteraction.GetScreenBounds(CoverHitSurface);
+    internal FloatingWindowPlacement FloatingPlacement => _floatingPlacement;
     internal FloatingWindowSize GetFloatingSize() => FloatingWindowSize.FromSettings(_settings);
     internal void RememberFloatingPosition() => _floatingPlacement.RememberCurrentPosition();
 
@@ -123,9 +124,8 @@ internal partial class LyricsMirrorWindow : Window, IDisposable
         _floatingPlacement.Refresh(displayMonitor);
     }
 
-    internal void DragFloatingWindow()
+    internal void RefreshAfterFloatingDrag()
     {
-        _floatingPlacement.Drag();
         if (_isDisposed) return;
 
         ApplySettings(_settings, keepControlPanelOpen: true);

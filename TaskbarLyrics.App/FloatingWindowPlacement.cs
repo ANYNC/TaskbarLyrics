@@ -5,13 +5,18 @@ using Size = System.Windows.Size;
 
 namespace TaskbarLyrics.App;
 
-internal sealed class FloatingWindowPlacement(Window window, FloatingWindowPositionStore store)
+internal sealed class FloatingWindowPlacement(Window window, FloatingWindowPositionStore store,
+    Func<IReadOnlyList<DisplayMonitor>>? readDisplays = null)
 {
+    private readonly record struct DragState(Point Pointer, Rect Bounds, string HomeId);
+
+    private readonly Func<IReadOnlyList<DisplayMonitor>> _readDisplays = readDisplays ?? DisplayMonitorService.GetDisplays;
     private DisplayMonitor? _home;
     private DisplayMonitor? _display;
     private IReadOnlyList<DisplayMonitor> _displays = [];
     private bool _enabled;
-    internal bool IsDragging { get; private set; }
+    private DragState? _drag;
+    internal bool IsDragging => _drag.HasValue;
     internal DisplayMonitor? Display => IsDragging
         ? Nearest(FloatingLyricsPanelController.GetBounds(window), _displays) ?? _display : _display;
 
@@ -30,7 +35,7 @@ internal sealed class FloatingWindowPlacement(Window window, FloatingWindowPosit
     {
         var previous = _display;
         _home = home;
-        _displays = DisplayMonitorService.GetDisplays();
+        _displays = _readDisplays();
         var position = store.Get(home.Id);
         _display = RestoreDisplay(position, home, _displays);
         return previous != _display;
@@ -51,7 +56,7 @@ internal sealed class FloatingWindowPlacement(Window window, FloatingWindowPosit
     internal void RememberCurrentPosition()
     {
         if (!_enabled || _home is null || !window.IsVisible) return;
-        _displays = DisplayMonitorService.GetDisplays();
+        _displays = _readDisplays();
         var bounds = FloatingLyricsPanelController.GetBounds(window);
         _display = Nearest(bounds, _displays) ?? _home;
         var clamped = Clamp(bounds, _display.Bounds);
@@ -59,29 +64,52 @@ internal sealed class FloatingWindowPlacement(Window window, FloatingWindowPosit
         store.Remember(_home.Id, Capture(clamped, _display));
     }
 
-    internal void Drag()
+    internal bool BeginDrag(Point pointer)
     {
-        if (!_enabled || _home is null || IsDragging || !window.IsVisible) return;
-        var home = _home;
+        if (!_enabled || _home is null || IsDragging || !window.IsVisible) return false;
         var original = FloatingLyricsPanelController.GetBounds(window);
-        _displays = DisplayMonitorService.GetDisplays();
-        IsDragging = true;
-        try { NativeWindowInteraction.BeginDrag(window); }
-        finally { IsDragging = false; }
+        if (original.IsEmpty) return false;
+        _displays = _readDisplays();
+        _drag = new(pointer, original, _home.Id);
+        return true;
+    }
+
+    internal void MoveDrag(Point pointer)
+    {
+        if (_drag is not { } drag || !_enabled || _home?.Id != drag.HomeId || !window.IsVisible) return;
+        var topLeft = drag.Bounds.TopLeft + (pointer - drag.Pointer);
+        if (FloatingLyricsPanelController.GetBounds(window).TopLeft != topLeft) MoveNative(topLeft);
+    }
+
+    internal void EndDrag(bool canceled)
+    {
+        if (_drag is not { } drag) return;
+        _drag = null;
+        if (!_enabled || _home is not { } home || home.Id != drag.HomeId || !window.IsVisible) return;
         var bounds = FloatingLyricsPanelController.GetBounds(window);
-        if (!_enabled || _home.Id != home.Id || bounds.IsEmpty || bounds.TopLeft == original.TopLeft || !window.IsVisible) return;
+        if (bounds.IsEmpty || bounds.TopLeft == drag.Bounds.TopLeft) return;
+        if (canceled)
+        {
+            MoveNative(drag.Bounds.TopLeft);
+            return;
+        }
         _display = Nearest(bounds, _displays) ?? home;
         var clamped = Clamp(bounds, _display.Bounds);
-        Move(clamped, _display.PixelsPerDip);
-        store.Remember(home.Id, Capture(clamped, _display));
+        if (bounds != clamped) MoveNative(clamped.TopLeft);
+        store.Remember(drag.HomeId, Capture(clamped, _display));
     }
 
     private void Move(Rect bounds, double scale)
     {
         window.Left = bounds.Left / scale;
         window.Top = bounds.Top / scale;
+        MoveNative(bounds.TopLeft);
+    }
+
+    private void MoveNative(Point topLeft)
+    {
         TaskbarNativeMethods.SetWindowPos(new WindowInteropHelper(window).Handle, IntPtr.Zero,
-            (int)Math.Round(bounds.Left), (int)Math.Round(bounds.Top), 0, 0,
+            (int)Math.Round(topLeft.X), (int)Math.Round(topLeft.Y), 0, 0,
             TaskbarNativeMethods.SWP_NOSIZE | TaskbarNativeMethods.SWP_NOZORDER | TaskbarNativeMethods.SWP_NOACTIVATE);
     }
 

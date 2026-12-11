@@ -19,8 +19,9 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Border x:Name="DragGrip" Width="24" Height="{Binding ActualHeight, ElementName=MetadataText}"
                             Margin="-6,0,0,0" HorizontalAlignment="Left" Background="Transparent" Cursor="SizeAll"
+                            Focusable="True" KeyboardNavigation.IsTabStop="False"
                             AutomationProperties.Name="{local:Translate Text='UI_DragFloatingWindow'}" MouseLeftButtonDown="OnGripPressed"
-                            MouseMove="OnGripMoved" MouseLeftButtonUp="OnGripReleased" LostMouseCapture="OnGripReleased">
+                            MouseMove="OnGripMoved" MouseLeftButtonUp="OnGripReleased" LostMouseCapture="OnGripCaptureLost">
                         <!-- Lucide derivative: grip-vertical-10.svg (ISC), viewport origin (7,3).
                              Crop SVG padding so visible dots align with the progress track. -->
                         <Viewbox Width="10" Height="33" Margin="6,0,0,0" VerticalAlignment="Center"

@@ -11,7 +11,8 @@ internal sealed class FloatingLyricsPanelController : IDisposable
 {
     private static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(200);
 
-    private sealed class Target(Window window, Func<DisplayMonitor?> display, Func<bool> contentVisible, Action<bool, bool> surface, Action drag)
+    private sealed class Target(Window window, Func<DisplayMonitor?> display, Func<bool> contentVisible, Action<bool, bool> surface,
+        FloatingWindowPlacement? windowPlacement, Action? dragCompleted)
     {
         internal Window Window { get; } = window;
         internal Func<DisplayMonitor?> Display { get; } = display;
@@ -20,7 +21,8 @@ internal sealed class FloatingLyricsPanelController : IDisposable
         internal LyricBackgroundSampler? BackgroundSampler;
         internal bool SurfaceVisible => RegionVisibility?.IsSurfaceVisible ?? ContentVisible();
         internal Action<bool, bool> Surface { get; } = surface;
-        internal Action Drag { get; } = drag;
+        internal FloatingWindowPlacement? WindowPlacement { get; } = windowPlacement;
+        internal Action? DragCompleted { get; } = dragCompleted;
         internal FloatingLyricsControlWindow? Panel;
         internal IFloatingPanelMaterial? Material;
         internal FloatingPlayerExtensionsWindow? ExtensionWindow;
@@ -28,17 +30,17 @@ internal sealed class FloatingLyricsPanelController : IDisposable
         internal Rect LyricsBounds = Rect.Empty;
         internal Rect CardBounds = Rect.Empty;
         internal Rect MaterialBounds = Rect.Empty;
-        internal Rect ExtensionBounds = Rect.Empty;
-        internal Rect ExtensionBridgeBounds = Rect.Empty;
+        internal FloatingExtensionRailPlacement? ExtensionPlacement;
         internal Rect ExtensionMaterialBounds = Rect.Empty;
         internal bool CanExpand;
         internal bool Closing;
         internal Rect WorkArea = Rect.Empty;
+        internal Rect ScreenBounds = Rect.Empty;
         internal bool Above;
         internal double Scale;
         internal bool HighContrast;
         internal bool Topmost;
-        internal bool PlayerExtensions;
+        internal bool PlayerExtensions => ExtensionPlacement.HasValue;
         internal Func<Rect>? CoverBounds;
         internal Action<bool, bool>? LockChanged;
         internal bool Locked;
@@ -233,10 +235,11 @@ internal sealed class FloatingLyricsPanelController : IDisposable
     }
 
     internal void Register(Window window, Func<DisplayMonitor?> display, Func<bool> contentVisible, Action<bool, bool> surface,
-        Action? drag = null, Func<Rect>? coverBounds = null, Action<bool, bool>? lockChanged = null,
+        FloatingWindowPlacement? windowPlacement = null, Action? dragCompleted = null,
+        Func<Rect>? coverBounds = null, Action<bool, bool>? lockChanged = null,
         LyricsRegionVisibilityController? regionVisibility = null, LyricBackgroundSampler? backgroundSampler = null)
     {
-        _targets.Add(new(window, display, contentVisible, surface, drag ?? (() => NativeWindowInteraction.BeginDrag(window)))
+        _targets.Add(new(window, display, contentVisible, surface, windowPlacement, dragCompleted)
         {
             CoverBounds = coverBounds, LockChanged = lockChanged, RegionVisibility = regionVisibility,
             BackgroundSampler = backgroundSampler
@@ -285,17 +288,33 @@ internal sealed class FloatingLyricsPanelController : IDisposable
     }
     private void TargetResized(object sender, SizeChangedEventArgs e) => TargetMoved(sender, e);
 
-    private void PanelDragRequested(object? sender, EventArgs e)
+    private void PanelDragStarted(FloatingLyricsControlWindow panel, System.Windows.Point pointer)
     {
-        if (!_enabled || _dragging is not null || _active is not { } target || target.Panel != sender) return;
+        if (!_enabled || _dragging is not null || _active is not { } target || target.Panel != panel ||
+            target.WindowPlacement?.BeginDrag(pointer) != true) return;
         _dragging = target;
-        try { target.Drag(); }
+    }
+
+    private void PanelDragMoved(FloatingLyricsControlWindow panel, System.Windows.Point pointer)
+    {
+        if (_dragging is { } target && _resizing != target && target.Panel == panel)
+            target.WindowPlacement?.MoveDrag(pointer);
+    }
+
+    private void PanelDragCompleted(FloatingLyricsControlWindow panel, bool canceled)
+    {
+        if (_dragging is not { } target || _resizing == target || target.Panel != panel) return;
+        try
+        {
+            target.WindowPlacement?.EndDrag(canceled);
+            if (_enabled && _active == target) target.DragCompleted?.Invoke();
+        }
         finally
         {
             _dragging = null;
-            if (_enabled && _targets.Contains(target))
+            if (_enabled && _active == target && !panel.IsClosed)
             {
-                target.LyricsBounds = Rect.Empty; // Re-evaluate the opening direction only after releasing the grip.
+                target.LyricsBounds = Rect.Empty; // Re-evaluate both panel positions after releasing the grip.
                 Prepare(target, keepOpen: true);
                 _leftAt = 0;
             }
@@ -430,13 +449,15 @@ internal sealed class FloatingLyricsPanelController : IDisposable
         var scale = TaskbarNativeMethods.GetDpiForWindow(new WindowInteropHelper(target.Window).Handle) / 96.0;
         if (scale <= 0) scale = display.PixelsPerDip;
         var work = display.WorkArea;
-        var workArea = new Rect(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top);
+        var workArea = new Rect(work.Left, work.Top, work.Width, work.Height);
+        var screen = display.Bounds;
+        var screenBounds = new Rect(screen.Left, screen.Top, screen.Width, screen.Height);
         try
         {
             var showExtensions = ShowPlaybackControls && _createExtensions is not null && (_hasPlayerExtensions?.Invoke() ?? false);
-            if (target.Material is not null && target.LyricsBounds == bounds &&
-                target.Scale == scale && target.WorkArea == workArea && target.HighContrast == SystemParameters.HighContrast &&
-                target.PlayerExtensions == showExtensions)
+            var canReuseLayout = target.Material is not null && target.LyricsBounds == bounds && target.Scale == scale &&
+                target.WorkArea == workArea && target.ScreenBounds == screenBounds && target.HighContrast == SystemParameters.HighContrast;
+            if (canReuseLayout && target.PlayerExtensions == showExtensions)
             {
                 if (target.Topmost != target.Window.Topmost)
                 {
@@ -451,9 +472,7 @@ internal sealed class FloatingLyricsPanelController : IDisposable
                 return EnsureWindowOrder(target) && target.CanExpand && target.ContentVisible();
             }
             if (target.Closing) FinishClosing(target);
-            var onlyExtensionsChanged = target.Material is not null && target.LyricsBounds == bounds &&
-                target.Scale == scale && target.WorkArea == workArea && target.HighContrast == SystemParameters.HighContrast &&
-                target.PlayerExtensions != showExtensions;
+            var onlyExtensionsChanged = canReuseLayout && target.PlayerExtensions != showExtensions;
             var remainVisible = _active == target && (keepOpen || _dragging == target || onlyExtensionsChanged);
             if (_active == target && !remainVisible) Close(immediate: true);
             if (target.Material is not null && target.HighContrast != SystemParameters.HighContrast) Release(target);
@@ -472,27 +491,35 @@ internal sealed class FloatingLyricsPanelController : IDisposable
             if (target.CanExpand && (target.Panel is null || target.Panel.IsClosed))
             {
                 target.Panel = _create();
-                target.Panel.DragRequested += PanelDragRequested;
+                target.Panel.DragStarted += PanelDragStarted;
+                target.Panel.DragMoved += PanelDragMoved;
+                target.Panel.DragCompleted += PanelDragCompleted;
             }
             if (target.CanExpand)
             {
                 target.Panel!.Prepare(target.Window, placement, scale, ShowPlaybackControls);
                 target.Panel.SetPanelVisible(remainVisible, immediate: true);
             }
+            var cardBounds = Rect.Union(bounds, placement.Bounds);
+            FloatingExtensionRailPlacement? extensionPlacement = null;
+            if (showExtensions && target.CanExpand)
+            {
+                extensionPlacement = _dragging == target && _resizing != target && target.ExtensionPlacement is { } previousRail
+                    ? FloatingLyricsPanelPlacement.FollowExtensionRail(cardBounds, target.CardBounds, previousRail, target.Scale, scale)
+                    : FloatingLyricsPanelPlacement.PlaceExtensionRail(cardBounds, screenBounds, scale);
+            }
             target.LyricsBounds = bounds;
-            target.CardBounds = Rect.Union(bounds, placement.Bounds);
+            target.CardBounds = cardBounds;
+            target.ExtensionPlacement = extensionPlacement;
             target.WorkArea = workArea;
+            target.ScreenBounds = screenBounds;
             var directionChanged = target.Above != placement.Above;
             target.Above = placement.Above;
             target.Scale = scale;
             target.HighContrast = SystemParameters.HighContrast;
             target.Topmost = target.Window.Topmost;
-            target.PlayerExtensions = showExtensions && target.CanExpand;
-            if (target.PlayerExtensions)
+            if (extensionPlacement is { } rail)
             {
-                var rail = FloatingLyricsPanelPlacement.PlaceExtensionRail(target.CardBounds, workArea, scale);
-                target.ExtensionBounds = rail.RailBounds;
-                target.ExtensionBridgeBounds = rail.BridgeBounds;
                 target.ExtensionMaterial ??= CreateMaterial();
                 if (target.ExtensionWindow is null || target.ExtensionWindow.IsClosed)
                 {
@@ -502,12 +529,7 @@ internal sealed class FloatingLyricsPanelController : IDisposable
                 target.ExtensionWindow.Prepare(target.Window, rail.RailBounds);
                 target.ExtensionWindow.SetPanelVisible(remainVisible, immediate: true);
             }
-            else
-            {
-                target.ExtensionBounds = Rect.Empty;
-                target.ExtensionBridgeBounds = Rect.Empty;
-                target.ExtensionWindow?.SetPanelVisible(false, immediate: true);
-            }
+            else target.ExtensionWindow?.SetPanelVisible(false, immediate: true);
             ApplyPalette(target);
             target.MaterialBounds = Rect.Empty;
             target.ExtensionMaterialBounds = Rect.Empty;
@@ -553,17 +575,18 @@ internal sealed class FloatingLyricsPanelController : IDisposable
         material.SetVisible(visible, immediate);
         if (target.ExtensionMaterial is { } extensionMaterial)
         {
+            var railBounds = target.ExtensionPlacement?.RailBounds ?? Rect.Empty;
             var extVisible = _enabled && target.Window.IsVisible && target.SurfaceVisible &&
-                _active == target && !target.Locked && target.PlayerExtensions && !target.ExtensionBounds.IsEmpty;
-            if (extVisible && target.ExtensionMaterialBounds != target.ExtensionBounds)
+                _active == target && !target.Locked && !railBounds.IsEmpty;
+            if (extVisible && target.ExtensionMaterialBounds != railBounds)
             {
                 var anchorHwnd = target.ExtensionWindow is { IsClosed: false } extWindow
                     ? new WindowInteropHelper(extWindow).Handle
                     : new WindowInteropHelper(target.Window).Handle;
                 if (anchorHwnd != IntPtr.Zero)
                 {
-                    extensionMaterial.Position(target.ExtensionBounds, target.Scale, anchorHwnd);
-                    target.ExtensionMaterialBounds = target.ExtensionBounds;
+                    extensionMaterial.Position(railBounds, target.Scale, anchorHwnd);
+                    target.ExtensionMaterialBounds = railBounds;
                 }
             }
             extensionMaterial.SetVisible(extVisible, immediate);
@@ -604,9 +627,9 @@ internal sealed class FloatingLyricsPanelController : IDisposable
             var inMainCard = hoverBounds.Contains(point) && (hoveredRoot == target.Material!.Handle ||
                 hoveredRoot == new WindowInteropHelper(target.Window).Handle || hoveredRoot == new WindowInteropHelper(target.Panel!).Handle ||
                 target.ResizeGrip is { } grip && hoveredRoot == new WindowInteropHelper(grip).Handle);
-            var inExtensions = (_active == target || target.Closing) && target.PlayerExtensions &&
-                (target.ExtensionBridgeBounds.Contains(point) ||
-                 (target.ExtensionBounds.Contains(point) &&
+            var inExtensions = (_active == target || target.Closing) && target.ExtensionPlacement is { } rail &&
+                (rail.BridgeBounds.Contains(point) ||
+                 (rail.RailBounds.Contains(point) &&
                   (target.ExtensionMaterial is { } extMat && hoveredRoot == extMat.Handle ||
                    target.ExtensionWindow is { IsClosed: false } extWin && hoveredRoot == new WindowInteropHelper(extWin).Handle)));
             if (inMainCard || inExtensions)
@@ -750,7 +773,9 @@ internal sealed class FloatingLyricsPanelController : IDisposable
         target.BackgroundSampler?.ResumeAfterPanel();
         if (target.Panel is not null)
         {
-            target.Panel.DragRequested -= PanelDragRequested;
+            target.Panel.DragStarted -= PanelDragStarted;
+            target.Panel.DragMoved -= PanelDragMoved;
+            target.Panel.DragCompleted -= PanelDragCompleted;
         }
         if (target.ExtensionWindow is not null)
         {
@@ -760,7 +785,7 @@ internal sealed class FloatingLyricsPanelController : IDisposable
         target.ExtensionWindow?.Close(); target.ExtensionWindow = null;
         target.ResizeGrip?.Close(); target.ResizeGrip = null;
         target.LyricsBounds = Rect.Empty; target.CardBounds = Rect.Empty; target.MaterialBounds = Rect.Empty;
-        target.ExtensionBounds = Rect.Empty; target.ExtensionBridgeBounds = Rect.Empty; target.ExtensionMaterialBounds = Rect.Empty;
+        target.ExtensionPlacement = null; target.ExtensionMaterialBounds = Rect.Empty;
         target.CanExpand = false;
     }
     internal static Rect GetBounds(Window window)

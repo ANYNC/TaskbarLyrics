@@ -21,7 +21,7 @@ public partial class MainWindow
             hasPlayerExtensions: () => _playerExtensions.State.IsVisible,
             createExtensions: CreateFloatingExtensions);
         _floatingControls.Register(this, () => PlacementDisplay, () => _isLyricsContentVisible && _isWebDocumentReady && _regionVisibility.IsInteractive,
-            SetFloatingControlSurface, DragFloatingWindow,
+            SetFloatingControlSurface, _floatingPlacement, RefreshAfterFloatingDrag,
             () => NativeWindowInteraction.GetScreenBounds(CoverHitSurface), SetFloatingLockState, _regionVisibility, _backgroundSampler);
         _floatingControls.RegisterSizeAdjustment(this, () => FloatingWindowSize.FromSettings(_currentSettings),
             (size, anchor) => FloatingSizePreviewRequested?.Invoke(size, this, anchor), size =>
@@ -36,7 +36,7 @@ public partial class MainWindow
     {
         _floatingControls?.Register(mirror, () => mirror.DisplayMonitor, () => mirror.IsContentVisible,
             (open, above) => mirror.SetFloatingControlSurface(open, mirror.BackgroundSampler.HeldDarkText ?? FloatingControlsLight),
-            mirror.DragFloatingWindow, mirror.GetCoverBounds, mirror.SetFloatingLockState, mirror.RegionVisibility, mirror.BackgroundSampler);
+            mirror.FloatingPlacement, mirror.RefreshAfterFloatingDrag, mirror.GetCoverBounds, mirror.SetFloatingLockState, mirror.RegionVisibility, mirror.BackgroundSampler);
         _floatingControls?.RegisterSizeAdjustment(mirror, mirror.GetFloatingSize,
             (size, anchor) => FloatingSizePreviewRequested?.Invoke(size, mirror, anchor), size =>
             {
@@ -64,9 +64,8 @@ public partial class MainWindow
             TaskObserver.Observe(ExecuteWebScriptAsync(LyricsWebViewScriptFactory.SetFloatingLockState(locked, hovered)), "floating lyric lock state");
     }
 
-    private void DragFloatingWindow()
+    private void RefreshAfterFloatingDrag()
     {
-        _floatingPlacement.Drag();
         ApplyDisplayLayoutRefresh();
         if (_currentSettings.GetForegroundColorMode() == ForegroundColorMode.Background &&
             _isWebDocumentReady && Volatile.Read(ref _isDisposed) == 0)
