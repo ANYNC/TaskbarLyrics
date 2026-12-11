@@ -754,6 +754,58 @@ public sealed partial class FloatingPanelInputTests
         });
     }
 
+    [Fact]
+    public void FavoriteHeartBouncesOnlyWhenUserClickTurnsItLiked()
+    {
+        RunSta(() =>
+        {
+            var host = new Window
+            {
+                Width = 80, Height = 80, ShowInTaskbar = false, WindowStyle = WindowStyle.None,
+                AllowsTransparency = true, Background = Brushes.Transparent, Left = -4000, Top = -4000
+            };
+            var button = new Button();
+            var heart = new System.Windows.Shapes.Path();
+            button.Content = heart;
+            host.Content = button;
+            try
+            {
+                host.Show();
+                PlayerExtensionViewState MakeState(FavoriteStatus favorite, bool pending) => new(
+                    "netease", true, true, true, true, true, true, true, true, !pending, false,
+                    null, false, false, favorite, pending, null);
+
+                // Initial cached Liked state (non-pending) must not bounce.
+                PlayerExtensionPanelRenderer.PaintFavorite(MakeState(FavoriteStatus.Liked, pending: false), host, button, heart);
+                Assert.False(heart.RenderTransform is ScaleTransform { HasAnimatedProperties: true });
+
+                // Switching to NotLiked resets state without animating.
+                PlayerExtensionPanelRenderer.PaintFavorite(MakeState(FavoriteStatus.NotLiked, pending: false), host, button, heart);
+                Assert.False(heart.RenderTransform is ScaleTransform { HasAnimatedProperties: true });
+
+                // User-initiated click transitions NotLiked -> Liked (pending=true), triggering centered (12, 12) bounce.
+                PlayerExtensionPanelRenderer.PaintFavorite(MakeState(FavoriteStatus.Liked, pending: true), host, button, heart);
+                if (SystemParameters.ClientAreaAnimation)
+                {
+                    var scale = Assert.IsType<ScaleTransform>(heart.RenderTransform);
+                    Assert.Equal(12, scale.CenterX);
+                    Assert.Equal(12, scale.CenterY);
+                    Assert.True(scale.HasAnimatedProperties);
+                }
+
+                // Unliking cancels any active bounce animation and restores scale to 1.
+                PlayerExtensionPanelRenderer.PaintFavorite(MakeState(FavoriteStatus.NotLiked, pending: true), host, button, heart);
+                if (heart.RenderTransform is ScaleTransform resetScale)
+                {
+                    Assert.False(resetScale.HasAnimatedProperties);
+                    Assert.Equal(1, resetScale.ScaleX);
+                    Assert.Equal(1, resetScale.ScaleY);
+                }
+            }
+            finally { host.Close(); }
+        });
+    }
+
     private static double IconPixelDifference(BitmapSource actual, BitmapSource reference)
     {
         var pixels = ReadIconPixels(actual);

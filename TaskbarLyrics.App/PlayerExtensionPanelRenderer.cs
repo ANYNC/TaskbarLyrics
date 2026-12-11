@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using TaskbarLyrics.Core.Models;
 using Color = System.Windows.Media.Color;
@@ -14,6 +15,13 @@ namespace TaskbarLyrics.App;
 
 internal static class PlayerExtensionPanelRenderer
 {
+    private static readonly DependencyProperty LastFavoriteStateProperty = DependencyProperty.RegisterAttached(
+        "LastFavoriteState", typeof(FavoriteState), typeof(PlayerExtensionPanelRenderer), new PropertyMetadata(FavoriteState.Unknown));
+
+    private static readonly CubicEase PopOutEase = CreateFrozenEase(EasingMode.EaseOut);
+    private static readonly CubicEase SettleEase = CreateFrozenEase(EasingMode.EaseInOut);
+    private static readonly DoubleAnimationUsingKeyFrames FavoriteBounceAnimation = CreateFavoriteBounceAnimation();
+
     internal static readonly SolidColorBrush FavoriteLikedBrush = CreateFrozenBrush(Color.FromRgb(225, 55, 90));
 
     // Lucide 24x24 geometries: app-window, heart, list-music, repeat, repeat-1, shuffle, and gap-cut *-off unsupported variants.
@@ -96,12 +104,16 @@ internal static class PlayerExtensionPanelRenderer
             heart.Fill = null;
             ApplyStroke(heart, unsupported: true);
             heart.Opacity = 1;
+            ResetFavoriteBounce(heart);
+            heart.SetValue(LastFavoriteStateProperty, FavoriteState.Unknown);
             button.Tag = null;
             button.IsEnabled = false;
             AutomationProperties.SetName(button, $"{Text.T("UI_PlayerFavorite")} · {Text.T("UI_CapabilityUnsupported")}");
             return;
         }
 
+        var previousFavorite = (FavoriteState)heart.GetValue(LastFavoriteStateProperty);
+        heart.SetValue(LastFavoriteStateProperty, state.Favorite);
         heart.Data = FavoriteHeartIcon;
         var liked = state.Favorite == FavoriteState.Liked;
         button.Tag = state.FavoritePending ? "pending" : liked ? "accent" : null;
@@ -111,11 +123,14 @@ internal static class PlayerExtensionPanelRenderer
             var likedBrush = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : FavoriteLikedBrush;
             heart.Fill = likedBrush;
             heart.Stroke = likedBrush;
+            if (previousFavorite != FavoriteState.Liked && state.FavoritePending)
+                TriggerFavoriteBounce(heart, host);
         }
         else
         {
             heart.Fill = null;
             ApplyStroke(heart, unsupported: state.Favorite == FavoriteState.Unknown);
+            ResetFavoriteBounce(heart);
         }
         heart.Opacity = state.Favorite == FavoriteState.Unknown && !SystemParameters.HighContrast ? 0.65 : 1;
         var description = Text.T(state.Favorite switch
@@ -136,6 +151,49 @@ internal static class PlayerExtensionPanelRenderer
             icon.Stroke = unsupported ? SystemColors.GrayTextBrush : SystemColors.WindowTextBrush;
         else
             icon.SetResourceReference(Shape.StrokeProperty, unsupported ? "PanelSubtle" : "PanelForeground");
+    }
+
+    private static void TriggerFavoriteBounce(Path heart, FrameworkElement host)
+    {
+        if (!host.IsVisible || !SystemParameters.ClientAreaAnimation) return;
+        var scale = EnsureHeartScaleTransform(heart);
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, FavoriteBounceAnimation, HandoffBehavior.SnapshotAndReplace);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, FavoriteBounceAnimation, HandoffBehavior.SnapshotAndReplace);
+    }
+
+    private static void ResetFavoriteBounce(Path heart)
+    {
+        if (heart.RenderTransform is not ScaleTransform scale) return;
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        scale.ScaleX = 1;
+        scale.ScaleY = 1;
+    }
+
+    private static ScaleTransform EnsureHeartScaleTransform(Path heart)
+    {
+        if (heart.RenderTransform is ScaleTransform existing && !existing.IsFrozen) return existing;
+        // FavoriteHeart sits inside a 24x24 Canvas; scale around the heart center (12, 12).
+        var scale = new ScaleTransform(1, 1, 12, 12);
+        heart.RenderTransform = scale;
+        return scale;
+    }
+
+    private static DoubleAnimationUsingKeyFrames CreateFavoriteBounceAnimation()
+    {
+        var animation = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+        animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(0.86, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        animation.KeyFrames.Add(new EasingDoubleKeyFrame(1.18, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(95)), PopOutEase));
+        animation.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(220)), SettleEase));
+        animation.Freeze();
+        return animation;
+    }
+
+    private static CubicEase CreateFrozenEase(EasingMode mode)
+    {
+        var ease = new CubicEase { EasingMode = mode };
+        ease.Freeze();
+        return ease;
     }
 
     private static SolidColorBrush CreateFrozenBrush(Color color)
