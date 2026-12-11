@@ -7,7 +7,7 @@ const project = fileURLToPath(new URL('.', import.meta.url));
 const temporaryRoot = join(project, '../../tmp');
 const media = join(project, '../../TaskbarLyrics.App/Web/Settings/media');
 const cli = join(project, 'node_modules/@remotion/cli/remotion-cli.js');
-const demos = [['embedded', 162], ['floating', 296]];
+const demos = [['embedded', 216], ['floating', 296]];
 
 mkdirSync(temporaryRoot, {recursive: true});
 const rendered = mkdtempSync(join(temporaryRoot, 'mode-demo-'));
