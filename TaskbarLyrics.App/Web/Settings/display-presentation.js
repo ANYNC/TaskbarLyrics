@@ -9,8 +9,8 @@
   let active = false;
   let revision = 0;
   let animations = [];
-  const durations = { embedded: 5, floating: 8 };
-  const mediaVersion = 'floating-transparent-hq-v4';
+  const durations = { embedded: 4, floating: 6 };
+  const mediaVersion = 'showcase-windows-v10';
 
   function pause() {
     if (!videoMode) return;
@@ -25,6 +25,7 @@
     const current = ++revision;
     video.pause();
     video.currentTime = 0;
+    video.loop = true;
     video.muted = true;
     status.textContent = window.taskbarLyricsI18n.format("UI_PlayingDemoS", durations[videoMode]);
     video.play().catch(() => {

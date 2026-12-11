@@ -3,8 +3,8 @@ import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatText, t } from "@/lib/i18n";
 
-const MEDIA_VERSION = "floating-transparent-hq-v4";
-const DURATIONS = { embedded: 5, floating: 8 } as const;
+const MEDIA_VERSION = "showcase-windows-v10";
+const DURATIONS = { embedded: 4, floating: 6 } as const;
 
 interface ModeDemoPreviewProps {
   mode: "embedded" | "floating";
@@ -65,7 +65,11 @@ export function ModeDemoPreview({ mode }: ModeDemoPreviewProps) {
 
   useEffect(() => {
     const onVisibility = () => {
-      if (document.hidden) pauseDemo();
+      if (document.hidden) {
+        pauseDemo();
+      } else if (!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+        playDemo();
+      }
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -91,6 +95,7 @@ export function ModeDemoPreview({ mode }: ModeDemoPreviewProps) {
             ref={videoRef}
             src={videoUrl}
             poster={posterUrl}
+            loop
             muted
             playsInline
             preload="none"

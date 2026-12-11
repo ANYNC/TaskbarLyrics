@@ -69,6 +69,7 @@ describe("display presentation", () => {
     expect(video.load).not.toHaveBeenCalled();
     sync({ ...state, page: "displayArea" });
     expect(video.play).toHaveBeenCalledTimes(1);
+    expect(video.loop).toBe(true);
     expect(video.src).toContain("/media/embedded.mp4");
     sync({ ...state, page: "displayArea", embeddedPanelBrightness: 0.4 });
     expect(video.play).toHaveBeenCalledTimes(1);
@@ -104,7 +105,7 @@ describe("display presentation", () => {
     sync({ page: "displayArea", useFloatingWindow: true });
     rejectPlay(new Error("previous source interrupted"));
     await Promise.resolve();
-    expect(dom.window.document.querySelector("[data-presentation-status]").textContent).toContain("8 秒");
+    expect(dom.window.document.querySelector("[data-presentation-status]").textContent).toContain("6 秒");
     reduceMotion();
     expect(video.paused).toBe(true);
     dom.window.close();

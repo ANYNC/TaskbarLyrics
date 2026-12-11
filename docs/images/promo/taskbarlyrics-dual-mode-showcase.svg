@@ -270,7 +270,7 @@
             <g transform="translate(12 12)" clip-path="url(#cover-clip-64)">
               <use xlink:href="#cover-art-96" transform="scale(.666667)"/>
             </g>
-            <g transform="translate(88 12)">
+            <g id="taskbar-track-details" transform="translate(88 12)">
               <text x="0" y="19" font-size="14" class="primary semibold">斜陽</text>
               <text x="0" y="37" font-size="12" class="secondary">ヨルシカ</text>
               <use xlink:href="#netease-mark" transform="translate(6 52) scale(.857143)"/>
@@ -301,7 +301,7 @@
           <g id="windows-taskbar">
             <rect y="224" width="493.333" height="48" fill="#18191c" fill-opacity=".95"/>
             <line x1="0" y1="224.333" x2="493.333" y2="224.333" stroke="#ffffff" stroke-opacity=".10" stroke-width=".667"/>
-            <g transform="translate(8 231)" clip-path="url(#cover-clip-34)">
+            <g id="taskbar-lyric-cover" transform="translate(8 231)" clip-path="url(#cover-clip-34)">
               <use xlink:href="#cover-art-96" transform="scale(.354167)"/>
               <rect width="34" height="34" rx="6" fill="#000000" fill-opacity=".50"/>
               <use xlink:href="#icon-cover-panel" transform="translate(8 8) scale(.75)"/>
@@ -377,7 +377,7 @@
               <circle cx="2" cy="23.75" r="1"/><circle cx="8" cy="23.75" r="1"/>
               <circle cx="2" cy="31" r="1"/><circle cx="8" cy="31" r="1"/>
             </g>
-            <g transform="translate(30 12)">
+            <g id="floating-track-details" transform="translate(30 12)">
               <text x="0" y="13" font-size="14" class="primary semibold">斜陽</text>
               <text x="0" y="32" font-size="12" class="secondary">ヨルシカ · 网易云音乐</text>
             </g>
