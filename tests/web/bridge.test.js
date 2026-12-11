@@ -8,7 +8,7 @@ const settingsPages = ["gettingStarted", "sources", "shortcuts", "lyrics", "trac
 const persistedSettings = [
   "enableLocalLyrics", "localMusicFolders", "enableGlobalMediaHotkeys", "showLyricsOnStartup", "autoHideWhenNoPlayback",
   "showLyricTranslation", "enableWordScanning", "lyricsLayoutScalePercent", "fontSize", "showCover", "singleLineLyrics",
-  "enableControlPanel", "controlPanelTriggerMethod", "controlPanelTriggerCover", "controlPanelTriggerLyrics", "enableFloatingControlPanel", "floatingPanelBrightness", "floatingPanelTintOpacity", "floatingPanelBlurAmount", "embeddedPanelBrightness", "embeddedPanelTintOpacity", "embeddedPanelBlurAmount", "coverPosition", "coverSize", "coverGap", "coverCornerRadius", "fontFamily", "floatingFontFamily", "fontWeight", "floatingFontWeight", "lyricsTextAlignment", "foregroundColorMode", "floatingForegroundColorMode",
+  "enableControlPanel", "controlPanelTriggerMethod", "controlPanelTriggerCover", "controlPanelTriggerLyrics", "showPlayerExtensions", "enableFloatingControlPanel", "showFloatingPlayerExtensions", "floatingPanelBrightness", "floatingPanelTintOpacity", "floatingPanelBlurAmount", "embeddedPanelBrightness", "embeddedPanelTintOpacity", "embeddedPanelBlurAmount", "coverPosition", "coverSize", "coverGap", "coverCornerRadius", "fontFamily", "floatingFontFamily", "fontWeight", "floatingFontWeight", "lyricsTextAlignment", "foregroundColorMode", "floatingForegroundColorMode",
   "showTextShadow", "floatingShowTextShadow", "toolWindowTheme", "showBackground", "showFloatingBackground", "backgroundOpacity", "showBorder", "windowWidth",
   "taskbarAvoidanceEnabled", "taskbarXAnchorPercent", "taskbarYAnchorPercent", "floatingWindowLayer", "startWithWindows"
 ];
@@ -882,11 +882,45 @@ describe("settings WebView bridge", () => {
     dom.window.close();
   });
 
+  it("defaults embedded and floating player extensions to enabled and toggles them independently", async () => {
+    const { dom, script, sent } = await createSettingsDom();
+    dom.window.eval(script);
+    const receive = settings => dom.window.settingsApp.receive({ version: 1, type: "settingsState", payload: { settings } });
+    const document = dom.window.document;
+
+    receive({ useFloatingWindow: false, enableControlPanel: true, enableFloatingControlPanel: true });
+    const embeddedToggle = document.querySelector("#playerExtensionsToggle");
+    const floatingToggle = document.querySelector("#floatingPlayerExtensionsToggle");
+    expect(embeddedToggle.checked).toBe(true);
+    expect(embeddedToggle.disabled).toBe(false);
+    expect(floatingToggle.checked).toBe(true);
+    expect(floatingToggle.disabled).toBe(true);
+
+    embeddedToggle.click();
+    expect(sent.at(-1)).toEqual({ version: 1, type: "update", payload: { key: "showPlayerExtensions", value: false } });
+
+    receive({
+      useFloatingWindow: true,
+      enableControlPanel: true,
+      enableFloatingControlPanel: true,
+      showPlayerExtensions: false,
+      showFloatingPlayerExtensions: true
+    });
+    expect(embeddedToggle.checked).toBe(false);
+    expect(embeddedToggle.disabled).toBe(true);
+    expect(floatingToggle.checked).toBe(true);
+    expect(floatingToggle.disabled).toBe(false);
+
+    floatingToggle.click();
+    expect(sent.at(-1)).toEqual({ version: 1, type: "update", payload: { key: "showFloatingPlayerExtensions", value: false } });
+    dom.window.close();
+  });
+
   it.each([undefined, NaN])("uses profile material defaults for absent or invalid fields: %s", async value => {
     const { dom, sent, script } = await createSettingsDom();
     dom.window.eval(script);
     const defaults = {
-      embeddedPanelBlurAmount: 24, embeddedPanelBrightness: 20, embeddedPanelTintOpacity: 65,
+      embeddedPanelBlurAmount: 32, embeddedPanelBrightness: 25, embeddedPanelTintOpacity: 55,
       floatingPanelBlurAmount: 32, floatingPanelBrightness: 25, floatingPanelTintOpacity: 55
     };
     const initialCount = sent.length;
@@ -935,9 +969,9 @@ describe("settings WebView bridge", () => {
   });
 
   it.each([
-    ["embeddedPanelBrightness", 65, 80, 0.8, 150, 100, 1],
-    ["embeddedPanelTintOpacity", 65, 80, 0.8, 150, 100, 1],
-    ["embeddedPanelBlurAmount", 24, 40, 40, 100, 64, 64]
+    ["embeddedPanelBrightness", 25, 80, 0.8, 150, 100, 1],
+    ["embeddedPanelTintOpacity", 55, 80, 0.8, 150, 100, 1],
+    ["embeddedPanelBlurAmount", 32, 40, 40, 100, 64, 64]
   ])("previews and commits taskbar material independently: %s", async (key, initial, edited, value, overflow, normalized, bounded) => {
     const { dom, sent, script } = await createSettingsDom();
     dom.window.eval(script);
@@ -945,7 +979,7 @@ describe("settings WebView bridge", () => {
     receive({ useFloatingWindow: false, enableControlPanel: true });
     const slider = dom.window.document.querySelector(`input[type="range"][data-setting="${key}"]`);
     const number = dom.window.document.querySelector(`input[type="number"][data-setting="${key}"]`);
-    expect(number.value).toBe(String(key === "embeddedPanelTintOpacity" ? 65 : key === "embeddedPanelBrightness" ? 20 : initial));
+    expect(number.value).toBe(String(initial));
     expect(slider.disabled).toBe(false);
     slider.value = String(edited);
     slider.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
@@ -2679,9 +2713,13 @@ describe("settings WebView bridge", () => {
     const cover = document.querySelector('[data-setting="controlPanelTriggerCover"]');
     const lyrics = document.querySelector('[data-setting="controlPanelTriggerLyrics"]');
     const method = document.querySelector('[data-setting="controlPanelTriggerMethod"][value="Hover"]');
+    const clickMethod = document.querySelector('[data-setting="controlPanelTriggerMethod"][value="Click"]');
     expect(cover.checked).toBe(true);
+    expect(lyrics.checked).toBe(true);
+    expect(method.checked).toBe(true);
+    lyrics.click();
     expect(lyrics.checked).toBe(false);
-    expect(document.querySelector('[data-setting="controlPanelTriggerMethod"][value="Click"]').checked).toBe(true);
+    expect(sent.at(-1).payload).toEqual({ key: "controlPanelTriggerLyrics", value: false });
     const before = sent.length;
     cover.click();
     expect(cover.checked).toBe(true);
@@ -2692,6 +2730,8 @@ describe("settings WebView bridge", () => {
     cover.click();
     expect(cover.checked).toBe(false);
     expect(sent.at(-1).payload).toEqual({ key: "controlPanelTriggerCover", value: false });
+    clickMethod.click();
+    expect(sent.at(-1).payload).toEqual({ key: "controlPanelTriggerMethod", value: "Click" });
     method.click();
     expect(sent.at(-1).payload).toEqual({ key: "controlPanelTriggerMethod", value: "Hover" });
     document.querySelector('#embeddedControlPanelToggle').click();
@@ -2730,10 +2770,10 @@ describe("settings WebView bridge", () => {
     dom.window.settingsApp.receive({ version: 1, type: "settingsState", payload: { settings: {
       useFloatingWindow: false, showCover: true, enableControlPanel: true
     } } });
-    const click = document.querySelector('[data-setting="controlPanelTriggerMethod"][value="Click"]');
-    click.focus();
-    click.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
-    expect(sent.at(-1).payload).toEqual({ key: "controlPanelTriggerMethod", value: "Hover" });
+    const hover = document.querySelector('[data-setting="controlPanelTriggerMethod"][value="Hover"]');
+    hover.focus();
+    hover.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    expect(sent.at(-1).payload).toEqual({ key: "controlPanelTriggerMethod", value: "Click" });
     document.querySelector('[data-cover-display][value="Hidden"]').click();
     expect(document.querySelector('[data-setting="controlPanelTriggerCover"]').disabled).toBe(true);
     expect(document.querySelector('[data-setting="controlPanelTriggerLyrics"]').checked).toBe(true);

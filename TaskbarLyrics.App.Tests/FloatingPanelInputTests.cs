@@ -74,6 +74,7 @@ public sealed partial class FloatingPanelInputTests
             using var offsets = new TaskbarLyrics.Core.Services.TrackLyricOffsetStore();
             var main = new MainWindow(offsets, composition, () => { }, () => { });
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            ((AppSettings)typeof(MainWindow).GetField("_currentSettings", flags)!.GetValue(main)!).ControlPanelTriggerMethod = ControlPanelTriggerMethod.Click;
             var panel = (LyricsControlPanelWindow)typeof(MainWindow).GetMethod("CreateControlPanelWindow", flags)!.Invoke(main, null)!;
             typeof(MainWindow).GetField("_controlPanelWindow", flags)!.SetValue(main, panel);
             try
@@ -107,6 +108,7 @@ public sealed partial class FloatingPanelInputTests
             using var offsets = new TaskbarLyrics.Core.Services.TrackLyricOffsetStore();
             var main = new MainWindow(offsets, composition, () => { }, () => { });
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            ((AppSettings)typeof(MainWindow).GetField("_currentSettings", flags)!.GetValue(main)!).ControlPanelTriggerMethod = ControlPanelTriggerMethod.Click;
             var panel = (LyricsControlPanelWindow)typeof(MainWindow).GetMethod("CreateControlPanelWindow", flags)!.Invoke(main, null)!;
             typeof(MainWindow).GetField("_controlPanelWindow", flags)!.SetValue(main, panel);
             try
@@ -189,7 +191,7 @@ public sealed partial class FloatingPanelInputTests
                     : new NativeRect(0, 0, 1920, 1080 - (int)(32 * dpi)), dpi);
             var main = new MainWindow(offsets, composition, () => { }, () => { });
             var mirror = new LyricsMirrorWindow(display, (_, _, _, _, _, _) => { }, composition);
-            var settings = new AppSettings { SingleLineLyrics = singleLine, CoverPosition = position, ControlPanelTriggerLyrics = true };
+            var settings = new AppSettings { SingleLineLyrics = singleLine, CoverPosition = position, ControlPanelTriggerCover = false, ControlPanelTriggerLyrics = true };
             try
             {
                 main.SetDisplayMonitor(display);
@@ -293,6 +295,7 @@ public sealed partial class FloatingPanelInputTests
             owner.Content = surface;
             var settings = new AppSettings
             {
+                ControlPanelTriggerCover = false,
                 ControlPanelTriggerLyrics = true,
                 CoverPosition = coverPosition,
                 ShowCover = showCover,
@@ -301,7 +304,7 @@ public sealed partial class FloatingPanelInputTests
             var metrics = LyricsLayoutMetrics.Create(settings);
             try
             {
-                void Apply() { LyricsControlPanelInputSurface.Apply(surface, settings, metrics); PumpMessages(); }
+                void Apply() { LyricsControlPanelInputSurface.Apply(surface, settings, metrics); owner.UpdateLayout(); PumpMessages(TimeSpan.FromMilliseconds(160)); }
                 Apply();
                 var handle = new WindowInteropHelper(owner).Handle;
                 var center = surface.PointToScreen(new Point(surface.ActualWidth / 2, surface.ActualHeight / 2));
@@ -314,6 +317,18 @@ public sealed partial class FloatingPanelInputTests
                 {
                     var omittedCover = owner.PointToScreen(new Point(coverPosition == CoverPosition.Left ? 10 : owner.ActualWidth - 10, 20));
                     Assert.Equal(receiver.Handle, WindowFromPoint(Point(omittedCover.X, omittedCover.Y)));
+                    // Enabling both cover and lyrics spans the full shell including the gap between cover and lyrics.
+                    settings.ControlPanelTriggerCover = true;
+                    Apply();
+                    Assert.Equal(0, surface.Margin.Left);
+                    Assert.Equal(0, surface.Margin.Right);
+                    var gapX = coverPosition == CoverPosition.Left
+                        ? metrics.CoverSize + metrics.CoverGap / 2
+                        : owner.ActualWidth - metrics.CoverSize - metrics.CoverGap / 2;
+                    var gapPoint = owner.PointToScreen(new Point(gapX, 20));
+                    Assert.Equal(handle, WindowFromPoint(Point(gapPoint.X, gapPoint.Y)));
+                    settings.ControlPanelTriggerCover = false;
+                    Apply();
                 }
                 settings.ControlPanelTriggerLyrics = false;
                 Apply();

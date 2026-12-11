@@ -10,7 +10,10 @@ internal static class LyricsControlPanelInputSurface
         // behind the lyrics, or Windows passes the pointer through before the page receives it.
         surface.Visibility = !settings.UseFloatingWindow && settings.EnableControlPanel && settings.ControlPanelTriggerLyrics
             ? Visibility.Visible : Visibility.Collapsed;
-        var coverInset = settings.ShowCover ? metrics.CoverSize + metrics.CoverGap : 0;
+        // When both cover and lyrics are selected, extend the hit surface across the cover gap too.
+        var coverInset = settings.ShowCover && !settings.ControlPanelTriggerCover
+            ? metrics.CoverSize + metrics.CoverGap
+            : 0;
         if (metrics.IsVertical)
         {
             var coverAtBottom = settings.CoverPosition == CoverPosition.Right;

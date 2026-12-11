@@ -18,10 +18,12 @@ const incomingTranslationOriginalScanTextEl = document.getElementById("incomingT
 const incomingTranslationLineEl = document.getElementById("incomingTranslationLine");
 const incomingTranslationTextEl = document.getElementById("incomingTranslationText");
 const coverEl = document.getElementById("cover");
+const panelShellEl = document.querySelector(".shell");
+const panelCoverGapEl = document.querySelector(".cover-gap");
 const panelLyricsEl = document.querySelector(".lyrics-pane");
-let panelTriggerMethod = "Click";
+let panelTriggerMethod = "Hover";
 let panelTriggerCover = true;
-let panelTriggerLyrics = false;
+let panelTriggerLyrics = true;
 let panelTriggerEnabled = true;
 let showLyricSearchStatus = true;
 let fallbackDisplayConfigured = false;
@@ -115,9 +117,27 @@ coverEl?.addEventListener("mousedown", event => {
   if (document.activeElement === coverEl) coverEl.blur();
 });
 
+function getTriggerBounds(element) {
+  if (element === panelShellEl) {
+    const shellBounds = panelShellEl?.getBoundingClientRect();
+    if (shellBounds && shellBounds.width > 0 && shellBounds.height > 0) return shellBounds;
+    const rects = [coverEl, panelLyricsEl]
+      .map(el => el?.getBoundingClientRect())
+      .filter(rect => rect && rect.width > 0 && rect.height > 0);
+    if (rects.length > 0) {
+      const left = Math.min(...rects.map(rect => rect.x));
+      const top = Math.min(...rects.map(rect => rect.y));
+      const right = Math.max(...rects.map(rect => rect.x + rect.width));
+      const bottom = Math.max(...rects.map(rect => rect.y + rect.height));
+      return { x: left, y: top, width: right - left, height: bottom - top };
+    }
+  }
+  return element.getBoundingClientRect();
+}
+
 function postPanelTrigger(element, area, activation) {
   if (regionPhase !== "visible") return;
-  const bounds = element.getBoundingClientRect();
+  const bounds = getTriggerBounds(element);
   // Only the visible intersection is an actionable trigger. Keep the V1 host's
   // strict viewport validation, including when fractional CSS pixels cross an edge.
   const x = Math.max(0, bounds.x);
@@ -140,21 +160,33 @@ function panelAreaEnabled(area) {
     (area === "Cover" ? panelTriggerCover && !root.classList.contains("cover-hidden") : panelTriggerLyrics);
 }
 
+function bothPanelAreasEnabled() {
+  return panelAreaEnabled("Cover") && panelAreaEnabled("Lyrics");
+}
+
 coverEl?.addEventListener("click", event => {
   if (coverEl.disabled || root.classList.contains("cover-hidden")) return;
   if (root.classList.contains("floating-controls-enabled")) postPanelTrigger(coverEl, "Cover", "Click");
   else if (panelAreaEnabled("Cover") && (panelTriggerMethod === "Click" || event.detail === 0))
-    postPanelTrigger(coverEl, "Cover", event.detail === 0 && panelTriggerMethod === "Hover" ? "Keyboard" : "Click");
+    postPanelTrigger(
+      bothPanelAreasEnabled() ? panelShellEl : coverEl,
+      "Cover",
+      event.detail === 0 && panelTriggerMethod === "Hover" ? "Keyboard" : "Click");
+});
+
+panelCoverGapEl?.addEventListener("click", () => {
+  if (!bothPanelAreasEnabled() || panelTriggerMethod !== "Click" || window.getSelection()?.toString()) return;
+  postPanelTrigger(panelShellEl, "Lyrics", "Click");
 });
 
 panelLyricsEl?.addEventListener("click", () => {
   if (!panelAreaEnabled("Lyrics") || panelTriggerMethod !== "Click" || window.getSelection()?.toString()) return;
-  postPanelTrigger(panelLyricsEl, "Lyrics", "Click");
+  postPanelTrigger(bothPanelAreasEnabled() ? panelShellEl : panelLyricsEl, "Lyrics", "Click");
 });
 panelLyricsEl?.addEventListener("keydown", event => {
   if (event.target !== panelLyricsEl || !panelAreaEnabled("Lyrics") || !["Enter", " "].includes(event.key) || event.repeat) return;
   event.preventDefault();
-  postPanelTrigger(panelLyricsEl, "Lyrics", "Keyboard");
+  postPanelTrigger(bothPanelAreasEnabled() ? panelShellEl : panelLyricsEl, "Lyrics", "Keyboard");
 });
 function clearPanelHover() {
   clearTimeout(panelHoverTimer);
@@ -162,18 +194,55 @@ function clearPanelHover() {
   coverEl?.classList.remove("panel-trigger-hovered");
 }
 
+function startPanelHover(element, area) {
+  if (regionPhase !== "visible" || panelTriggerMethod !== "Hover") return;
+  const both = bothPanelAreasEnabled();
+  if (!both && !panelAreaEnabled(area)) return;
+  if (panelHoverTimer) return;
+  // All selected regions share the same immediate cue and delayed opening.
+  coverEl?.classList.add("panel-trigger-hovered");
+  const triggerArea = area || "Lyrics";
+  panelHoverTimer = setTimeout(() => {
+    panelHoverTimer = 0;
+    const stillBoth = bothPanelAreasEnabled();
+    if (panelTriggerMethod === "Hover" && (stillBoth || panelAreaEnabled(triggerArea))) {
+      postPanelTrigger(stillBoth ? panelShellEl : element, triggerArea, "Hover");
+    }
+  }, 200);
+}
+
+function handlePanelHoverLeave(event, isShell) {
+  if (!isShell && bothPanelAreasEnabled() &&
+      event?.relatedTarget instanceof Node &&
+      panelShellEl?.contains(event.relatedTarget)) {
+    return;
+  }
+  clearPanelHover();
+}
+
+panelShellEl?.addEventListener("mouseenter", () => {
+  if (!bothPanelAreasEnabled()) return;
+  startPanelHover(panelShellEl, "Lyrics");
+});
+panelShellEl?.addEventListener("mouseleave", event => {
+  if (!bothPanelAreasEnabled()) return;
+  handlePanelHoverLeave(event, true);
+});
+panelCoverGapEl?.addEventListener("mouseenter", () => {
+  if (!bothPanelAreasEnabled()) return;
+  startPanelHover(panelShellEl, "Lyrics");
+});
+panelCoverGapEl?.addEventListener("mouseleave", event => {
+  if (!bothPanelAreasEnabled()) return;
+  handlePanelHoverLeave(event, false);
+});
+
 for (const [element, area] of [[coverEl, "Cover"], [panelLyricsEl, "Lyrics"]]) {
   element?.addEventListener("mouseenter", () => {
-    clearPanelHover();
-    if (regionPhase !== "visible" || panelTriggerMethod !== "Hover" || !panelAreaEnabled(area)) return;
-    // All selected regions share the same immediate cue and delayed opening.
-    coverEl?.classList.add("panel-trigger-hovered");
-    panelHoverTimer = setTimeout(() => {
-      panelHoverTimer = 0;
-      if (panelTriggerMethod === "Hover" && panelAreaEnabled(area)) postPanelTrigger(element, area, "Hover");
-    }, 200);
+    if (!bothPanelAreasEnabled()) clearPanelHover();
+    startPanelHover(element, area);
   });
-  element?.addEventListener("mouseleave", clearPanelHover);
+  element?.addEventListener("mouseleave", event => handlePanelHoverLeave(event, false));
 }
 window.addEventListener("blur", clearPanelHover);
 
@@ -2802,9 +2871,10 @@ const lyricsApi = {
     root.classList.toggle("cover-hidden", payload.showCover === false);
     clearPanelHover();
     panelTriggerEnabled = payload.enableControlPanel !== false;
-    panelTriggerMethod = payload.controlPanelTriggerMethod === "Hover" ? "Hover" : "Click";
+    panelTriggerMethod = payload.controlPanelTriggerMethod === "Click" ? "Click" : "Hover";
     panelTriggerCover = payload.controlPanelTriggerCover !== false;
-    panelTriggerLyrics = payload.controlPanelTriggerLyrics === true;
+    panelTriggerLyrics = payload.controlPanelTriggerLyrics !== false;
+    panelShellEl?.classList.toggle("panel-trigger-both", bothPanelAreasEnabled());
     if (panelLyricsEl) {
       const enabled = panelAreaEnabled("Lyrics");
       panelLyricsEl.classList.toggle("panel-trigger", enabled);

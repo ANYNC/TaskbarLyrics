@@ -27,6 +27,44 @@ public sealed class PlayerExtensionRegistryTests
     }
 
     [Fact]
+    public void EmbeddedAndFloatingPlayerExtensionTogglesAreIndependentAndEnabledByDefault()
+    {
+        var defaults = new AppSettings();
+        Assert.True(defaults.ShowPlayerExtensions);
+        Assert.True(defaults.ShowFloatingPlayerExtensions);
+
+        var registry = new PlayerExtensionRegistry([new TestAdapter(() => { })]);
+        using var controller = new PlayerExtensionController(registry);
+        controller.Update(new(new TrackInfo("test", "Title", "Artist", "", "Fake", TimeSpan.Zero), "session", 1, null, false, false));
+
+        controller.Configure(new AppSettings
+        {
+            UseFloatingWindow = false,
+            ShowPlayerExtensions = false,
+            ShowFloatingPlayerExtensions = true
+        });
+        Assert.False(controller.State.IsVisible);
+
+        controller.Configure(new AppSettings
+        {
+            UseFloatingWindow = true,
+            EnableFloatingControlPanel = true,
+            ShowPlayerExtensions = false,
+            ShowFloatingPlayerExtensions = true
+        });
+        Assert.True(controller.State.IsVisible);
+
+        controller.Configure(new AppSettings
+        {
+            UseFloatingWindow = true,
+            EnableFloatingControlPanel = true,
+            ShowPlayerExtensions = true,
+            ShowFloatingPlayerExtensions = false
+        });
+        Assert.False(controller.State.IsVisible);
+    }
+
+    [Fact]
     public void NetEaseCapabilityMetadataUsesExistingValidatedSettingsKeys()
     {
         var registry = AppCompositionRoot.BuiltInPlayerExtensions;

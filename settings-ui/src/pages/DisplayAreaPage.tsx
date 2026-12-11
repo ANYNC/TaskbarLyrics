@@ -33,9 +33,9 @@ import { formatText, getLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 const PANEL_MATERIAL_DEFAULTS = {
-  embeddedPanelBrightness: 0.2,
-  embeddedPanelTintOpacity: 0.65,
-  embeddedPanelBlurAmount: 24,
+  embeddedPanelBrightness: 0.25,
+  embeddedPanelTintOpacity: 0.55,
+  embeddedPanelBlurAmount: 32,
   floatingPanelBrightness: 0.25,
   floatingPanelTintOpacity: 0.55,
   floatingPanelBlurAmount: 32,
@@ -233,9 +233,9 @@ export function DisplayAreaPage() {
         ? "Window"
         : "Fullscreen";
 
-  const triggerMethod = settings?.controlPanelTriggerMethod === "Hover" ? "Hover" : "Click";
+  const triggerMethod = settings?.controlPanelTriggerMethod === "Click" ? "Click" : "Hover";
   const triggerCoverRaw = settings?.controlPanelTriggerCover !== false;
-  const triggerLyricsRaw = settings?.controlPanelTriggerLyrics === true;
+  const triggerLyricsRaw = settings?.controlPanelTriggerLyrics !== false;
   const triggerCover =
     !triggerLyricsRaw && !showCover
       ? false
@@ -1056,7 +1056,7 @@ export function DisplayAreaPage() {
                     <Switch
                       ref={playerExtensionsSwitchRef}
                       size="sm"
-                      checked={settings?.showPlayerExtensions === true}
+                      checked={settings?.showPlayerExtensions !== false}
                       disabled={!enableControlPanel}
                       aria-label={t("UI_PlayerExtensions")}
                       onCheckedChange={(checked) => commitSetting("showPlayerExtensions", checked)}
@@ -1162,10 +1162,10 @@ export function DisplayAreaPage() {
                   <Switch
                     ref={playerExtensionsSwitchRef}
                     size="sm"
-                    checked={settings?.showPlayerExtensions === true}
+                    checked={settings?.showFloatingPlayerExtensions !== false}
                     disabled={!enableFloatingControlPanel}
                     aria-label={t("UI_PlayerExtensions")}
-                    onCheckedChange={(checked) => commitSetting("showPlayerExtensions", checked)}
+                    onCheckedChange={(checked) => commitSetting("showFloatingPlayerExtensions", checked)}
                   />
                 </div>
 

@@ -247,26 +247,33 @@ export function SourcesPage() {
                         <strong className="break-words text-[12px] font-semibold text-foreground">
                           {source.name}
                         </strong>
-                        {extensions ? (
-                          <span
-                            data-player-extensions-badge=""
-                            title={
-                              settings?.showPlayerExtensions === true
-                                ? t("UI_PlayerExtensionsEnabledInPanel")
-                                : t("UI_PlayerExtensionsGlobalSetting")
-                            }
-                            className={cn(
-                              "inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-medium",
-                              settings?.showPlayerExtensions === true &&
-                                settings?.useFloatingWindow !== true &&
-                                extensions.capabilities.some(({ settingKey }) => !settingKey || settings?.[settingKey] !== false)
-                                ? "border-input bg-background/80 text-foreground"
-                                : "border-border bg-secondary/75 text-muted-foreground"
-                            )}
-                          >
-                            {t("UI_PlayerExtensionsSupported")}
-                          </span>
-                        ) : null}
+                        {extensions ? (() => {
+                          const isFloating = settings?.useFloatingWindow === true;
+                          const extensionsEnabledInMode = isFloating
+                            ? settings?.showFloatingPlayerExtensions !== false &&
+                              settings?.enableFloatingControlPanel !== false
+                            : settings?.showPlayerExtensions !== false &&
+                              settings?.enableControlPanel !== false;
+                          return (
+                            <span
+                              data-player-extensions-badge=""
+                              title={
+                                extensionsEnabledInMode
+                                  ? t("UI_PlayerExtensionsEnabledInPanel")
+                                  : t("UI_PlayerExtensionsGlobalSetting")
+                              }
+                              className={cn(
+                                "inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-medium",
+                                extensionsEnabledInMode &&
+                                  extensions.capabilities.some(({ settingKey }) => !settingKey || settings?.[settingKey] !== false)
+                                  ? "border-input bg-background/80 text-foreground"
+                                  : "border-border bg-secondary/75 text-muted-foreground"
+                              )}
+                            >
+                              {t("UI_PlayerExtensionsSupported")}
+                            </span>
+                          );
+                        })() : null}
                       </span>
                       <small className="break-words text-[11px] text-subtle">
                         {source.enabled ? t("UI_Enabled") : t("UI_Disabled")} · {offsetLabel}

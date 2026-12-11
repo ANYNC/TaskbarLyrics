@@ -198,7 +198,8 @@ html, body {
 .single-line .track.single-line-roll > .next-line:not(.incoming-line) {
   display: flex !important;
 }
-.lyrics-pane.panel-trigger { cursor: pointer; }
+.lyrics-pane.panel-trigger,
+.shell.panel-trigger-both .cover-gap { cursor: pointer; }
 .lyrics-pane.panel-trigger:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: 4px; }
 
 .cover-hidden :is(.cover, .cover-gap) {

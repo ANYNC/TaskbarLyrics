@@ -54,6 +54,8 @@ public sealed class SettingsStore
                 settings.FloatingLyricsLayoutScalePercent = settings.LyricsLayoutScalePercent;
             if (!document.RootElement.TryGetProperty(nameof(AppSettings.EnableFloatingControlPanel), out _))
                 settings.EnableFloatingControlPanel = settings.EnableControlPanel;
+            if (!document.RootElement.TryGetProperty(nameof(AppSettings.ShowFloatingPlayerExtensions), out _))
+                settings.ShowFloatingPlayerExtensions = settings.ShowPlayerExtensions;
             if (!document.RootElement.TryGetProperty(nameof(AppSettings.FloatingFontFamily), out _))
                 settings.FloatingFontFamily = settings.FontFamily;
             if (!document.RootElement.TryGetProperty(nameof(AppSettings.FloatingFontWeight), out _))

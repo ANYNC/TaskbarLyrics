@@ -93,7 +93,7 @@ internal sealed record LyricsLayoutMetrics
     public static double GetMinimumFloatingScalePercent(AppSettings settings, double pixelsPerDip = 1)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (!settings.UseFloatingWindow || !settings.EnableFloatingControlPanel || !settings.ShowPlayerExtensions)
+        if (!settings.UseFloatingWindow || !settings.EnableFloatingControlPanel || !settings.ShowFloatingPlayerExtensions)
         {
             return AppSettings.MinimumLyricsLayoutScalePercent;
         }
