@@ -357,11 +357,12 @@ public sealed partial class FloatingPanelInputTests
             var owner = CreateOwner();
             using var controller = new FloatingLyricsPanelController(owner.Dispatcher,
                 () => new FloatingLyricsControlWindow(_ => { }, _ => { }));
-            var dragged = false;
+            using var files = new TestDirectory();
             try
             {
                 var display = DisplayMonitorService.GetDisplays().First(item => item.IsPrimary);
-                controller.Register(owner, () => display, () => true, (_, _) => { }, drag: () => dragged = true);
+                var placement = CreateDragPlacement(owner, display, new FloatingWindowPositionStore(System.IO.Path.Combine(files.Path, "positions.json")));
+                controller.Register(owner, () => display, () => true, (_, _) => { }, placement);
                 controller.RegisterSizeAdjustment(owner, () => new FloatingWindowSize(420, 100), (_, _) => { }, _ => { });
                 controller.ShowPlaybackControls = false;
                 controller.Enabled = true;
@@ -371,8 +372,9 @@ public sealed partial class FloatingPanelInputTests
                 Assert.Equal(Visibility.Collapsed, ((UIElement)panel.FindName("Actions")).Visibility);
                 Assert.Equal(Visibility.Collapsed, ((UIElement)panel.FindName("SeekSlider")).Visibility);
                 Assert.True(((UIElement)panel.FindName("DragGrip")).IsVisible);
-                panel.RequestDrag();
-                Assert.True(dragged);
+                panel.BeginDrag(new System.Windows.Point(200, 230));
+                Assert.True(placement.IsDragging);
+                panel.CompleteDrag(canceled: true);
                 var bounds = FloatingLyricsPanelController.GetBounds(owner);
                 Assert.IsType<FloatingResizeGripWindow>(HwndSource.FromHwnd(WindowFromPoint(
                     Point(bounds.Right - 10, bounds.Top + 10))).RootVisual);
@@ -597,6 +599,7 @@ public sealed partial class FloatingPanelInputTests
             FloatingLyricsPanelController? controller = null;
             var surfaces = new List<bool>();
             var created = 0;
+            using var files = new TestDirectory();
             var display = DisplayMonitorService.GetDisplays().First(item => item.IsPrimary);
             var scale = TaskbarNativeMethods.GetDpiForWindow(new WindowInteropHelper(owner).Handle) / 96.0;
             try
@@ -606,25 +609,8 @@ public sealed partial class FloatingPanelInputTests
                     created++;
                     return new FloatingLyricsControlWindow(_ => { }, _ => { });
                 });
-                controller.Register(owner, () => display, () => true, (open, _) => surfaces.Add(open), () =>
-                {
-                    var panel = controller.Panel!;
-                    surfaces.Clear();
-                    var initialLyrics = FloatingLyricsPanelController.GetBounds(owner);
-                    var initialControls = FloatingLyricsPanelController.GetBounds(panel);
-                    var above = initialControls.Top < initialLyrics.Top;
-                    var y = above ? display.WorkArea.Top + 8 : display.WorkArea.Bottom - (int)initialLyrics.Height - 8;
-                    Assert.True(TaskbarNativeMethods.SetWindowPos(new WindowInteropHelper(owner).Handle, IntPtr.Zero,
-                        (int)initialLyrics.Left + 80, y, 0, 0,
-                        TaskbarNativeMethods.SWP_NOSIZE | TaskbarNativeMethods.SWP_NOZORDER | TaskbarNativeMethods.SWP_NOACTIVATE));
-                    PumpMessages();
-                    var movedLyrics = FloatingLyricsPanelController.GetBounds(owner);
-                    var movedControls = FloatingLyricsPanelController.GetBounds(panel);
-                    Assert.Equal(movedLyrics.Left, movedControls.Left);
-                    Assert.Equal(above ? movedLyrics.Top : movedLyrics.Bottom, above ? movedControls.Bottom : movedControls.Top);
-                    Assert.True(panel.IsPanelVisible);
-                    Assert.DoesNotContain(false, surfaces);
-                });
+                var placement = CreateDragPlacement(owner, display, new FloatingWindowPositionStore(System.IO.Path.Combine(files.Path, "positions.json")));
+                controller.Register(owner, () => display, () => true, (open, _) => surfaces.Add(open), placement);
                 controller.Enabled = true;
                 controller.Open(display.Id);
                 var panel = controller.Panel!;
@@ -648,7 +634,23 @@ public sealed partial class FloatingPanelInputTests
                 var inkBottom = glyph.TranslatePoint(ink.BottomLeft, panel).Y;
                 Assert.Equal(33, ink.Height);
                 Assert.InRange((inkTop + inkBottom) / 2 - playTop - play.ActualHeight / 2, -1, 1);
-                panel.RequestDrag();
+                surfaces.Clear();
+                var initialLyrics = FloatingLyricsPanelController.GetBounds(owner);
+                var initialControls = FloatingLyricsPanelController.GetBounds(panel);
+                var above = initialControls.Top < initialLyrics.Top;
+                var y = above ? display.WorkArea.Top + 8 : display.WorkArea.Bottom - (int)initialLyrics.Height - 8;
+                var pointer = initialControls.TopLeft + new Vector(12, 20);
+                panel.BeginDrag(pointer);
+                panel.MoveDrag(pointer + new Vector(80, y - initialLyrics.Top));
+                var movedLyrics = FloatingLyricsPanelController.GetBounds(owner);
+                var movedControls = FloatingLyricsPanelController.GetBounds(panel);
+                Assert.Equal(initialLyrics.Left + 80, movedLyrics.Left);
+                Assert.Equal(y, movedLyrics.Top);
+                Assert.Equal(movedLyrics.Left, movedControls.Left);
+                Assert.Equal(above ? movedLyrics.Top : movedLyrics.Bottom, above ? movedControls.Bottom : movedControls.Top);
+                Assert.True(panel.IsPanelVisible);
+                Assert.DoesNotContain(false, surfaces);
+                panel.CompleteDrag(canceled: false);
                 Assert.Same(panel, controller.Panel);
                 Assert.True(panel.IsPanelVisible);
                 Assert.Equal(1, created);

@@ -34,25 +34,44 @@ internal readonly record struct FloatingLyricsPanelPlacement(Rect Bounds, bool A
             lyrics.Width, height), opensAbove);
     }
 
-    internal static FloatingExtensionRailPlacement PlaceExtensionRail(Rect cardBounds, Rect workArea, double pixelsPerDip)
+    internal static FloatingExtensionRailPlacement PlaceExtensionRail(Rect cardBounds, Rect screenBounds, double pixelsPerDip)
     {
-        var width = ExtensionRailWidth * pixelsPerDip;
-        var height = Math.Max(ExtensionRailHeight * pixelsPerDip, cardBounds.Height);
+        var (width, height) = GetExtensionRailSize(cardBounds, pixelsPerDip);
         var gap = ExtensionRailGap * pixelsPerDip;
         var rightX = cardBounds.Right + gap;
         var leftX = cardBounds.Left - gap - width;
-        var onLeft = rightX + width > workArea.Right && leftX >= workArea.Left;
+        var onLeft = rightX + width > screenBounds.Right && leftX >= screenBounds.Left;
         var railX = onLeft
             ? leftX
-            : Math.Clamp(rightX, workArea.Left, Math.Max(workArea.Left, workArea.Right - width));
+            : Math.Clamp(rightX, screenBounds.Left, Math.Max(screenBounds.Left, screenBounds.Right - width));
         var railY = Math.Clamp(
             cardBounds.Top,
-            workArea.Top,
-            Math.Max(workArea.Top, workArea.Bottom - height));
-        var railBounds = new Rect(railX, railY, width, height);
+            screenBounds.Top,
+            Math.Max(screenBounds.Top, screenBounds.Bottom - height));
+        return CreateExtensionRailPlacement(cardBounds, new Rect(railX, railY, width, height), onLeft);
+    }
+
+    internal static FloatingExtensionRailPlacement FollowExtensionRail(Rect cardBounds, Rect previousCardBounds,
+        FloatingExtensionRailPlacement previousRail, double previousScale, double pixelsPerDip)
+    {
+        var onLeft = previousRail.OnLeft;
+        var previousEdge = onLeft ? previousCardBounds.Left : previousCardBounds.Right;
+        var currentEdge = onLeft ? cardBounds.Left : cardBounds.Right;
+        var scaleRatio = pixelsPerDip / previousScale;
+        var railX = currentEdge + (previousRail.RailBounds.Left - previousEdge) * scaleRatio;
+        var railY = cardBounds.Top + (previousRail.RailBounds.Top - previousCardBounds.Top) * scaleRatio;
+        var (width, height) = GetExtensionRailSize(cardBounds, pixelsPerDip);
+        return CreateExtensionRailPlacement(cardBounds, new Rect(railX, railY, width, height), onLeft);
+    }
+
+    private static (double Width, double Height) GetExtensionRailSize(Rect cardBounds, double pixelsPerDip) =>
+        (ExtensionRailWidth * pixelsPerDip, Math.Max(ExtensionRailHeight * pixelsPerDip, cardBounds.Height));
+
+    private static FloatingExtensionRailPlacement CreateExtensionRailPlacement(Rect cardBounds, Rect railBounds, bool onLeft)
+    {
         var bridgeBounds = onLeft
-            ? new Rect(railBounds.Right, railY, Math.Max(0, cardBounds.Left - railBounds.Right), height)
-            : new Rect(cardBounds.Right, railY, Math.Max(0, railBounds.Left - cardBounds.Right), height);
+            ? new Rect(railBounds.Right, railBounds.Top, Math.Max(0, cardBounds.Left - railBounds.Right), railBounds.Height)
+            : new Rect(cardBounds.Right, railBounds.Top, Math.Max(0, railBounds.Left - cardBounds.Right), railBounds.Height);
         return new(railBounds, bridgeBounds, onLeft);
     }
 }

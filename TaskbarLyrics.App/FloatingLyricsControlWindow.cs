@@ -37,39 +37,64 @@ internal partial class FloatingLyricsControlWindow : Window
     internal bool KeepOpenForKeyboard { get; private set; }
     internal bool IsPanelVisible { get; private set; }
     internal event EventHandler? Dismissed;
-    internal event EventHandler? DragRequested;
+    internal event Action<FloatingLyricsControlWindow, Point>? DragStarted;
+    internal event Action<FloatingLyricsControlWindow, Point>? DragMoved;
+    internal event Action<FloatingLyricsControlWindow, bool>? DragCompleted;
     private Point? _gripPress;
+    private bool _gripDragging;
 
     private void OnGripPressed(object sender, MouseButtonEventArgs e)
     {
-        if (!IsPanelVisible) return;
-        _gripPress = e.GetPosition(this);
-        DragGrip.CaptureMouse();
+        if (!IsPanelVisible || NativeWindowInteraction.GetCursorPosition() is not { } pointer || !DragGrip.CaptureMouse()) return;
+        _gripPress = pointer;
         e.Handled = true;
     }
 
     private void OnGripMoved(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (_gripPress is not { } start || e.LeftButton != MouseButtonState.Pressed || !IsPanelVisible) return;
-        var delta = e.GetPosition(this) - start;
-        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        _gripPress = null;
-        DragGrip.ReleaseMouseCapture();
+        if (_gripPress is not { } start || e.LeftButton != MouseButtonState.Pressed ||
+            NativeWindowInteraction.GetCursorPosition() is not { } pointer) return;
+        if (!_gripDragging)
+        {
+            var delta = pointer - start;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance * dpi.DpiScaleX &&
+                Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance * dpi.DpiScaleY) return;
+            DragGrip.Focus();
+            BeginDrag(start);
+        }
+        MoveDrag(pointer);
         e.Handled = true;
-        RequestDrag();
     }
 
-    internal void RequestDrag()
+    internal void BeginDrag(Point pointer)
     {
-        if (IsPanelVisible && !IsClosed) DragRequested?.Invoke(this, EventArgs.Empty);
+        if (!IsPanelVisible || IsClosed || _gripDragging) return;
+        _gripDragging = true;
+        DragStarted?.Invoke(this, pointer);
+    }
+
+    internal void MoveDrag(Point pointer)
+    {
+        if (_gripDragging) DragMoved?.Invoke(this, pointer);
+    }
+
+    internal void CompleteDrag(bool canceled)
+    {
+        var wasDragging = _gripDragging;
+        _gripDragging = false;
+        _gripPress = null;
+        if (DragGrip.IsMouseCaptured) DragGrip.ReleaseMouseCapture();
+        if (wasDragging) DragCompleted?.Invoke(this, canceled);
     }
 
     private void OnGripReleased(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        _gripPress = null;
-        if (DragGrip.IsMouseCaptured) DragGrip.ReleaseMouseCapture();
+        if (NativeWindowInteraction.GetCursorPosition() is { } pointer) MoveDrag(pointer);
+        CompleteDrag(canceled: false);
     }
+
+    private void OnGripCaptureLost(object sender, System.Windows.Input.MouseEventArgs e) => CompleteDrag(canceled: true);
 
     internal FloatingLyricsControlWindow(Action<MediaHotkeyAction> execute, Action<TimeSpan> seek,
         TimeProvider? timeProvider = null)
@@ -182,8 +207,7 @@ internal partial class FloatingLyricsControlWindow : Window
         foreach (var control in new System.Windows.Controls.Control[] { PlayButton, PreviousButton, NextButton, SeekSlider }) control.IsTabStop = visible;
         if (!visible)
         {
-            _gripPress = null;
-            if (DragGrip.IsMouseCaptured) DragGrip.ReleaseMouseCapture();
+            CompleteDrag(canceled: true);
             ShowKeyboardFocus = false;
             _seeking = false; KeepOpenForKeyboard = false;
             _pendingSeek = null;
@@ -273,6 +297,12 @@ internal partial class FloatingLyricsControlWindow : Window
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (!IsPanelVisible) return;
+        if (e.Key == Key.Escape && _gripDragging)
+        {
+            e.Handled = true;
+            CompleteDrag(canceled: true);
+            return;
+        }
         ShowKeyboardFocus = true;
         KeepOpenForKeyboard = true;
         if (e.Key != Key.Escape) return;
@@ -290,6 +320,7 @@ internal partial class FloatingLyricsControlWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         IsClosed = true;
+        CompleteDrag(canceled: true);
         SourceInitialized -= OnSourceInitialized;
         PreviewKeyDown -= OnPreviewKeyDown;
         PreviewMouseDown -= OnPreviewMouseDown;
