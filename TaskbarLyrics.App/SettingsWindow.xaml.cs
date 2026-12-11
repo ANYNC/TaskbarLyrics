@@ -1567,6 +1567,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             NeteaseDefaultFavoriteShortcut = NeteasePlayerExtension.DefaultFavoriteShortcut,
             ControlPanelTriggerLyrics = _settings.ControlPanelTriggerLyrics,
             EnableFloatingControlPanel = _settings.EnableFloatingControlPanel,
+            ShowFloatingPlayerExtensions = _settings.ShowFloatingPlayerExtensions,
             ShowFloatingBackground = _settings.ShowFloatingBackground,
             FloatingLyricsLayoutScalePercent = _settings.FloatingLyricsLayoutScalePercent,
             EmbeddedPanelBrightness = _settings.EmbeddedPanelBrightness,
@@ -1798,9 +1799,11 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         if (_settings.UseFloatingWindow && key is "windowWidth" or "lyricsLayoutScalePercent" or
             "taskbarAvoidanceEnabled" or "taskbarXAnchorPercent" or "taskbarYAnchorPercent" or "showBackground" or "backgroundOpacity" or
             "showBorder" or "enableControlPanel" or "controlPanelTriggerMethod" or "controlPanelTriggerCover" or "controlPanelTriggerLyrics" or
+            "showPlayerExtensions" or
             "embeddedPanelBrightness" or "embeddedPanelTintOpacity" or "embeddedPanelBlurAmount" or
             "fontFamily" or "fontWeight" or "foregroundColor" or "foregroundColorMode" or "showTextShadow") return;
-        if (!_settings.UseFloatingWindow && key is "forceAlwaysOnTop" or "floatingWindowLayer" or "enableFloatingControlPanel" or "showFloatingBackground" or
+        if (!_settings.UseFloatingWindow && key is "forceAlwaysOnTop" or "floatingWindowLayer" or "enableFloatingControlPanel" or
+            "showFloatingPlayerExtensions" or "showFloatingBackground" or
             "floatingPanelBrightness" or "floatingPanelTintOpacity" or "floatingPanelBlurAmount" or
             "floatingFontFamily" or "floatingFontWeight" or "floatingForegroundColor" or "floatingForegroundColorMode" or "floatingShowTextShadow") return;
 
@@ -2017,6 +2020,9 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
                 break;
             case "enableFloatingControlPanel":
                 _settings.EnableFloatingControlPanel = ReadBool(element, _settings.EnableFloatingControlPanel);
+                break;
+            case "showFloatingPlayerExtensions":
+                _settings.ShowFloatingPlayerExtensions = ReadBool(element, _settings.ShowFloatingPlayerExtensions);
                 break;
             case "showFloatingBackground":
                 _settings.ShowFloatingBackground = ReadBool(element, _settings.ShowFloatingBackground);
@@ -2700,6 +2706,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         target.NeteaseFavoriteShortcut = source.NeteaseFavoriteShortcut;
         target.ControlPanelTriggerLyrics = source.ControlPanelTriggerLyrics;
         target.EnableFloatingControlPanel = source.EnableFloatingControlPanel;
+        target.ShowFloatingPlayerExtensions = source.ShowFloatingPlayerExtensions;
         target.ShowFloatingBackground = source.ShowFloatingBackground;
         target.FloatingLyricsLayoutScalePercent = source.FloatingLyricsLayoutScalePercent;
         target.EmbeddedPanelBrightness = source.EmbeddedPanelBrightness;
@@ -2885,6 +2892,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         public string NeteaseDefaultFavoriteShortcut { get; set; } = string.Empty;
         public bool ControlPanelTriggerLyrics { get; set; }
         public bool EnableFloatingControlPanel { get; set; }
+        public bool ShowFloatingPlayerExtensions { get; set; }
         public bool ShowFloatingBackground { get; set; }
         public double FloatingLyricsLayoutScalePercent { get; set; }
         public double EmbeddedPanelBrightness { get; set; }

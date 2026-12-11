@@ -41,6 +41,7 @@ public sealed class LyricsLayoutMetricsTests
             FontSize = fontSize,
             CoverSize = coverSize,
             ShowCover = showCover,
+            ShowFloatingPlayerExtensions = false,
             LyricsLayoutScalePercent = scale,
             FloatingLyricsLayoutScalePercent = scale
         };

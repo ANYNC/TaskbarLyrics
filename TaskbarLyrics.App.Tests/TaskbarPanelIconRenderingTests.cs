@@ -21,6 +21,10 @@ public sealed partial class FloatingPanelInputTests
             var track = new TrackInfo("extensions", "Song", "Artist", "", "Netease", TimeSpan.FromMinutes(3));
             panel.UpdateTrack(track, true, null, null, false, default);
             panel.UpdatePlayerExtensions(ExtensionContext(track));
+            Assert.Equal(Visibility.Visible, actions.Visibility);
+
+            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = false });
+            panel.UpdateTrack(track, true, null, null, false, default);
             Assert.Equal(Visibility.Collapsed, actions.Visibility);
             var originalWidth = panel.Width;
             var root = (FrameworkElement)panel.FindName("VisualRoot");
@@ -488,11 +492,20 @@ public sealed partial class FloatingPanelInputTests
         {
             UseFloatingWindow = true,
             EnableFloatingControlPanel = true,
-            ShowPlayerExtensions = true,
+            ShowPlayerExtensions = false,
+            ShowFloatingPlayerExtensions = true,
             FloatingLyricsLayoutScalePercent = 25
         };
         var minScale = LyricsLayoutMetrics.GetMinimumFloatingScalePercent(clampedSettings, 1.0);
         Assert.True(minScale > 25);
+        Assert.Equal(AppSettings.MinimumLyricsLayoutScalePercent, LyricsLayoutMetrics.GetMinimumFloatingScalePercent(new AppSettings
+        {
+            UseFloatingWindow = true,
+            EnableFloatingControlPanel = true,
+            ShowPlayerExtensions = true,
+            ShowFloatingPlayerExtensions = false,
+            FloatingLyricsLayoutScalePercent = 25
+        }, 1.0));
         var clampedMetrics = LyricsLayoutMetrics.Create(clampedSettings, 1.0);
         Assert.Equal(minScale, clampedMetrics.ScalePercent);
         Assert.True(clampedMetrics.DesiredWindowHeight >= FloatingLyricsPanelPlacement.MinimumFloatingExtensionLyricsHeight);
@@ -517,7 +530,7 @@ public sealed partial class FloatingPanelInputTests
                 new TestExtensionAdapter(actions, supportsFavorite: false, sourceApp: "Spotify", settingsSourceId: "spotify")
             ]);
             using var controller = new PlayerExtensionController(registry);
-            controller.Configure(new AppSettings { UseFloatingWindow = true, EnableFloatingControlPanel = true, ShowPlayerExtensions = true });
+            controller.Configure(new AppSettings { UseFloatingWindow = true, EnableFloatingControlPanel = true, ShowPlayerExtensions = false, ShowFloatingPlayerExtensions = true });
             controller.Update(ExtensionContext(ExtensionTrack("Spotify"), PlaybackOrder.RepeatList, true, true));
 
             var owner = new Window { Width = 420, Height = 60, ShowInTaskbar = false, WindowStyle = WindowStyle.None };
@@ -556,7 +569,7 @@ public sealed partial class FloatingPanelInputTests
                 Assert.Equal("spotify", openedSettings);
                 Assert.Equal(1, dismissed);
 
-                controller.Configure(new AppSettings { UseFloatingWindow = true, EnableFloatingControlPanel = false, ShowPlayerExtensions = true });
+                controller.Configure(new AppSettings { UseFloatingWindow = true, EnableFloatingControlPanel = false, ShowFloatingPlayerExtensions = true });
                 Assert.False(controller.State.IsVisible);
             }
             finally

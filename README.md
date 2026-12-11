@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/promo/taskbarlyrics-dual-mode-showcase.svg" alt="TaskbarLyrics — 播放控制与任务栏歌词效果展示" width="100%">
+  <img src="docs/images/promo/taskbarlyrics-dual-mode-showcase.png" alt="TaskbarLyrics — 播放控制与任务栏歌词效果展示" width="100%">
 </p>
 
 <p align="center">

@@ -79,7 +79,7 @@ internal sealed class PlayerExtensionRegistry
         sourceApp is null ? null : _adapters.GetValueOrDefault(sourceApp);
 
     internal bool VisibilityChanged(AppSettings before, AppSettings after) =>
-        before.ShowPlayerExtensions != after.ShowPlayerExtensions ||
+        before.GetShowPlayerExtensions() != after.GetShowPlayerExtensions() ||
         _adapters.Values.Any(adapter => Changed(adapter.OpenApp?.Setting, before, after) ||
             Changed(adapter.PlaybackOrder?.Setting, before, after) || Changed(adapter.Favorite?.Setting, before, after));
 

@@ -192,8 +192,8 @@
     </g>
 
     <!-- Exact Gaussian Backdrop Blur & Outer Shadow Filters matching User Settings -->
-    <filter id="embedded-backdrop-blur" filterUnits="userSpaceOnUse" x="-120" y="-120" width="980" height="648" color-interpolation-filters="sRGB">
-      <feGaussianBlur stdDeviation="36" edgeMode="duplicate"/>
+    <filter id="embedded-backdrop-blur" filterUnits="userSpaceOnUse" x="-160" y="-160" width="1060" height="728" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="48" edgeMode="duplicate"/>
     </filter>
     <filter id="floating-backdrop-blur" filterUnits="userSpaceOnUse" x="-140" y="-140" width="1020" height="688" color-interpolation-filters="sRGB">
       <feGaussianBlur stdDeviation="44.16" edgeMode="duplicate"/>
@@ -257,11 +257,11 @@
           <rect x="570" y="138" width="54" height="180" rx="15" fill="#000000"/>
         </g>
 
-        <!-- 3. Borderless Real Frosted Glass Material: Blur=24 (x1.5=36) + Tint #343434 @ 0.65 -->
+        <!-- 3. Borderless Real Frosted Glass Material: Blur=32 (x1.5=48) + Tint #3b3b3b @ 0.55 -->
         <g clip-path="url(#embedded-glass-clip)">
           <use xlink:href="#wallpaper-left" filter="url(#embedded-backdrop-blur)"/>
-          <rect x="15" y="135" width="540" height="186" rx="18" fill="#343434" fill-opacity=".65"/>
-          <rect x="567" y="135" width="60" height="186" rx="18" fill="#343434" fill-opacity=".65"/>
+          <rect x="15" y="135" width="540" height="186" rx="18" fill="#3b3b3b" fill-opacity=".55"/>
+          <rect x="567" y="135" width="60" height="186" rx="18" fill="#3b3b3b" fill-opacity=".55"/>
         </g>
 
         <!-- 4. Foreground Taskbar Mode UI (Unified 1.50x 1:1 DIP Coordinates) -->

@@ -389,17 +389,21 @@ describe("embedded control panel triggers", () => {
     const sent = [];
     dom.window.chrome = { webview: { postMessage: message => sent.push(JSON.parse(message)) } };
     const cover = document.querySelector("#cover");
+    const coverGap = document.querySelector(".cover-gap");
+    const shell = document.querySelector(".shell");
     const lyrics = document.querySelector(".lyrics-pane");
     cover.getBoundingClientRect = () => ({ x: 4, y: 3, width: 34, height: 34 });
     lyrics.getBoundingClientRect = () => ({ x: 46, y: 3, width: 300, height: 34 });
     const applyStyle = payload => dom.window.taskbarLyrics.receive({ version: 1, type: "style", payload });
     applyStyle({ showCover: true, enableControlPanel: true, controlPanelTriggerCover: true,
       controlPanelTriggerLyrics: true, ...style });
-    return { ...harness, sent, cover, lyrics, applyStyle };
+    return { ...harness, sent, cover, coverGap, shell, lyrics, applyStyle };
   }
 
   it("sends selected region bounds and preserves keyboard activation and text selection", async () => {
-    const { dom, sent, lyrics, cover, applyStyle } = await triggerHarness({ controlPanelTriggerCover: false });
+    const { dom, sent, lyrics, cover, applyStyle } = await triggerHarness({
+      controlPanelTriggerMethod: "Click", controlPanelTriggerCover: false
+    });
     expect(cover.disabled).toBe(true);
     expect(lyrics.getAttribute("role")).toBe("button");
     expect(lyrics.tabIndex).toBe(0);
@@ -409,7 +413,7 @@ describe("embedded control panel triggers", () => {
     } });
     dom.window.taskbarLyrics.receive({ version: 1, type: "controlPanelState", payload: { open: true } });
     expect(lyrics.getAttribute("aria-expanded")).toBe("true");
-    applyStyle({ enableControlPanel: true, controlPanelTriggerCover: false, controlPanelTriggerLyrics: true, fontSize: 16 });
+    applyStyle({ enableControlPanel: true, controlPanelTriggerMethod: "Click", controlPanelTriggerCover: false, controlPanelTriggerLyrics: true, fontSize: 16 });
     expect(lyrics.getAttribute("aria-expanded")).toBe("true");
     const count = sent.length;
     dom.window.getSelection = () => ({ toString: () => "selected lyrics" });
@@ -422,6 +426,48 @@ describe("embedded control panel triggers", () => {
     const disabledCount = sent.length;
     lyrics.click();
     expect(sent).toHaveLength(disabledCount);
+    dom.window.close();
+  });
+
+  it("treats cover, gap, and lyrics as one continuous shell trigger when both areas are selected", async () => {
+    const { dom, sent, cover, coverGap, shell, lyrics, flushTimers, applyStyle, pendingTimerDelays } =
+      await triggerHarness();
+    // Default method is Hover with both Cover and Lyrics enabled.
+    expect(shell.classList.contains("panel-trigger-both")).toBe(true);
+    // Moving from cover into the gap keeps the 200ms hover timer and cue unbroken.
+    cover.dispatchEvent(new dom.window.MouseEvent("mouseenter"));
+    expect(pendingTimerDelays()).toEqual([200]);
+    expect(cover.classList.contains("panel-trigger-hovered")).toBe(true);
+    cover.dispatchEvent(new dom.window.MouseEvent("mouseleave", { relatedTarget: coverGap }));
+    expect(cover.classList.contains("panel-trigger-hovered")).toBe(true);
+    expect(pendingTimerDelays()).toEqual([200]);
+    flushTimers();
+    expect(sent.at(-1)).toMatchObject({
+      type: "controlPanelTrigger",
+      payload: { activation: "Hover", x: 4, y: 3, width: 342, height: 34 }
+    });
+
+    // Hovering directly on the cover gap also opens the panel with unified shell bounds.
+    const afterCoverGap = sent.length;
+    coverGap.dispatchEvent(new dom.window.MouseEvent("mouseenter"));
+    flushTimers();
+    expect(sent).toHaveLength(afterCoverGap + 1);
+    expect(sent.at(-1).payload).toMatchObject({ activation: "Hover", x: 4, width: 342 });
+
+    // In Click mode, clicking the gap triggers when both areas are enabled, but not when only one area is enabled.
+    applyStyle({ controlPanelTriggerMethod: "Click", controlPanelTriggerCover: true, controlPanelTriggerLyrics: true });
+    coverGap.click();
+    expect(sent.at(-1)).toMatchObject({
+      type: "controlPanelTrigger",
+      payload: { area: "Lyrics", activation: "Click", x: 4, width: 342 }
+    });
+    const beforeSingleArea = sent.length;
+    applyStyle({ controlPanelTriggerMethod: "Click", controlPanelTriggerCover: false, controlPanelTriggerLyrics: true });
+    expect(shell.classList.contains("panel-trigger-both")).toBe(false);
+    coverGap.click();
+    expect(sent).toHaveLength(beforeSingleArea);
+    lyrics.click();
+    expect(sent.at(-1).payload).toMatchObject({ area: "Lyrics", x: 46, width: 300 });
     dom.window.close();
   });
 
@@ -457,17 +503,17 @@ describe("embedded control panel triggers", () => {
   });
 
   it("allows cover press feedback only for enabled click triggers", async () => {
-    const { dom, cover, applyStyle, style } = await triggerHarness();
+    const { dom, cover, applyStyle, style } = await triggerHarness({ controlPanelTriggerMethod: "Click" });
     expect(cover.classList.contains("panel-click-trigger")).toBe(true);
     applyStyle({ controlPanelTriggerMethod: "Hover" });
     expect(cover.classList.contains("panel-click-trigger")).toBe(false);
     applyStyle({ controlPanelTriggerMethod: "Click", controlPanelTriggerCover: false });
     expect(cover.classList.contains("panel-click-trigger")).toBe(false);
-    applyStyle({ controlPanelTriggerCover: true, enableControlPanel: false });
+    applyStyle({ controlPanelTriggerMethod: "Click", controlPanelTriggerCover: true, enableControlPanel: false });
     expect(cover.classList.contains("panel-click-trigger")).toBe(false);
-    applyStyle({ enableControlPanel: true, floatingControlPanel: true });
+    applyStyle({ controlPanelTriggerMethod: "Click", enableControlPanel: true, floatingControlPanel: true });
     expect(cover.classList.contains("panel-click-trigger")).toBe(false);
-    applyStyle({ floatingControlPanel: false });
+    applyStyle({ controlPanelTriggerMethod: "Click", floatingControlPanel: false });
     expect(cover.classList.contains("panel-click-trigger")).toBe(true);
     expect(style).toContain(".cover.panel-click-trigger:not(:disabled):active .cover-action-icon");
     expect(style).not.toContain(".cover:not(:disabled):active .cover-action-icon");
@@ -734,6 +780,7 @@ describe("lyrics cover fallback", () => {
     expect(cover.tagName).toBe("BUTTON");
     expect(cover.getAttribute("aria-expanded")).toBe("false");
     expect(cover.querySelector(".cover-action-icon path")).not.toBeNull();
+    dom.window.taskbarLyrics.receive({ version: 1, type: "style", payload: { controlPanelTriggerMethod: "Click" } });
     cover.click();
     expect(sent).toEqual([{
       version: 1,
@@ -763,10 +810,11 @@ describe("lyrics cover fallback", () => {
       current: "纯音乐", next: "", isPureMusic: true, isPlaying: true, animateTransition: false, scene: "spectrum"
     } });
     expect(dom.window.document.querySelector("#layout").classList.contains("spectrum-mode")).toBe(true);
+    dom.window.taskbarLyrics.receive({ version: 1, type: "style", payload: { controlPanelTriggerMethod: "Click" } });
     cover.click();
     expect(sent.at(-1).type).toBe("coverClick");
     dom.window.taskbarLyrics.receive({ version: 1, type: "controlPanelState", payload: { open: true } });
-    dom.window.taskbarLyrics.receive({ version: 1, type: "style", payload: { enableControlPanel: false } });
+    dom.window.taskbarLyrics.receive({ version: 1, type: "style", payload: { enableControlPanel: false, controlPanelTriggerMethod: "Click" } });
     expect(cover.disabled).toBe(true);
     expect(cover.getAttribute("aria-expanded")).toBe("false");
     const sentCount = sent.length;
@@ -774,7 +822,7 @@ describe("lyrics cover fallback", () => {
     cover.dispatchEvent(new dom.window.MouseEvent("click"));
     expect(sent).toHaveLength(sentCount);
     expect(style).toContain(".cover:not(:disabled):is(:hover, :focus-visible, .panel-open) .cover-interaction");
-    dom.window.taskbarLyrics.receive({ version: 1, type: "style", payload: { enableControlPanel: true } });
+    dom.window.taskbarLyrics.receive({ version: 1, type: "style", payload: { enableControlPanel: true, controlPanelTriggerMethod: "Click" } });
     cover.click();
     expect(sent).toHaveLength(sentCount + 1);
   });

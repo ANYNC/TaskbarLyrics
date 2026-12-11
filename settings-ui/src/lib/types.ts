@@ -169,6 +169,7 @@ export interface SettingsState {
   controlPanelTriggerMethod?: "Click" | "Hover" | string;
   controlPanelTriggerCover?: boolean;
   showPlayerExtensions?: boolean;
+  showFloatingPlayerExtensions?: boolean;
   neteaseFavoriteShortcutEnabled?: boolean;
   neteaseOpenPlayerEnabled?: boolean;
   neteasePlaybackOrderEnabled?: boolean;

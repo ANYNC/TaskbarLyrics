@@ -278,10 +278,10 @@ public sealed class AppSettings
 
     public bool EnableControlPanel { get; set; } = true;
 
-    public ControlPanelTriggerMethod ControlPanelTriggerMethod { get; set; } = ControlPanelTriggerMethod.Click;
+    public ControlPanelTriggerMethod ControlPanelTriggerMethod { get; set; } = ControlPanelTriggerMethod.Hover;
     public bool ControlPanelTriggerCover { get; set; } = true;
-    public bool ControlPanelTriggerLyrics { get; set; }
-    public bool ShowPlayerExtensions { get; set; }
+    public bool ControlPanelTriggerLyrics { get; set; } = true;
+    public bool ShowPlayerExtensions { get; set; } = true;
     public bool NeteaseOpenPlayerEnabled { get; set; } = true;
     public bool NeteasePlaybackOrderEnabled { get; set; } = true;
     public bool NeteaseFavoriteShortcutEnabled { get; set; } = true;
@@ -289,7 +289,7 @@ public sealed class AppSettings
 
     public void NormalizeControlPanelTriggers()
     {
-        if (!Enum.IsDefined(ControlPanelTriggerMethod)) ControlPanelTriggerMethod = ControlPanelTriggerMethod.Click;
+        if (!Enum.IsDefined(ControlPanelTriggerMethod)) ControlPanelTriggerMethod = ControlPanelTriggerMethod.Hover;
         if (!ControlPanelTriggerLyrics && (!ControlPanelTriggerCover || !ShowCover))
         {
             if (ShowCover) ControlPanelTriggerCover = true;
@@ -309,13 +309,17 @@ public sealed class AppSettings
 
     public bool EnableFloatingControlPanel { get; set; } = true;
 
+    public bool ShowFloatingPlayerExtensions { get; set; } = true;
+
     public bool ShowFloatingBackground { get; set; }
 
     public bool GetEnableControlPanel() => UseFloatingWindow ? EnableFloatingControlPanel : EnableControlPanel;
 
-    public const double DefaultEmbeddedPanelBrightness = 0.20;
-    public const double DefaultEmbeddedPanelTintOpacity = 0.65;
-    public const double DefaultEmbeddedPanelBlurAmount = 24;
+    public bool GetShowPlayerExtensions() => UseFloatingWindow ? ShowFloatingPlayerExtensions : ShowPlayerExtensions;
+
+    public const double DefaultEmbeddedPanelBrightness = DefaultFloatingPanelBrightness;
+    public const double DefaultEmbeddedPanelTintOpacity = DefaultFloatingPanelTintOpacity;
+    public const double DefaultEmbeddedPanelBlurAmount = DefaultFloatingPanelBlurAmount;
     public const double DefaultFloatingPanelBrightness = 0.25;
     public const double DefaultFloatingPanelTintOpacity = 0.55;
     public const double DefaultFloatingPanelBlurAmount = 32;
@@ -623,6 +627,7 @@ public sealed class AppSettings
             FloatingWindowWidth = defaults.FloatingWindowWidth;
             FloatingLyricsLayoutScalePercent = defaults.FloatingLyricsLayoutScalePercent;
             EnableFloatingControlPanel = defaults.EnableFloatingControlPanel;
+            ShowFloatingPlayerExtensions = defaults.ShowFloatingPlayerExtensions;
             ShowFloatingBackground = defaults.ShowFloatingBackground;
             ForceAlwaysOnTop = defaults.ForceAlwaysOnTop;
             FloatingWindowLayer = defaults.FloatingWindowLayer;

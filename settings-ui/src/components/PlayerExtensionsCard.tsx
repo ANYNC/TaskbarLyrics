@@ -33,11 +33,13 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
   const recorded = settings?.[favoriteKey];
   const binding = typeof recorded === "string" ? recorded : defaultBinding;
   const favoriteLabel = t("UI_PlayerFavoriteBinding");
-  const globalEnabled = settings?.showPlayerExtensions === true;
   const isFloating = settings?.useFloatingWindow === true;
+  const globalEnabled = isFloating
+    ? settings?.showFloatingPlayerExtensions !== false
+    : settings?.showPlayerExtensions !== false;
   const panelEnabled = isFloating
     ? settings?.enableFloatingControlPanel !== false
-    : settings?.enableControlPanel === true;
+    : settings?.enableControlPanel !== false;
   const activeInPanel = globalEnabled && panelEnabled;
 
   const focusRecorder = () => {

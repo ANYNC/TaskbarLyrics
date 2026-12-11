@@ -1,9 +1,9 @@
 (() => {
   const textAlignments = new Set(["Left", "Center", "Right"]);
   const panelMaterialDefaults = Object.freeze({
-    embeddedPanelBrightness: 0.20,
-    embeddedPanelTintOpacity: 0.65,
-    embeddedPanelBlurAmount: 24,
+    embeddedPanelBrightness: 0.25,
+    embeddedPanelTintOpacity: 0.55,
+    embeddedPanelBlurAmount: 32,
     floatingPanelBrightness: 0.25,
     floatingPanelTintOpacity: 0.55,
     floatingPanelBlurAmount: 32
@@ -14,9 +14,9 @@
   }
 
   function normalizeControlPanelTriggers(state) {
-    state.controlPanelTriggerMethod = state.controlPanelTriggerMethod === "Hover" ? "Hover" : "Click";
+    state.controlPanelTriggerMethod = state.controlPanelTriggerMethod === "Click" ? "Click" : "Hover";
     state.controlPanelTriggerCover = state.controlPanelTriggerCover !== false;
-    state.controlPanelTriggerLyrics = state.controlPanelTriggerLyrics === true;
+    state.controlPanelTriggerLyrics = state.controlPanelTriggerLyrics !== false;
     if (!state.controlPanelTriggerLyrics && (!state.controlPanelTriggerCover || state.showCover === false)) {
       if (state.showCover === false) state.controlPanelTriggerLyrics = true;
       else state.controlPanelTriggerCover = true;
@@ -34,6 +34,8 @@
           ? nextState.floatingWindowLayer : nextState?.forceAlwaysOnTop === false ? "Window" : "Fullscreen",
         floatingWindowWidth: nextState?.floatingWindowWidth ?? nextState?.windowWidth ?? 420,
         enableFloatingControlPanel: nextState?.enableFloatingControlPanel ?? nextState?.enableControlPanel ?? true,
+        showPlayerExtensions: nextState?.showPlayerExtensions !== false,
+        showFloatingPlayerExtensions: nextState?.showFloatingPlayerExtensions ?? nextState?.showPlayerExtensions ?? true,
         showFloatingBackground: nextState?.showFloatingBackground === true,
         floatingLyricsLayoutScalePercent: nextState?.floatingLyricsLayoutScalePercent ?? nextState?.lyricsLayoutScalePercent ?? 100,
         floatingFontFamily: nextState?.floatingFontFamily ?? nextState?.fontFamily ?? "Source Han Sans SC",

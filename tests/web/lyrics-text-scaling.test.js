@@ -41,7 +41,7 @@ describe("Windows text scaling in the lyrics viewport", () => {
   it("converts WPF artwork geometry while retaining the requested text size", async () => {
     const h = await harness();
     try {
-      h.style();
+      h.style({ controlPanelTriggerMethod: "Click" });
       expect(h.metric("--cover-size") * 2.1).toBeCloseTo(34 * 1.5);
       expect(h.metric("--cover-gap") * 2.1).toBeCloseTo(8 * 1.5);
       expect(h.metric("--font-size")).toBe(14);
@@ -57,7 +57,7 @@ describe("Windows text scaling in the lyrics viewport", () => {
   it.each([1.4, 2.25])("fits both rows at text scale %s without a minimum-font overflow", async textScale => {
     const h = await harness({ textScale });
     try {
-      h.style();
+      h.style({ controlPanelTriggerMethod: "Click" });
       const row = h.metric("--row-height");
       const offset = h.metric("--secondary-offset-y");
       const textHeight = h.metric("--current-size") * 1.12 + h.metric("--line-text-padding-bottom");
@@ -93,7 +93,7 @@ describe("Windows text scaling in the lyrics viewport", () => {
   it("recalculates from saved geometry on live text-scale changes without accumulating shrinkage", async () => {
     const h = await harness({ textScale: 1, height: 40 });
     try {
-      h.style();
+      h.style({ controlPanelTriggerMethod: "Click" });
       expect(h.metric("--cover-size")).toBe(34);
       h.resize(1.4);
       expect(h.metric("--cover-size")).toBeCloseTo(34 / 1.4);
@@ -119,7 +119,7 @@ describe("Windows text scaling in the lyrics viewport", () => {
   it("sends only the visible intersection and ignores fully hidden trigger elements", async () => {
     const h = await harness();
     try {
-      h.style();
+      h.style({ controlPanelTriggerMethod: "Click" });
       h.cover.getBoundingClientRect = () => h.rect(-2, -3, 40, 36);
       h.cover.click();
       expect(h.sent.at(-1).payload).toMatchObject({ x: 0, y: 0, width: 38, height: 29 });

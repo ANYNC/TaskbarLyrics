@@ -586,7 +586,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
     });
     act(navigate);
     act(() => {
-      window.settingsApp?.receive({ version: 1, type: "settingsState", payload: { settings: { enableNetease: true }, playerExtensionProfiles: [neteaseExtensionProfile] } });
+      window.settingsApp?.receive({ version: 1, type: "settingsState", payload: { settings: { enableNetease: true, showPlayerExtensions: false }, playerExtensionProfiles: [neteaseExtensionProfile] } });
     });
     expect(within(await screen.findByRole("dialog")).getByRole("region", { name: "UI_PlayerExtensions" })).toBeInTheDocument();
     await user.keyboard("{Escape}");
@@ -600,7 +600,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
     const user = userEvent.setup();
     render(<App />);
     act(() => {
-      window.settingsApp?.receive({ version: 1, type: "settingsState", payload: { settings: { enableNetease: true }, playerExtensionProfiles: [neteaseExtensionProfile] } });
+      window.settingsApp?.receive({ version: 1, type: "settingsState", payload: { settings: { enableNetease: true, showPlayerExtensions: false }, playerExtensionProfiles: [neteaseExtensionProfile] } });
     });
     const card = document.querySelector('[data-player-card="netease"]') as HTMLElement;
     expect(card.querySelector("[data-player-extensions-badge]")).not.toBeNull();
@@ -898,9 +898,16 @@ describe("shadcn/ui Settings Pages Integration", () => {
     });
 
     const extensions = screen.getByRole("switch", { name: "UI_PlayerExtensions" });
-    expect(extensions).not.toBeChecked();
+    expect(extensions).toBeChecked();
+    // Embedded panel defaults match floating material (32 / 25% / 55%) and default to Hover + Cover & Lyrics
+    expect(screen.getByRole("radio", { name: "UI_Hover" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("checkbox", { name: "UI_CoverArt" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("checkbox", { name: "歌词" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("spinbutton", { name: "UI_TaskbarPanelBlurValue" })).toHaveValue(32);
+    expect(screen.getByRole("spinbutton", { name: "UI_TaskbarPanelBrightnessPercentage" })).toHaveValue(25);
+    expect(screen.getByRole("spinbutton", { name: "UI_TaskbarPanelOpacityPercentage" })).toHaveValue(55);
     await user.click(extensions);
-    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "showPlayerExtensions", value: true } });
+    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "showPlayerExtensions", value: false } });
 
     // Compact Layout & Text Style card omits redundant preview and shows hidden-cover badge when cover is hidden
     expect(document.querySelector("[data-style-preview]")).toBeNull();
@@ -983,11 +990,30 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(adaptiveTrigger).toBeDisabled();
     expect(adaptiveTrigger).toHaveTextContent("自动检测");
 
-    // Floating mode exposes the shared Player Extensions switch and disables it when floating controls are off.
+    // Floating mode exposes an independent Player Extensions switch (default ON) and disables it when floating controls are off.
     const floatingExtSwitch = screen.getByRole("switch", { name: "UI_PlayerExtensions" });
     expect(floatingExtSwitch).toBeEnabled();
+    expect(floatingExtSwitch).toBeChecked();
     await user.click(floatingExtSwitch);
-    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "showPlayerExtensions", value: true } });
+    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "showFloatingPlayerExtensions", value: false } });
+
+    // Embedded showPlayerExtensions=false does not affect floating showFloatingPlayerExtensions=true.
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            useFloatingWindow: true,
+            enableFloatingControlPanel: true,
+            showPlayerExtensions: false,
+            showFloatingPlayerExtensions: true,
+          },
+          fonts: [{ value: "Microsoft YaHei UI", label: "Microsoft YaHei UI" }],
+        },
+      });
+    });
+    expect(screen.getByRole("switch", { name: "UI_PlayerExtensions" })).toBeChecked();
 
     act(() => {
       window.settingsApp?.receive({
@@ -997,7 +1023,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
           settings: {
             useFloatingWindow: true,
             enableFloatingControlPanel: false,
-            showPlayerExtensions: true,
+            showFloatingPlayerExtensions: true,
           },
           fonts: [{ value: "Microsoft YaHei UI", label: "Microsoft YaHei UI" }],
         },
