@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatText, t } from "@/lib/i18n";
 
-const MEDIA_VERSION = "showcase-windows-v10";
-const DURATIONS = { embedded: 4, floating: 6 } as const;
+const MEDIA_VERSION = "showcase-windows-v13";
 
 interface ModeDemoPreviewProps {
   mode: "embedded" | "floating";
@@ -13,52 +12,73 @@ interface ModeDemoPreviewProps {
 export function ModeDemoPreview({ mode }: ModeDemoPreviewProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const revisionRef = useRef(0);
+  const userPausedRef = useRef(false);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [status, setStatus] = useState<string>(() => t("UI_FixedExample"));
 
   const isFloating = mode === "floating";
   const posterUrl = `/Web/Settings/media/${mode}-poster.png?v=${MEDIA_VERSION}`;
   const videoUrl = `/Web/Settings/media/${mode}.mp4?v=${MEDIA_VERSION}`;
 
-  const playDemo = useCallback(() => {
+  const playDemo = useCallback((restart = false) => {
     const video = videoRef.current;
     if (!video) return;
     const rev = ++revisionRef.current;
-    video.pause();
-    video.currentTime = 0;
+    userPausedRef.current = false;
+    if (restart) {
+      video.pause();
+      video.currentTime = 0;
+    }
+    video.loop = true;
     video.muted = true;
-    setStatus(formatText("UI_PlayingDemoS", DURATIONS[mode]));
+    setIsPlaying(true);
+    setStatus(t("UI_LoopingDemo"));
     video.play().catch(() => {
       if (rev === revisionRef.current) {
+        setIsPlaying(false);
         setStatus(t("UI_ClickToReplayTheDemo"));
       }
     });
-  }, [mode]);
+  }, []);
 
-  const pauseDemo = useCallback(() => {
+  const pauseDemo = useCallback((manual = false) => {
     const video = videoRef.current;
     if (!video) return;
     const wasPlaying = !video.paused;
     ++revisionRef.current;
+    if (manual) userPausedRef.current = true;
     video.pause();
-    if (wasPlaying) {
+    setIsPlaying(false);
+    if (wasPlaying || manual) {
       setStatus(t("UI_DemoPausedReplayAvailable"));
     }
   }, []);
+
+  const toggleDemo = useCallback(() => {
+    if (isPlaying) {
+      pauseDemo(true);
+    } else {
+      playDemo(false);
+    }
+  }, [isPlaying, pauseDemo, playDemo]);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
     ++revisionRef.current;
+    userPausedRef.current = false;
     video.pause();
     video.load();
     if (reducedMotion) {
+      setIsPlaying(false);
       setStatus(t("UI_ReducedMotionReplayManually"));
       return;
     }
     if (!document.hidden) {
-      playDemo();
+      playDemo(true);
     } else {
+      setIsPlaying(false);
       setStatus(t("UI_FixedExample"));
     }
   }, [mode, playDemo]);
@@ -66,17 +86,17 @@ export function ModeDemoPreview({ mode }: ModeDemoPreviewProps) {
   useEffect(() => {
     const onVisibility = () => {
       if (document.hidden) {
-        pauseDemo();
-      } else if (!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
-        playDemo();
+        pauseDemo(false);
+      } else if (!userPausedRef.current && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+        playDemo(false);
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
-      pauseDemo();
+      pauseDemo(false);
     };
-  }, [pauseDemo]);
+  }, [pauseDemo, playDemo]);
 
   return (
     <aside aria-labelledby="displayPreviewHeading" className="min-w-0 self-stretch">
@@ -103,8 +123,10 @@ export function ModeDemoPreview({ mode }: ModeDemoPreviewProps) {
               "UI_Demo",
               isFloating ? t("UI_FloatingWindow") : t("UI_TaskbarEmbedded")
             )}
-            onEnded={() => setStatus(t("UI_DemoFinished"))}
-            onError={() => setStatus(t("UI_DemoUnavailablePleaseRetry"))}
+            onError={() => {
+              setIsPlaying(false);
+              setStatus(t("UI_DemoUnavailablePleaseRetry"));
+            }}
             // Keep video in Skia's compositing pass instead of a Windows DWM MPO overlay,
             // which can misalign right-edge rounded clipping on fractional column widths.
             style={{
@@ -135,11 +157,11 @@ export function ModeDemoPreview({ mode }: ModeDemoPreviewProps) {
             variant="secondary"
             size="sm"
             className="h-7 shrink-0 gap-1.5 rounded-[var(--radius-sm)] border border-input bg-secondary px-[9px] text-[11px] font-semibold whitespace-nowrap text-foreground hover:bg-surface-hover"
-            onClick={playDemo}
-            aria-label={t("UI_ReplayCurrentModeDemo")}
+            onClick={toggleDemo}
+            aria-label={isPlaying ? t("UI_PauseCurrentModeDemo") : t("UI_PlayCurrentModeDemo")}
           >
-            <RotateCcw className="size-3.5" />
-            <span>{t("UI_ReplayDemo")}</span>
+            {isPlaying ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+            <span>{isPlaying ? t("UI_PauseDemo") : t("UI_PlayDemo")}</span>
           </Button>
         </div>
 

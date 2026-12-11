@@ -259,40 +259,40 @@ function Pointer({x, y, opacity = 1, gesture, pressed = false, clickPulse = 0}: 
 }
 
 function Embedded({time}: {time: number}) {
-  // Seamless 4.0s loop: cursor starts and ends at the exact same home position with panels closed.
+  // Seamless 5.0s loop: slower, unhurried cursor glides; start & end frames are pixel-identical.
   const taskbarY = stageHeight - 72; // 390.5
   const home: Point = {x: 472, y: 112};
   const triggerPt: Point = {x: 118, y: taskbarY + 34};
   const playBtnPt: Point = {x: 21 + 292 * 1.5, y: taskbarY - 198 + 44 * 1.5}; // (459, 258.5)
   const heartPt: Point = {x: 573 + 30, y: taskbarY - 198 + 48 * 1.5}; // (603, 264.5)
 
-  // Soft, fluid curved cursor path
+  // Unhurried, fluid curved cursor path with balanced 0.50s pauses at all 3 stops
   let pointer = home;
-  if (time < 0.12) {
+  if (time < 0.20) {
     pointer = home;
-  } else if (time < 0.62) {
-    pointer = glide(time, 0.12, 0.62, home, triggerPt, -20, 16);
   } else if (time < 0.90) {
-    pointer = triggerPt;
+    pointer = glide(time, 0.20, 0.90, home, triggerPt, -20, 16);
   } else if (time < 1.40) {
-    pointer = glide(time, 0.90, 1.40, triggerPt, playBtnPt, -14, -22);
-  } else if (time < 1.68) {
-    pointer = playBtnPt;
-  } else if (time < 2.10) {
-    pointer = glide(time, 1.68, 2.10, playBtnPt, heartPt, 0, -8);
-  } else if (time < 2.86) {
-    pointer = heartPt;
-  } else if (time < 3.46) {
-    pointer = glide(time, 2.86, 3.46, heartPt, home, 26, -14);
+    pointer = triggerPt; // Stop 1: taskbar lyrics/cover (0.50s)
+  } else if (time < 2.12) {
+    pointer = glide(time, 1.40, 2.12, triggerPt, playBtnPt, -14, -22);
+  } else if (time < 2.62) {
+    pointer = playBtnPt; // Stop 2: play/pause button (0.50s)
+  } else if (time < 3.22) {
+    pointer = glide(time, 2.62, 3.22, playBtnPt, heartPt, 0, -8);
+  } else if (time < 3.72) {
+    pointer = heartPt; // Stop 3: favorite heart button (0.50s)
+  } else if (time < 4.52) {
+    pointer = glide(time, 3.72, 4.52, heartPt, home, 26, -14);
   } else {
     pointer = home;
   }
 
   // Panel & extension rail open on taskbar hover and close smoothly as pointer exits panel
-  const panelOpen = progress(time, 0.56, 0.78, easeReveal);
-  const railOpen = progress(time, 0.63, 0.85, easeReveal);
-  const panelClose = 1 - progress(time, 3.22, 3.46, easeExit);
-  const railClose = 1 - progress(time, 3.18, 3.42, easeExit);
+  const panelOpen = progress(time, 0.82, 1.06, easeReveal);
+  const railOpen = progress(time, 0.90, 1.14, easeReveal);
+  const panelClose = 1 - progress(time, 4.22, 4.48, easeExit);
+  const railClose = 1 - progress(time, 4.18, 4.44, easeExit);
   const panelOpacity = panelOpen * panelClose;
   const railOpacity = railOpen * railClose;
 
@@ -302,17 +302,17 @@ function Embedded({time}: {time: number}) {
   const rail: Box = {x: panel.x + 552, y: taskbarY - 198 + railYOffset, width: 60, height: 186, rx: 18};
 
   // Micro-interactions: cover hover overlay, play click & toggle, heart click (outline -> liked red)
-  const triggerHover = progress(time, 0.50, 0.62, easeReveal) * (1 - progress(time, 0.94, 1.08, easeExit));
-  const playClickDown = progress(time, 1.44, 1.50, easeReveal) * (1 - progress(time, 1.50, 1.60, easeReveal));
-  const playPulse = time >= 1.44 && time <= 1.72 ? progress(time, 1.44, 1.72, easeReveal) : 0;
-  const isPlaying = time >= 1.50 && time < 3.50;
+  const triggerHover = progress(time, 0.74, 0.88, easeReveal) * (1 - progress(time, 1.44, 1.60, easeExit));
+  const playClickDown = progress(time, 2.18, 2.24, easeReveal) * (1 - progress(time, 2.24, 2.34, easeReveal));
+  const playPulse = time >= 2.18 && time <= 2.48 ? progress(time, 2.18, 2.48, easeReveal) : 0;
+  const isPlaying = time >= 2.24 && time < 4.55;
   const playBtnScale = 1 - playClickDown * 0.09;
 
-  const heartHover = progress(time, 2.02, 2.14, easeReveal) * (1 - progress(time, 2.88, 3.00, easeExit));
-  const heartPress = progress(time, 2.16, 2.22, easeReveal) * (1 - progress(time, 2.22, 2.30, easeReveal));
-  const heartPop = progress(time, 2.22, 2.32, easeReveal) * (1 - progress(time, 2.32, 2.48, easeMotion));
-  const heartPulse = time >= 2.16 && time <= 2.46 ? progress(time, 2.16, 2.46, easeReveal) : 0;
-  const heartLiked = time >= 2.22 && time < 3.50;
+  const heartHover = progress(time, 3.12, 3.26, easeReveal) * (1 - progress(time, 3.76, 3.90, easeExit));
+  const heartPress = progress(time, 3.28, 3.34, easeReveal) * (1 - progress(time, 3.34, 3.42, easeReveal));
+  const heartPop = progress(time, 3.34, 3.44, easeReveal) * (1 - progress(time, 3.44, 3.60, easeMotion));
+  const heartPulse = time >= 3.28 && time <= 3.58 ? progress(time, 3.28, 3.58, easeReveal) : 0;
+  const heartLiked = time >= 3.34 && time < 4.55;
   const heartScale = 1 - heartPress * 0.14 + heartPop * 0.14;
   const clickPulse = Math.max(playPulse, heartPulse);
 
@@ -365,6 +365,7 @@ function Embedded({time}: {time: number}) {
 
 function Floating({time}: {time: number}) {
   // Smooth 6.0s demo: hover to expand -> drag DOWN-LEFT -> resize UP-RIGHT -> exit to close.
+  // Drag durations tightened (0.76s / 0.78s) so non-drag pointer moves match Embedded's calm speed.
   const home: Point = {x: 540, y: 54};
   const startScale = 1.00;
   const deltaScale = 0.42; // 1.00 -> 1.42
@@ -373,18 +374,18 @@ function Floating({time}: {time: number}) {
   const dragDx = -152; // Down-Left: x 186 -> 34
   const dragDy = 120;  // Down-Left: y 104 -> 224 (bottom = 386)
 
-  const drag = progress(time, 1.44, 2.40, easeMotion);
-  const resize = progress(time, 3.10, 4.10, easeMotion);
+  const drag = progress(time, 1.68, 2.44, easeMotion);
+  const resize = progress(time, 3.30, 4.08, easeMotion);
 
   const scale = startScale + deltaScale * resize;
   const x = startX + dragDx * drag;
   // Anchor bottom-left during up-right resize so the top-right grip stretches upward & rightward
   const y = startY + dragDy * drag - 162 * deltaScale * resize;
 
-  const panelOpen = progress(time, 0.58, 0.80, easeReveal);
-  const railOpen = progress(time, 0.64, 0.86, easeReveal);
-  const panelClose = 1 - progress(time, 4.98, 5.20, easeExit);
-  const railClose = 1 - progress(time, 4.94, 5.16, easeExit);
+  const panelOpen = progress(time, 0.72, 0.94, easeReveal);
+  const railOpen = progress(time, 0.78, 1.00, easeReveal);
+  const panelClose = 1 - progress(time, 4.94, 5.18, easeExit);
+  const railClose = 1 - progress(time, 4.90, 5.14, easeExit);
   const controlsOpacity = panelOpen * panelClose;
   const railOpacity = railOpen * railClose;
 
@@ -404,29 +405,29 @@ function Floating({time}: {time: number}) {
   };
 
   let pointer = home;
-  if (time < 0.12) {
+  if (time < 0.14) {
     pointer = home;
-  } else if (time < 0.64) {
-    pointer = glide(time, 0.12, 0.64, home, lyricsHoverPt, -18, -14);
-  } else if (time < 0.90) {
+  } else if (time < 0.80) {
+    pointer = glide(time, 0.14, 0.80, home, lyricsHoverPt, -18, -14);
+  } else if (time < 1.08) {
     pointer = lyricsHoverPt;
-  } else if (time < 1.40) {
-    pointer = glide(time, 0.90, 1.40, lyricsHoverPt, dragGripStart, -14, 10);
-  } else if (time < 2.50) {
+  } else if (time < 1.64) {
+    pointer = glide(time, 1.08, 1.64, lyricsHoverPt, dragGripStart, -14, 10);
+  } else if (time < 2.52) {
     pointer = dragGripNow;
-  } else if (time < 3.04) {
-    pointer = glide(time, 2.50, 3.04, dragGripNow, resizeGripStart, -12, -26);
-  } else if (time < 4.26) {
+  } else if (time < 3.26) {
+    pointer = glide(time, 2.52, 3.26, dragGripNow, resizeGripStart, -12, -26);
+  } else if (time < 4.24) {
     pointer = resizeGripNow;
-  } else if (time < 4.94) {
-    pointer = glide(time, 4.26, 4.94, resizeGripEnd, home, 22, -16);
+  } else if (time < 4.88) {
+    pointer = glide(time, 4.24, 4.88, resizeGripEnd, home, 22, -16);
   } else {
     pointer = home;
   }
 
-  const atHandle = time >= 1.34 && time < 2.52;
-  const atCorner = time >= 2.98 && time < 4.28;
-  const pressed = (time >= 1.40 && time < 2.44) || (time >= 3.06 && time < 4.16);
+  const atHandle = time >= 1.56 && time < 2.54;
+  const atCorner = time >= 3.18 && time < 4.26;
+  const pressed = (time >= 1.64 && time < 2.48) || (time >= 3.26 && time < 4.14);
 
   // Seamless loop reset: gently dissolve enlarged lyrics out and bring back initial compact lyrics
   const resetOut = progress(time, 5.42, 5.66, easeExit);

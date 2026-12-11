@@ -12,7 +12,7 @@ function Root() {
         width={960}
         height={600}
         fps={60}
-        durationInFrames={240}
+        durationInFrames={300}
       />
       <Composition
         id="floating"

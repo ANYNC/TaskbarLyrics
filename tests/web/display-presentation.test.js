@@ -90,10 +90,16 @@ describe("display presentation", () => {
     expect(video.poster).toContain("floating-poster.png");
     dom.window.document.querySelector("[data-replay-presentation]").click();
     expect(video.play).toHaveBeenCalledTimes(1);
+    expect(dom.window.document.querySelector("[data-presentation-status]").textContent).toBe("循环演示");
+    dom.window.document.querySelector("[data-replay-presentation]").click();
+    expect(video.paused).toBe(true);
+    expect(dom.window.document.querySelector("[data-presentation-status]").textContent).toBe("演示已暂停");
+    dom.window.document.querySelector("[data-replay-presentation]").click();
+    expect(video.play).toHaveBeenCalledTimes(2);
     setHidden(true);
     expect(video.paused).toBe(true);
     setHidden(false);
-    expect(video.play).toHaveBeenCalledTimes(1);
+    expect(video.play).toHaveBeenCalledTimes(2);
     dom.window.close();
   });
 
@@ -105,7 +111,7 @@ describe("display presentation", () => {
     sync({ page: "displayArea", useFloatingWindow: true });
     rejectPlay(new Error("previous source interrupted"));
     await Promise.resolve();
-    expect(dom.window.document.querySelector("[data-presentation-status]").textContent).toContain("6 秒");
+    expect(dom.window.document.querySelector("[data-presentation-status]").textContent).toBe("循环演示");
     reduceMotion();
     expect(video.paused).toBe(true);
     dom.window.close();

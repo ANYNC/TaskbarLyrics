@@ -2,35 +2,64 @@
   const page = document.querySelector('[data-page="displayArea"]');
   const video = page.querySelector('[data-presentation-video]');
   const status = page.querySelector('[data-presentation-status]');
+  const toggleButton = page.querySelector('[data-replay-presentation]');
   const groups = Array.from(page.querySelectorAll('.display-setting-group'));
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let mode = null;
   let videoMode = null;
   let active = false;
+  let playingState = false;
   let revision = 0;
   let animations = [];
-  const durations = { embedded: 4, floating: 6 };
-  const mediaVersion = 'showcase-windows-v10';
+  const mediaVersion = 'showcase-windows-v13';
+
+  function updateToggleButton() {
+    if (!toggleButton) return;
+    const label = playingState ? window.taskbarLyricsI18n.t("UI_PauseDemo") : window.taskbarLyricsI18n.t("UI_PlayDemo");
+    const aria = playingState ? window.taskbarLyricsI18n.t("UI_PauseCurrentModeDemo") : window.taskbarLyricsI18n.t("UI_PlayCurrentModeDemo");
+    toggleButton.setAttribute('aria-label', aria);
+    const textEl = toggleButton.querySelector('[data-presentation-toggle-label]');
+    if (textEl) textEl.textContent = label;
+    const pauseIcon = toggleButton.querySelector('[data-icon-pause]');
+    const playIcon = toggleButton.querySelector('[data-icon-play]');
+    if (pauseIcon) pauseIcon.hidden = !playingState;
+    if (playIcon) playIcon.hidden = playingState;
+  }
 
   function pause() {
     if (!videoMode) return;
     const playing = !video.paused;
     ++revision;
     video.pause();
+    playingState = false;
+    updateToggleButton();
     if (playing) status.textContent = window.taskbarLyricsI18n.t("UI_DemoPausedReplayAvailable");
   }
 
-  function play() {
+  function play(restart = true) {
     if (!active || !videoMode) return;
     const current = ++revision;
-    video.pause();
-    video.currentTime = 0;
+    if (restart) {
+      video.pause();
+      video.currentTime = 0;
+    }
     video.loop = true;
     video.muted = true;
-    status.textContent = window.taskbarLyricsI18n.format("UI_PlayingDemoS", durations[videoMode]);
+    playingState = true;
+    updateToggleButton();
+    status.textContent = window.taskbarLyricsI18n.t("UI_LoopingDemo");
     video.play().catch(() => {
-      if (current === revision && active) status.textContent = window.taskbarLyricsI18n.t("UI_ClickToReplayTheDemo");
+      if (current === revision && active) {
+        playingState = false;
+        updateToggleButton();
+        status.textContent = window.taskbarLyricsI18n.t("UI_ClickToReplayTheDemo");
+      }
     });
+  }
+
+  function togglePlayback() {
+    if (playingState) pause();
+    else play(false);
   }
 
   function sync(state) {
@@ -78,15 +107,18 @@
     video.src = `media/${nextMode}.mp4?v=${mediaVersion}`;
     video.load();
     status.textContent = motion.matches ? window.taskbarLyricsI18n.t("UI_ReducedMotionReplayManually") : window.taskbarLyricsI18n.t("UI_FixedExample");
-    if (!motion.matches && !document.hidden) play();
+    playingState = false;
+    updateToggleButton();
+    if (!motion.matches && !document.hidden) play(true);
   }
 
-  page.querySelector('[data-replay-presentation]').addEventListener('click', play);
-  video.addEventListener('ended', () => {
-    if (active && video.ended && video.currentSrc === video.src) status.textContent = window.taskbarLyricsI18n.t("UI_DemoFinished");
-  });
+  toggleButton.addEventListener('click', togglePlayback);
   video.addEventListener('error', () => {
-    if (active && videoMode && video.currentSrc === video.src) status.textContent = window.taskbarLyricsI18n.t("UI_DemoUnavailablePleaseRetry");
+    if (active && videoMode && video.currentSrc === video.src) {
+      playingState = false;
+      updateToggleButton();
+      status.textContent = window.taskbarLyricsI18n.t("UI_DemoUnavailablePleaseRetry");
+    }
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   motion.addEventListener('change', () => {
