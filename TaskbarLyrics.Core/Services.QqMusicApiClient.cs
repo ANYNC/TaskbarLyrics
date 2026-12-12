@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 
 namespace TaskbarLyrics.Core.Services;
 
@@ -11,7 +12,8 @@ namespace TaskbarLyrics.Core.Services;
 /// </summary>
 internal sealed class QqMusicApiClient : IDisposable
 {
-    private const string SearchEndpoint = "https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp";
+    private const string SearchEndpoint = "https://u.y.qq.com/cgi-bin/musicu.fcg";
+    internal const string SearchRequestKey = "req_0";
     private const string LyricDownloadEndpoint = "https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg";
     private const string LegacyLyricEndpoint = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg";
     private const string SongDetailEndpoint = "https://c.y.qq.com/v8/fcg-bin/fcg_play_single_song.fcg";
@@ -41,19 +43,46 @@ internal sealed class QqMusicApiClient : IDisposable
 
     public Task<string?> SearchAsync(string keyword, CancellationToken cancellationToken)
     {
-        var query = string.Join(
-            '&',
-            "w=" + Uri.EscapeDataString(keyword),
-            "format=json",
-            "n=" + SearchPageSize.ToString(CultureInfo.InvariantCulture),
-            "p=1",
-            "t=0",
-            "remoteplace=txt.yqq.song",
-            "platform=yqq.json");
-        var url = $"{SearchEndpoint}?{query}";
+        var json = JsonSerializer.Serialize(new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["comm"] = new
+            {
+                ct = 24,
+                cv = 4747474,
+                platform = "yqq.json",
+                format = "json",
+                inCharset = "utf-8",
+                outCharset = "utf-8",
+                notice = 0,
+                needNewCode = 1,
+                g_tk = 5381,
+                g_tk_new_20200303 = 5381,
+                uin = "0"
+            },
+            [SearchRequestKey] = new
+            {
+                module = "music.adaptor.SearchAdaptor",
+                method = "do_search_v2",
+                param = new
+                {
+                    query = keyword,
+                    search_type = 100,
+                    page_num = SearchPageSize,
+                    page_id = 1,
+                    highlight = 0,
+                    grp = 1
+                }
+            }
+        });
 
         return SendWithRetryAsync(
-            () => CreateRequest(HttpMethod.Get, url),
+            () =>
+            {
+                var request = CreateRequest(HttpMethod.Post, SearchEndpoint);
+                request.Headers.TryAddWithoutValidation("Origin", "https://y.qq.com");
+                request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+                return request;
+            },
             cancellationToken);
     }
 

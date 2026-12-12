@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using TaskbarLyrics.Core.Models;
 using TaskbarLyrics.Core.Services;
 using Xunit;
@@ -38,19 +39,13 @@ public sealed class QqMusicRecoveryTests
         Assert.Equal(1, calls);
     }
 
-    [Theory]
-    [InlineData("[]")]
-    [InlineData("null")]
-    [InlineData("{\"data\":null}")]
-    [InlineData("{\"data\":{\"song\":[]}}")]
-    public void WrongJsonNodeTypesDoNotThrow(string json) =>
-        Assert.Empty(QqMusicResponseMapper.MapSearchResponse(json));
-
     [Fact]
     public void MalformedEntriesDoNotDiscardValidSongs()
     {
         const string json = """
-            {"data":{"song":{"list":[null, [], {"songid":"1","singer":[null,1,{"name":"Artist"}],"interval":1e309}]}}}
+            {"code":0,"req_0":{"code":0,"data":{"body":{"item_song":{"items":[
+                null, [], {"id":"1","singer":[null,1,{"name":"Artist"}],"interval":1e309}
+            ]}}}}}
             """;
         var song = Assert.Single(QqMusicResponseMapper.MapSearchResponse(json));
         Assert.Equal("1", song.SongId);
@@ -60,22 +55,59 @@ public sealed class QqMusicRecoveryTests
     }
 
     [Theory]
-    [InlineData(2001, true)]
-    [InlineData(401, false)]
-    public async Task SearchBusinessFailureIsNotReportedAsNoLyrics(int code, bool transient)
+    [InlineData(2001, 0, true)]
+    [InlineData(0, 2001, true)]
+    [InlineData(0, 401, false)]
+    public async Task SearchBusinessFailureIsNotReportedAsNoLyrics(int rootCode, int searchCode, bool transient)
     {
-        using var source = Source(_ => System.Text.Json.JsonSerializer.Serialize(
-            new { code, data = new { song = new { list = Array.Empty<object>() } } }));
+        using var source = Source(_ => JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["code"] = rootCode,
+            ["req_0"] = new
+            {
+                code = searchCode,
+                data = new { body = new { item_song = new { items = Array.Empty<object>() } } }
+            }
+        }));
         var exception = await Assert.ThrowsAsync<QqMusicApiException>(() =>
             source.SearchAsync(Plan("OtherPlayer", null)));
         Assert.Equal(transient, LyricTransientFailurePolicy.IsTransient(exception));
+    }
+
+    [Fact]
+    public async Task NestedSearchFailureAllowsAnotherProviderToSupplyLyrics()
+    {
+        using var qq = Source(_ => """{"code":0,"req_0":{"code":2001}}""");
+        var metadata = new Dictionary<string, string>(StringComparer.Ordinal);
+        var fallback = new StubLyricSource(KnownLyricProviders.Netease)
+        {
+            SearchHandler = (plan, _) => Task.FromResult<IReadOnlyList<SourceTrackCandidate>>(
+            [
+                new(KnownLyricProviders.Netease, "fallback", plan.OriginalTrack.Title, plan.OriginalTrack.Artists,
+                    plan.OriginalTrack.Album, plan.OriginalTrack.Duration, plan.Variants[0].Id, metadata)
+            ]),
+            FetchHandler = (candidate, _) => Task.FromResult<RawLyricPayload?>(
+                new(candidate.ProviderId, candidate.CandidateId, LyricPayloadFormat.Lrc,
+                    "[00:01.00]fallback", null, false, false, metadata))
+        };
+        var trust = new LyricProviderTrustPolicy([qq.ProviderId, fallback.ProviderId], [qq.ProviderId, fallback.ProviderId]);
+        using var runner = new LyricDiagnosticRunner(
+            [qq, fallback], [new LyricifyPayloadDecoder()], [new LyricifyPayloadParser()], trustPolicy: trust);
+
+        var report = await runner.RunAsync(
+            new TrackInfo("track", "嘘月", "ヨルシカ", "創作", "OtherPlayer", TimeSpan.FromSeconds(290)));
+
+        var qqResult = Assert.Single(report.Providers, provider => provider.ProviderId == qq.ProviderId.Value);
+        Assert.Equal(LyricSourceTerminalState.Failed, qqResult.State);
+        Assert.Equal(fallback.ProviderId.Value, report.Selection?.ProviderId);
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("null")]
     [InlineData("[]")]
-    [InlineData("{\"data\":null}")]
+    [InlineData("{\"req_0\":{\"code\":0,\"data\":null}}")]
+    [InlineData("{\"req_0\":{\"code\":0,\"data\":{\"body\":{\"item_song\":{\"items\":null}}}}}")]
     public async Task MalformedSearchResponseRemainsAProviderFailure(string response)
     {
         using var source = Source(_ => response);
@@ -83,9 +115,9 @@ public sealed class QqMusicRecoveryTests
     }
 
     [Theory]
-    [InlineData("{\"code\":{},\"data\":{\"song\":{\"list\":[]}}}")]
-    [InlineData("{\"code\":null,\"data\":{\"song\":{\"list\":[]}}}")]
-    [InlineData("{\"code\":\"invalid\",\"data\":{\"song\":{\"list\":[]}}}")]
+    [InlineData("{\"code\":{},\"req_0\":{\"code\":0,\"data\":{\"body\":{\"item_song\":{\"items\":[]}}}}}")]
+    [InlineData("{\"code\":0,\"req_0\":{\"code\":null,\"data\":{\"body\":{\"item_song\":{\"items\":[]}}}}}")]
+    [InlineData("{\"code\":0,\"req_0\":{\"code\":\"invalid\",\"data\":{\"body\":{\"item_song\":{\"items\":[]}}}}}")]
     public async Task InvalidBusinessCodeIsAProviderFailure(string response)
     {
         using var source = Source(_ => response);
@@ -140,6 +172,32 @@ public sealed class QqMusicRecoveryTests
         var candidate = Assert.Single(candidates, item => item.CandidateId == "295618479");
         Assert.Equal("exact", candidate.QueryVariantId);
         Assert.Equal(2, paths.Count);
+        Assert.Equal("/cgi-bin/musicu.fcg", paths[1]);
+    }
+
+    [Fact]
+    public async Task KeywordSearchPostsJsonWithTheOriginalQuery()
+    {
+        const string keyword = "晴天 \"Live\" 周杰伦";
+        using var api = new QqMusicApiClient(() => new HttpClient(new Handler(async (request, token) =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("https://u.y.qq.com/cgi-bin/musicu.fcg", request.RequestUri!.AbsoluteUri);
+            Assert.Equal("https://y.qq.com", Assert.Single(request.Headers.GetValues("Origin")));
+            Assert.Equal("application/json", request.Content!.Headers.ContentType!.MediaType);
+            using var json = JsonDocument.Parse(await request.Content.ReadAsStringAsync(token));
+            var search = json.RootElement.GetProperty("req_0");
+            Assert.Equal("music.adaptor.SearchAdaptor", search.GetProperty("module").GetString());
+            Assert.Equal("do_search_v2", search.GetProperty("method").GetString());
+            var parameters = search.GetProperty("param");
+            Assert.Equal(keyword, parameters.GetProperty("query").GetString());
+            Assert.Equal(100, parameters.GetProperty("search_type").GetInt32());
+            Assert.Equal(1, parameters.GetProperty("page_id").GetInt32());
+            Assert.Equal(10, parameters.GetProperty("page_num").GetInt32());
+            return Response("ok");
+        })));
+
+        Assert.Equal("ok", await api.SearchAsync(keyword, CancellationToken.None));
     }
 
     [Theory]
