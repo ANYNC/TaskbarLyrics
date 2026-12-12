@@ -299,7 +299,10 @@ public partial class MainWindow : Window, IDisposable
             PushStyleToWebView(snapshot);
         }
 
-        PushCurrentLyricsToWebView(animateLyricsTransition);
+        if (floatingResizeAnchor is null)
+        {
+            PushCurrentLyricsToWebView(animateLyricsTransition);
+        }
     }
 
     internal void SetDisplayMonitor(DisplayMonitor displayMonitor)
@@ -372,6 +375,15 @@ public partial class MainWindow : Window, IDisposable
         _nextLocalCoverLookupUtc = default;
     }
 
+    private static readonly Media.SolidColorBrush FloatingHitSurfaceBrush = CreateFrozenBrush(Media.Color.FromArgb(1, 0, 0, 0));
+
+    private static Media.SolidColorBrush CreateFrozenBrush(Media.Color color)
+    {
+        var brush = new Media.SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
     private void ApplyVisualStyle(AppSettings settings, bool keepControlPanelOpen = false)
     {
         LyricsControlPanelInputSurface.Apply(LyricsHitSurface, settings, CreateLayoutMetrics(settings));
@@ -390,8 +402,9 @@ public partial class MainWindow : Window, IDisposable
         _secondaryTextColor = ForegroundColorPolicy.CreateSecondaryColor(_primaryTextColor);
         _translationTextColor = ForegroundColorPolicy.CreateTranslationColor(_primaryTextColor);
         // Keep the WPF host transparent; the WebView draws the optional surface.
-        RootBorder.Background = keepControlPanelOpen
-            ? new Media.SolidColorBrush(Media.Color.FromArgb(1, 0, 0, 0)) : Media.Brushes.Transparent;
+        var targetBackground = keepControlPanelOpen ? FloatingHitSurfaceBrush : Media.Brushes.Transparent;
+        if (!ReferenceEquals(RootBorder.Background, targetBackground))
+            RootBorder.Background = targetBackground;
         RootBorder.BorderBrush = Media.Brushes.Transparent;
         RootBorder.BorderThickness = new Thickness(0);
         if (!keepControlPanelOpen) _floatingControls?.Close();
