@@ -286,6 +286,7 @@ public sealed class AppSettings
     public bool NeteasePlaybackOrderEnabled { get; set; } = true;
     public bool NeteaseFavoriteShortcutEnabled { get; set; } = true;
     public string NeteaseFavoriteShortcut { get; set; } = NeteasePlayerExtension.DefaultFavoriteShortcut;
+    public string KugouFavoriteShortcut { get; set; } = KugouPlayerExtensionAdapter.DefaultFavoriteShortcut;
 
     public void NormalizeControlPanelTriggers()
     {

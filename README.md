@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | QQ 音乐 | 支持 |  |
 | 网易云音乐 | 支持 | 时间轴信息不完整，歌词无法滚动，需配置 [inflink-rs](https://github.com/apoint123/inflink-rs) 补全识别与同步；应用内提供配置说明 |
-| 酷狗音乐 | 有限支持 | 时间轴信息不完整，歌词无法滚动；可尝试第三方酷狗播放器 [MoeKoeMusic](https://github.com/MoeKoeMusic/MoeKoeMusic) |
+| 酷狗音乐 | 有限支持 | 启用系统播放控件后，兼容版本可只读补齐播放进度。也可使用 [MoeKoeMusic](https://github.com/MoeKoeMusic/MoeKoeMusic) |
 | Spotify | 支持 |  |
 | Apple Music | 支持 | |
 | 汽水音乐 | 支持 |  |

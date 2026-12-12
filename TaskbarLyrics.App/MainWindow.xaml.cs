@@ -832,7 +832,7 @@ public partial class MainWindow : Window, IDisposable
             _currentPlaybackPosition = snapshot.Position;
             _playerExtensionContext = _currentTrack is null ? null : new PlayerExtensionContext(
                 _currentTrack, snapshot.SourceAppUserModelId, snapshot.SessionRevision, snapshot.Order,
-                snapshot.CanChangeOrder, snapshot.CanChangeShuffle);
+                snapshot.CanChangeOrder, snapshot.CanChangeShuffle, snapshot.NativeTrackId);
             _canSeek = snapshot.CanSeek;
             var visibilityTransition = _lyricsContentVisibilityState.ObservePlaybackInput(
                 inputKind,

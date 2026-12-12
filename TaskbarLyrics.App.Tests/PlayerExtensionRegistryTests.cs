@@ -68,13 +68,14 @@ public sealed class PlayerExtensionRegistryTests
     public void NetEaseCapabilityMetadataUsesExistingValidatedSettingsKeys()
     {
         var registry = AppCompositionRoot.BuiltInPlayerExtensions;
-        var profile = Assert.Single(registry.Profiles);
+        var profile = Assert.Single(registry.Profiles, item => item.SettingsSourceId == "netease");
         var shortcut = Assert.Single(profile.Capabilities, capability => capability.Id == "favorite").Shortcut;
         Assert.NotNull(shortcut);
         Assert.Equal("neteaseFavoriteShortcut", shortcut.SettingKey);
         Assert.Equal("Ctrl+Alt+L", shortcut.DefaultValue);
         var payload = JsonSerializer.SerializeToElement(new { playerExtensionProfiles = registry.Profiles }, SettingsWebJson.Options);
-        var webProfile = payload.GetProperty("playerExtensionProfiles")[0];
+        var webProfile = Assert.Single(payload.GetProperty("playerExtensionProfiles").EnumerateArray(), item =>
+            item.GetProperty("settingsSourceId").GetString() == "netease");
         Assert.Equal("netease", webProfile.GetProperty("settingsSourceId").GetString());
         Assert.Equal(shortcut.SettingKey, webProfile.GetProperty("capabilities")[2].GetProperty("shortcut").GetProperty("settingKey").GetString());
         var settings = new AppSettings();
@@ -85,6 +86,40 @@ public sealed class PlayerExtensionRegistryTests
         Assert.True(registry.TryUpdateSetting(settings, shortcut.SettingKey, JsonSerializer.SerializeToElement("")));
         Assert.Empty(settings.NeteaseFavoriteShortcut);
         Assert.False(registry.TryUpdateSetting(settings, "unknown", JsonSerializer.SerializeToElement(true)));
+    }
+
+    [Fact]
+    public void KugouProfileAdvertisesFavoriteButRequiresAConfirmedTrack()
+    {
+        var registry = AppCompositionRoot.BuiltInPlayerExtensions;
+        var profile = Assert.Single(registry.Profiles, item => item.SettingsSourceId == "kugou");
+        Assert.Collection(profile.Capabilities,
+            open => Assert.Equal("openApp", open.Id),
+            favorite =>
+            {
+                Assert.Equal("favorite", favorite.Id);
+                Assert.Equal("kugouFavoriteShortcut", favorite.Shortcut?.SettingKey);
+                Assert.Equal("Ctrl+Alt+L", favorite.Shortcut?.DefaultValue);
+            });
+        var settings = new AppSettings();
+        Assert.True(registry.TryUpdateSetting(settings, "kugouFavoriteShortcut", JsonSerializer.SerializeToElement("Ctrl+Alt+K")));
+        Assert.Equal("Ctrl+Alt+K", settings.KugouFavoriteShortcut);
+        Assert.Equal("Ctrl+Alt+L", settings.NeteaseFavoriteShortcut);
+
+        using var controller = new PlayerExtensionController(registry);
+        var context = new PlayerExtensionContext(new TrackInfo("id", "Song", "Artist", "", "Kugou", TimeSpan.Zero),
+            "KuGou.exe", 1, PlaybackOrder.Sequential, true, true);
+        controller.Update(context);
+        controller.SetVisible(true);
+        Assert.Equal("kugou", controller.State.SettingsSourceId);
+        Assert.True(controller.State.CanOpenApp);
+        Assert.False(controller.State.PlaybackOrderSupported);
+        Assert.False(controller.State.ShowPlaybackOrder);
+        Assert.False(controller.State.CanChangeOrder);
+        Assert.True(controller.State.FavoriteSupported);
+        Assert.True(controller.State.ShowFavorite);
+        Assert.False(controller.State.CanToggleFavorite);
+        Assert.Equal(FavoriteStatus.Unknown, controller.State.Favorite);
     }
 
     private sealed class TestAdapter(Action create) : IPlayerExtensionAdapter

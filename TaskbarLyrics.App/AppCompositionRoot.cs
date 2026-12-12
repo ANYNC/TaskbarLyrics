@@ -37,7 +37,10 @@ internal interface IAppCompositionRoot : IDisposable
 
 internal sealed class AppCompositionRoot : IAppCompositionRoot
 {
-    internal static PlayerExtensionRegistry BuiltInPlayerExtensions { get; } = new([new NeteasePlayerExtensionAdapter()]);
+    internal static PlayerExtensionRegistry BuiltInPlayerExtensions { get; } = new([
+        new NeteasePlayerExtensionAdapter(),
+        new KugouPlayerExtensionAdapter()
+    ]);
     public PlayerExtensionRegistry PlayerExtensions { get; } = BuiltInPlayerExtensions;
     public AppUpdateService Updates { get; } = new();
     private readonly Lazy<FloatingWindowPositionStore> _floatingWindowPositions = new(() => new FloatingWindowPositionStore(

@@ -15,7 +15,7 @@ public sealed class NeteasePlayerExtensionTests
     {
         Assert.True(PlayerFavoriteShortcut.TryParse(value, out var binding));
         ushort[] expected = [(ushort)first, (ushort)second, (ushort)key];
-        Assert.Equal(expected, NeteasePlayerExtension.FavoriteShortcutKeys(binding));
+        Assert.Equal(expected, PlayerFavoriteShortcutSender.FavoriteShortcutKeys(binding));
     }
 
     [Theory]
@@ -36,7 +36,7 @@ public sealed class NeteasePlayerExtensionTests
     [InlineData(0x74, false)]
     public void ExtendedKeyClassificationMatchesNavigationKeys(ushort virtualKey, bool expected)
     {
-        Assert.Equal(expected, NeteasePlayerExtension.IsExtendedKey(virtualKey));
+        Assert.Equal(expected, PlayerFavoriteShortcutSender.IsExtendedKey(virtualKey));
     }
 
     [Theory]

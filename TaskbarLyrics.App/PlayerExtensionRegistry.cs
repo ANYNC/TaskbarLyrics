@@ -5,7 +5,7 @@ namespace TaskbarLyrics.App;
 
 internal sealed record PlayerExtensionContext(
     TrackInfo? Track, string SessionSourceId, long SessionRevision,
-    PlaybackOrder? Order, bool CanChangeOrder, bool CanChangeShuffle);
+    PlaybackOrder? Order, bool CanChangeOrder, bool CanChangeShuffle, uint? NativeTrackId = null);
 
 internal interface IOpenPlayerCapability
 {
@@ -19,8 +19,9 @@ internal interface IPlaybackOrderCapability
 
 internal interface IFavoriteCapability
 {
-    bool TryPeek(TrackInfo track, out FavoriteStatus status);
-    Task<FavoriteStatus> ReadAsync(TrackInfo track, CancellationToken cancellationToken);
+    bool RequiresKnownStatus => false;
+    bool TryPeek(PlayerExtensionContext context, out FavoriteStatus status);
+    Task<FavoriteStatus> ReadAsync(PlayerExtensionContext context, CancellationToken cancellationToken);
     Task<bool> ToggleAsync(PlayerExtensionContext context, FavoriteStatus expected, MediaHotkeyBinding? shortcut, CancellationToken cancellationToken);
 }
 
