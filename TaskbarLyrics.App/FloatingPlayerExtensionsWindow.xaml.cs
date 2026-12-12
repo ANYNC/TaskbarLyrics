@@ -30,6 +30,10 @@ internal partial class FloatingPlayerExtensionsWindow : Window
     private bool _extensionsVisible;
     private bool _lastExtensionsStateVisible;
     private int _visibilityGeneration;
+    private int _lastX = int.MinValue;
+    private int _lastY = int.MinValue;
+    private int _lastWidth = int.MinValue;
+    private int _lastHeight = int.MinValue;
 
     internal bool IsClosed { get; private set; }
     internal bool IsPanelVisible { get; private set; }
@@ -70,13 +74,27 @@ internal partial class FloatingPlayerExtensionsWindow : Window
     internal void Prepare(Window owner, Rect bounds)
     {
         if (IsClosed) return;
-        Topmost = owner.Topmost;
+        if (Topmost != owner.Topmost) Topmost = owner.Topmost;
         KeepOpenForKeyboard = false;
-        TaskbarNativeMethods.SetWindowPos(new WindowInteropHelper(this).EnsureHandle(), IntPtr.Zero,
-            (int)Math.Round(bounds.Left), (int)Math.Round(bounds.Top),
-            (int)Math.Round(bounds.Width), (int)Math.Round(bounds.Height),
-            TaskbarNativeMethods.SWP_NOZORDER | TaskbarNativeMethods.SWP_NOACTIVATE);
-        if (!IsVisible) Show();
+        var x = (int)Math.Round(bounds.Left);
+        var y = (int)Math.Round(bounds.Top);
+        var width = (int)Math.Round(bounds.Width);
+        var height = (int)Math.Round(bounds.Height);
+        var sizeChanged = width != _lastWidth || height != _lastHeight;
+        var positionChanged = x != _lastX || y != _lastY;
+        if (!IsVisible || sizeChanged || positionChanged)
+        {
+            var wasVisible = IsVisible;
+            _lastX = x;
+            _lastY = y;
+            _lastWidth = width;
+            _lastHeight = height;
+            TaskbarNativeMethods.SetWindowPos(new WindowInteropHelper(this).EnsureHandle(), IntPtr.Zero,
+                x, y, width, height,
+                TaskbarNativeMethods.SWP_NOZORDER | TaskbarNativeMethods.SWP_NOACTIVATE |
+                (wasVisible && !sizeChanged ? TaskbarNativeMethods.SWP_NOSIZE : 0));
+            if (!wasVisible) Show();
+        }
     }
 
     internal void SetPanelVisible(bool visible, bool immediate = false, Action? completed = null)

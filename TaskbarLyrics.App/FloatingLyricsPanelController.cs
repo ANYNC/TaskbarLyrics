@@ -95,6 +95,7 @@ internal sealed class FloatingLyricsPanelController : IDisposable
     {
         set
         {
+            if (_enabled == value) return;
             if (!value) _resizing?.ResizeGrip?.CancelAdjustment();
             _enabled = value;
             if (value)
@@ -182,10 +183,13 @@ internal sealed class FloatingLyricsPanelController : IDisposable
             var bounds = GetBounds(target.Window);
             var desired = restore ? _sizeOriginalBounds : FloatingWindowPlacement.Clamp(
                 new Rect(_sizeOriginalBounds.Left, _sizeOriginalBounds.Bottom - bounds.Height, bounds.Width, bounds.Height), display.Bounds);
-            TaskbarNativeMethods.SetWindowPos(new WindowInteropHelper(target.Window).Handle, IntPtr.Zero,
-                (int)Math.Round(desired.Left), (int)Math.Round(desired.Top),
-                (int)Math.Round(desired.Width), (int)Math.Round(desired.Height),
-                TaskbarNativeMethods.SWP_NOACTIVATE | TaskbarNativeMethods.SWP_NOZORDER);
+            if (bounds != desired)
+            {
+                TaskbarNativeMethods.SetWindowPos(new WindowInteropHelper(target.Window).Handle, IntPtr.Zero,
+                    (int)Math.Round(desired.Left), (int)Math.Round(desired.Top),
+                    (int)Math.Round(desired.Width), (int)Math.Round(desired.Height),
+                    TaskbarNativeMethods.SWP_NOACTIVATE | TaskbarNativeMethods.SWP_NOZORDER);
+            }
             target.LyricsBounds = Rect.Empty;
             Prepare(target, keepOpen: true);
         }
@@ -216,6 +220,9 @@ internal sealed class FloatingLyricsPanelController : IDisposable
     }
     internal void Configure(bool light, double brightness, double opacity, double blurAmount)
     {
+        if (_light == light && _brightness.Equals(brightness) &&
+            _tintOpacity.Equals(opacity) && _blurAmount.Equals(blurAmount))
+            return;
         _light = light;
         _brightness = brightness;
         _tintOpacity = opacity;
@@ -487,9 +494,12 @@ internal sealed class FloatingLyricsPanelController : IDisposable
                 remainVisible = false;
             }
             if (!target.CanExpand && !ShowBackground) { Release(target); return false; }
+            var createdMaterial = target.Material is null;
             target.Material ??= CreateMaterial();
+            var createdPanel = false;
             if (target.CanExpand && (target.Panel is null || target.Panel.IsClosed))
             {
+                createdPanel = true;
                 target.Panel = _create();
                 target.Panel.DragStarted += PanelDragStarted;
                 target.Panel.DragMoved += PanelDragMoved;
@@ -498,7 +508,8 @@ internal sealed class FloatingLyricsPanelController : IDisposable
             if (target.CanExpand)
             {
                 target.Panel!.Prepare(target.Window, placement, scale, ShowPlaybackControls);
-                target.Panel.SetPanelVisible(remainVisible, immediate: true);
+                if (createdPanel || target.Panel.IsPanelVisible != remainVisible)
+                    target.Panel.SetPanelVisible(remainVisible, immediate: true);
             }
             var cardBounds = Rect.Union(bounds, placement.Bounds);
             FloatingExtensionRailPlacement? extensionPlacement = null;
@@ -508,6 +519,8 @@ internal sealed class FloatingLyricsPanelController : IDisposable
                     ? FloatingLyricsPanelPlacement.FollowExtensionRail(cardBounds, target.CardBounds, previousRail, target.Scale, scale)
                     : FloatingLyricsPanelPlacement.PlaceExtensionRail(cardBounds, screenBounds, scale);
             }
+            var scaleChanged = !target.Scale.Equals(scale);
+            var topmostChanged = target.Topmost != target.Window.Topmost;
             target.LyricsBounds = bounds;
             target.CardBounds = cardBounds;
             target.ExtensionPlacement = extensionPlacement;
@@ -518,21 +531,29 @@ internal sealed class FloatingLyricsPanelController : IDisposable
             target.Scale = scale;
             target.HighContrast = SystemParameters.HighContrast;
             target.Topmost = target.Window.Topmost;
+            var createdExtensionMaterial = false;
             if (extensionPlacement is { } rail)
             {
+                createdExtensionMaterial = target.ExtensionMaterial is null;
                 target.ExtensionMaterial ??= CreateMaterial();
+                var createdExtension = false;
                 if (target.ExtensionWindow is null || target.ExtensionWindow.IsClosed)
                 {
+                    createdExtension = true;
                     target.ExtensionWindow = _createExtensions!();
                     target.ExtensionWindow.ExtensionsVisibilityChanged += PanelExtensionsVisibilityChanged;
                 }
                 target.ExtensionWindow.Prepare(target.Window, rail.RailBounds);
-                target.ExtensionWindow.SetPanelVisible(remainVisible, immediate: true);
+                if (createdExtension || target.ExtensionWindow.IsPanelVisible != remainVisible)
+                    target.ExtensionWindow.SetPanelVisible(remainVisible, immediate: true);
             }
-            else target.ExtensionWindow?.SetPanelVisible(false, immediate: true);
+            else if (target.ExtensionWindow is { IsPanelVisible: true })
+            {
+                target.ExtensionWindow.SetPanelVisible(false, immediate: true);
+            }
             ApplyPalette(target);
-            target.MaterialBounds = Rect.Empty;
-            target.ExtensionMaterialBounds = Rect.Empty;
+            if (createdMaterial || scaleChanged || topmostChanged) target.MaterialBounds = Rect.Empty;
+            if (createdExtensionMaterial || scaleChanged || topmostChanged) target.ExtensionMaterialBounds = Rect.Empty;
             UpdateMaterial(target);
             if (!target.Material.EnsureBelow(new WindowInteropHelper(target.Window).Handle))
             { Release(target); return false; }

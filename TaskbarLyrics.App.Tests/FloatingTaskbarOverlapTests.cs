@@ -183,6 +183,55 @@ public sealed partial class FloatingPanelInputTests
         });
     }
 
+    [Fact]
+    public void ResizeGripCoalescesBurstDeltasIntoLatestPositionAndFlushesOnCompletion()
+    {
+        RunSta(() =>
+        {
+            var owner = CreateOwner(layered: true);
+            var pointer = new Point(100, 100);
+            var grip = new FloatingResizeGripWindow(owner, () => pointer);
+            try
+            {
+                var started = new List<Point>();
+                var moved = new List<Point>();
+                var completed = new List<bool>();
+                grip.AdjustmentStarted += p => started.Add(p);
+                grip.AdjustmentMoved += p => moved.Add(p);
+                grip.AdjustmentCompleted += c => completed.Add(c);
+
+                const BindingFlags binding = BindingFlags.Instance | BindingFlags.NonPublic;
+                var onStart = typeof(FloatingResizeGripWindow).GetMethod("OnDragStarted", binding)!;
+                var onDelta = typeof(FloatingResizeGripWindow).GetMethod("OnDragDelta", binding)!;
+                var onRender = typeof(FloatingResizeGripWindow).GetMethod("OnRendering", binding)!;
+                var onComplete = typeof(FloatingResizeGripWindow).GetMethod("OnDragCompleted", binding)!;
+
+                onStart.Invoke(grip, [grip, new System.Windows.Controls.Primitives.DragStartedEventArgs(0, 0)]);
+                Assert.Single(started, new Point(100, 100));
+
+                // Multiple deltas before the next render frame coalesce into a single latest-position move.
+                pointer = new Point(110, 95);
+                onDelta.Invoke(grip, [grip, new System.Windows.Controls.Primitives.DragDeltaEventArgs(10, -5)]);
+                pointer = new Point(125, 88);
+                onDelta.Invoke(grip, [grip, new System.Windows.Controls.Primitives.DragDeltaEventArgs(15, -7)]);
+                pointer = new Point(140, 80);
+                onDelta.Invoke(grip, [grip, new System.Windows.Controls.Primitives.DragDeltaEventArgs(15, -8)]);
+                Assert.Empty(moved);
+
+                onRender.Invoke(grip, [null, EventArgs.Empty]);
+                Assert.Single(moved, new Point(140, 80));
+
+                // A pending delta right before release is flushed before completion.
+                pointer = new Point(155, 72);
+                onDelta.Invoke(grip, [grip, new System.Windows.Controls.Primitives.DragDeltaEventArgs(15, -8)]);
+                onComplete.Invoke(grip, [grip, new System.Windows.Controls.Primitives.DragCompletedEventArgs(15, -8, canceled: false)]);
+                Assert.Equal([new Point(140, 80), new Point(155, 72)], moved);
+                Assert.Single(completed, false);
+            }
+            finally { grip.Close(); owner.Close(); }
+        });
+    }
+
     private static FloatingWindowPlacement CreateDragPlacement(Window owner, DisplayMonitor display, FloatingWindowPositionStore store)
     {
         var placement = new FloatingWindowPlacement(owner, store, () => [display]);

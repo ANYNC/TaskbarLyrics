@@ -154,6 +154,12 @@ internal partial class FloatingLyricsControlWindow : Window
 
     private bool? _light;
     private bool _highContrast;
+    private bool? _lastNarrow;
+    private bool? _lastPlaybackControls;
+    private int _lastX = int.MinValue;
+    private int _lastY = int.MinValue;
+    private int _lastWidth = int.MinValue;
+    private int _lastHeight = int.MinValue;
     internal void SetPalette(bool light)
     {
         if (IsClosed || _light == light && _highContrast == SystemParameters.HighContrast) return;
@@ -169,30 +175,49 @@ internal partial class FloatingLyricsControlWindow : Window
     internal void Prepare(Window owner, FloatingLyricsPanelPlacement placement, double scale, bool playbackControls = true)
     {
         if (IsClosed) return;
-        Owner = owner;
-        Topmost = owner.Topmost;
+        if (Owner != owner) Owner = owner;
+        if (Topmost != owner.Topmost) Topmost = owner.Topmost;
         KeepOpenForKeyboard = false;
         var narrow = playbackControls && placement.Bounds.Width / scale < 220;
-        Actions.Visibility = SeekSlider.Visibility = ElapsedText.Visibility = DurationText.Visibility =
-            playbackControls ? Visibility.Visible : Visibility.Collapsed;
-        SeekRow.Height = new GridLength(playbackControls ? 16 : 0);
-        TimeRow.Height = new GridLength(playbackControls ? 14 : 0);
-        System.Windows.Controls.Grid.SetRow(Actions, narrow ? 1 : 0);
-        System.Windows.Controls.Grid.SetColumn(Actions, narrow ? 0 : 1);
-        System.Windows.Controls.Grid.SetColumnSpan(Actions, narrow ? 2 : 1);
-        System.Windows.Controls.Grid.SetColumnSpan(Metadata, narrow || !playbackControls ? 2 : 1);
-        TransportRow.Height = new GridLength(narrow ? 34 : 0);
-        PreviousButton.Width = NextButton.Width = narrow ? 20 : 32;
-        PlayButton.Width = PlayButton.Height = narrow ? 28 : 36;
-        PlayButton.Margin = new Thickness(narrow ? 4 : 6, 0, narrow ? 4 : 6, 0);
-        Actions.HorizontalAlignment = narrow ? System.Windows.HorizontalAlignment.Center : System.Windows.HorizontalAlignment.Stretch;
-        // WPF synchronizes its bounds from this single native move/resize.
-        // Setting Width/Height/Left/Top first would expose intermediate rectangles.
-        TaskbarNativeMethods.SetWindowPos(new WindowInteropHelper(this).EnsureHandle(), IntPtr.Zero,
-            (int)Math.Round(placement.Bounds.Left), (int)Math.Round(placement.Bounds.Top),
-            (int)Math.Round(placement.Bounds.Width), (int)Math.Round(placement.Bounds.Height),
-            TaskbarNativeMethods.SWP_NOZORDER | TaskbarNativeMethods.SWP_NOACTIVATE);
-        if (!IsVisible) Show();
+        if (_lastNarrow != narrow || _lastPlaybackControls != playbackControls)
+        {
+            _lastNarrow = narrow;
+            _lastPlaybackControls = playbackControls;
+            Actions.Visibility = SeekSlider.Visibility = ElapsedText.Visibility = DurationText.Visibility =
+                playbackControls ? Visibility.Visible : Visibility.Collapsed;
+            SeekRow.Height = new GridLength(playbackControls ? 16 : 0);
+            TimeRow.Height = new GridLength(playbackControls ? 14 : 0);
+            System.Windows.Controls.Grid.SetRow(Actions, narrow ? 1 : 0);
+            System.Windows.Controls.Grid.SetColumn(Actions, narrow ? 0 : 1);
+            System.Windows.Controls.Grid.SetColumnSpan(Actions, narrow ? 2 : 1);
+            System.Windows.Controls.Grid.SetColumnSpan(Metadata, narrow || !playbackControls ? 2 : 1);
+            TransportRow.Height = new GridLength(narrow ? 34 : 0);
+            PreviousButton.Width = NextButton.Width = narrow ? 20 : 32;
+            PlayButton.Width = PlayButton.Height = narrow ? 28 : 36;
+            PlayButton.Margin = new Thickness(narrow ? 4 : 6, 0, narrow ? 4 : 6, 0);
+            Actions.HorizontalAlignment = narrow ? System.Windows.HorizontalAlignment.Center : System.Windows.HorizontalAlignment.Stretch;
+        }
+        var x = (int)Math.Round(placement.Bounds.Left);
+        var y = (int)Math.Round(placement.Bounds.Top);
+        var width = (int)Math.Round(placement.Bounds.Width);
+        var height = (int)Math.Round(placement.Bounds.Height);
+        var sizeChanged = width != _lastWidth || height != _lastHeight;
+        var positionChanged = x != _lastX || y != _lastY;
+        if (!IsVisible || sizeChanged || positionChanged)
+        {
+            var wasVisible = IsVisible;
+            _lastX = x;
+            _lastY = y;
+            _lastWidth = width;
+            _lastHeight = height;
+            // WPF synchronizes its bounds from this single native move/resize.
+            // Setting Width/Height/Left/Top first would expose intermediate rectangles.
+            TaskbarNativeMethods.SetWindowPos(new WindowInteropHelper(this).EnsureHandle(), IntPtr.Zero,
+                x, y, width, height,
+                TaskbarNativeMethods.SWP_NOZORDER | TaskbarNativeMethods.SWP_NOACTIVATE |
+                (wasVisible && !sizeChanged ? TaskbarNativeMethods.SWP_NOSIZE : 0));
+            if (!wasVisible) Show();
+        }
     }
 
     private int _visibilityGeneration;

@@ -14,6 +14,17 @@ internal sealed class FloatingMaterialWindow : IFloatingPanelMaterial
 {
     private double _blurAmount = 24;
     private double _scale = 1;
+    private bool _configured;
+    private bool _lastLight;
+    private double _lastBrightness;
+    private double _lastTintOpacity;
+    private bool _lastHighContrast;
+    private int _lastX = int.MinValue;
+    private int _lastY = int.MinValue;
+    private int _lastWidth = int.MinValue;
+    private int _lastHeight = int.MinValue;
+    private double _lastScale = double.NaN;
+    private IntPtr _lastAnchorHandle;
     private readonly HwndSource _source;
     private readonly DesktopWindowTarget _target;
     private readonly ContainerVisual _root;
@@ -101,29 +112,54 @@ internal sealed class FloatingMaterialWindow : IFloatingPanelMaterial
 
     public void Position(Rect cardBounds, double scale, IntPtr lyricsHandle)
     {
-        var size = new Vector2((float)cardBounds.Width, (float)cardBounds.Height);
-        _root.Size = size;
-        _surfaceLayer.Size = size;
-        _blur.Size = _tint.Size = _geometry.Size = size;
-        _geometry.CornerRadius = new Vector2((float)(12 * scale));
-        _scale = scale;
-        UpdateBlurAmount();
-        // Keep the material below the unchanged lyrics and its owned media-control window.
-        TaskbarNativeMethods.SetWindowPos(Handle, lyricsHandle,
-            (int)Math.Round(cardBounds.Left), (int)Math.Round(cardBounds.Top),
-            (int)Math.Round(cardBounds.Width), (int)Math.Round(cardBounds.Height),
-            TaskbarNativeMethods.SWP_NOACTIVATE);
-        // Leave a small guard around the antialiased 12-DIP visual corner.
-        var diameter = (int)Math.Round(20 * scale);
-        var region = CreateRoundRectRgn(0, 0, (int)Math.Round(cardBounds.Width) + 1,
-            (int)Math.Round(cardBounds.Height) + 1, diameter, diameter);
-        if (region == IntPtr.Zero) throw new InvalidOperationException("Cannot create floating card input region.");
-        // USER32 owns the region after a successful SetWindowRgn call.
-        if (SetWindowRgn(Handle, region, true) == 0)
+        var x = (int)Math.Round(cardBounds.Left);
+        var y = (int)Math.Round(cardBounds.Top);
+        var width = (int)Math.Round(cardBounds.Width);
+        var height = (int)Math.Round(cardBounds.Height);
+        var sizeChanged = width != _lastWidth || height != _lastHeight || !scale.Equals(_lastScale);
+        var positionChanged = x != _lastX || y != _lastY;
+        var anchorChanged = lyricsHandle != _lastAnchorHandle;
+
+        if (sizeChanged)
         {
-            DeleteObject(region);
-            throw new InvalidOperationException("Cannot apply floating card input region.");
+            var size = new Vector2((float)cardBounds.Width, (float)cardBounds.Height);
+            _root.Size = size;
+            _surfaceLayer.Size = size;
+            _blur.Size = _tint.Size = _geometry.Size = size;
+            _geometry.CornerRadius = new Vector2((float)(12 * scale));
+            _scale = scale;
+            UpdateBlurAmount();
         }
+
+        if (sizeChanged || positionChanged || anchorChanged)
+        {
+            _lastX = x;
+            _lastY = y;
+            _lastWidth = width;
+            _lastHeight = height;
+            _lastScale = scale;
+            _lastAnchorHandle = lyricsHandle;
+            // Keep the material below the unchanged lyrics and its owned media-control window.
+            TaskbarNativeMethods.SetWindowPos(Handle, lyricsHandle,
+                x, y, width, height,
+                TaskbarNativeMethods.SWP_NOACTIVATE | (sizeChanged ? 0 : TaskbarNativeMethods.SWP_NOSIZE));
+        }
+
+        if (sizeChanged)
+        {
+            // Leave a small guard around the antialiased 12-DIP visual corner.
+            var diameter = (int)Math.Round(20 * scale);
+            var region = CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
+            if (region == IntPtr.Zero) throw new InvalidOperationException("Cannot create floating card input region.");
+            // USER32 owns the region after a successful SetWindowRgn call.
+            // Composition owns rendering here, so skip synchronous GDI repaint during live resize.
+            if (SetWindowRgn(Handle, region, false) == 0)
+            {
+                DeleteObject(region);
+                throw new InvalidOperationException("Cannot apply floating card input region.");
+            }
+        }
+
         _shadowWindow.Position(cardBounds, scale, Handle);
     }
 
@@ -132,16 +168,28 @@ internal sealed class FloatingMaterialWindow : IFloatingPanelMaterial
 
     public void Configure(bool light, double brightness, double tintOpacity, double blurAmount)
     {
-        _blurAmount = double.IsFinite(blurAmount) ? Math.Clamp(blurAmount, 0, 64) : 24;
+        var clampedBlur = double.IsFinite(blurAmount) ? Math.Clamp(blurAmount, 0, 64) : 24;
+        var clampedBrightness = Math.Clamp(brightness, 0, 1);
+        var clampedOpacity = Math.Clamp(tintOpacity, 0, 1);
+        var highContrast = SystemParameters.HighContrast;
+        if (_configured && _lastLight == light && _lastBrightness.Equals(clampedBrightness) &&
+            _lastTintOpacity.Equals(clampedOpacity) && _blurAmount.Equals(clampedBlur) &&
+            _lastHighContrast == highContrast)
+            return;
+
+        _configured = true;
+        _lastLight = light;
+        _lastBrightness = clampedBrightness;
+        _lastTintOpacity = clampedOpacity;
+        _lastHighContrast = highContrast;
+        _blurAmount = clampedBlur;
         UpdateBlurAmount();
-        brightness = Math.Clamp(brightness, 0, 1);
-        tintOpacity = Math.Clamp(tintOpacity, 0, 1);
-        var level = (byte)Math.Round(light ? 180 + 75 * brightness : 24 + 140 * brightness);
-        var alpha = (byte)Math.Round(255 * tintOpacity);
-        _tintBrush.Color = SystemParameters.HighContrast
+        var level = (byte)Math.Round(light ? 180 + 75 * clampedBrightness : 24 + 140 * clampedBrightness);
+        var alpha = (byte)Math.Round(255 * clampedOpacity);
+        _tintBrush.Color = highContrast
             ? Windows.UI.Color.FromArgb(255, System.Windows.SystemColors.WindowColor.R, System.Windows.SystemColors.WindowColor.G, System.Windows.SystemColors.WindowColor.B)
             : Windows.UI.Color.FromArgb(alpha, level, level, level);
-        _shadowWindow.Configure(light, brightness, tintOpacity, blurAmount);
+        _shadowWindow.Configure(light, clampedBrightness, clampedOpacity, clampedBlur);
     }
 
     private void UpdateBlurAmount()
@@ -155,7 +203,9 @@ internal sealed class FloatingMaterialWindow : IFloatingPanelMaterial
 
     public void SetVisible(bool visible, bool immediate = false)
     {
-        if (_visible == visible && !immediate) return;
+        var targetOpacity = visible ? 1f : 0f;
+        if (_visible == visible && (!immediate || (_fadeBatch is null && _root.Opacity.Equals(targetOpacity))))
+            return;
         _visible = visible;
         CancelFadeCompletion();
         _shadowWindow.SetVisible(visible, immediate);
