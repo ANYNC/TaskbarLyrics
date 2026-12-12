@@ -39,7 +39,7 @@ describe("shared player compatibility", () => {
     ["sodamusic", "supported", ["支持", "支持", "无需配置"]],
     ["foobar2000", "setup", ["支持", "支持", "foo_mediacontrol"]],
     ["netease", "setup", ["支持", "支持", "inflink-rs"]],
-    ["kugou", "limited", ["支持", "不支持", "无需配置"]],
+    ["kugou", "limited", ["支持", "有限支持", "无需配置"]],
     ["browser", "conditional", ["视网站而定", "视网站而定", "系统媒体会话"]],
     ["other", "unknown", ["待确认", "待确认", "系统媒体会话"]]
   ])("renders qualitative reference metrics for %s", async (player, level, values) => {
@@ -94,6 +94,7 @@ describe("shared player compatibility", () => {
   it("shows a direct third-party player suggestion for Kugou instead of numbered monitor instructions", async () => {
     const { dom, container, render } = await createCompatibility();
     render(container, "kugou");
+    expect(container.querySelector(".compatibility-summary").textContent).toContain("只读方式补齐播放进度");
     expect(container.querySelector(".compatibility-resource").textContent).toBe("使用第三方酷狗播放器【MoeKoeMusic】");
     expect(container.querySelector("ol, li, details, summary")).toBeNull();
     expect(container.textContent).not.toContain("SMTC 时间轴监视器");

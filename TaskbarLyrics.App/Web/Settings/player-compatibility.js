@@ -16,8 +16,8 @@
     },
     kugou: {
       name: window.taskbarLyricsI18n.t("UI_KugouMusic"), icon: "酷狗音乐.png", search: "kugou",
-      level: "limited", label: window.taskbarLyricsI18n.t("UI_LimitedSupport"), information: window.taskbarLyricsI18n.t("UI_Supported"), progress: window.taskbarLyricsI18n.t("UI_Unsupported"), preparation: window.taskbarLyricsI18n.t("UI_NoSetupNeeded"),
-      summary: window.taskbarLyricsI18n.t("UI_TimelineDataIsMissingSoLyricsCannotSynchronizeReliably"),
+      level: "limited", label: window.taskbarLyricsI18n.t("UI_LimitedSupport"), information: window.taskbarLyricsI18n.t("UI_Supported"), progress: window.taskbarLyricsI18n.t("UI_LimitedSupport"), preparation: window.taskbarLyricsI18n.t("UI_NoSetupNeeded"),
+      summary: window.taskbarLyricsI18n.t("UI_KugouTimelineCompatibility"),
       detailsLabel: window.taskbarLyricsI18n.t("UI_IfLyricsDoNotSynchronize"),
       link: "https://github.com/MoeKoeMusic/MoeKoeMusic", linkPrefix: window.taskbarLyricsI18n.t("UI_TryTheThirdPartyKugouPlayer"), linkLabel: "【MoeKoeMusic】"
     },

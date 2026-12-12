@@ -71,6 +71,7 @@ internal sealed class PlayerExtensionController(
             Cancel(ref _openCommand);
         }
         var trackChanged = identity != _trackIdentity ||
+            _context?.NativeTrackId != context?.NativeTrackId ||
             !string.Equals(_context?.Track?.SongId, track?.SongId, StringComparison.Ordinal);
         if (sessionChanged || trackChanged) ResetFavorite();
 
@@ -233,7 +234,7 @@ internal sealed class PlayerExtensionController(
 
     private void PeekFavorite()
     {
-        if (_context?.Track is { } track && GetFavoriteCapability() is { } capability && capability.TryPeek(track, out var status))
+        if (_context is { Track: not null } context && GetFavoriteCapability() is { } capability && capability.TryPeek(context, out var status))
             ObserveFavorite(status);
     }
 
@@ -251,19 +252,19 @@ internal sealed class PlayerExtensionController(
         if (_favorite.Expire(now)) _favoriteFeedbackKey = "UI_PlayerFavoriteUnconfirmed";
         Publish();
         if ((!_visible && !_favorite.IsPending) || _favoriteRead is not null || _favorite.IsSending ||
-            now < _nextFavoriteRead || _context?.Track is not { } track || GetFavoriteCapability() is not { } capability) return;
+            now < _nextFavoriteRead || _context is not { Track: not null } context || GetFavoriteCapability() is not { } capability) return;
 
         _nextFavoriteRead = now.AddMilliseconds(_favorite.IsPending ? 150 : 1500);
-        TaskObserver.Observe(ReadFavoriteAsync(track, capability), "player favorite status");
+        TaskObserver.Observe(ReadFavoriteAsync(context, capability), "player favorite status");
     }
 
-    private async Task ReadFavoriteAsync(TrackInfo track, IFavoriteCapability capability)
+    private async Task ReadFavoriteAsync(PlayerExtensionContext context, IFavoriteCapability capability)
     {
         using var read = new CancellationTokenSource();
         _favoriteRead = read;
         try
         {
-            var status = await capability.ReadAsync(track, read.Token);
+            var status = await capability.ReadAsync(context, read.Token);
             if (ReferenceEquals(_favoriteRead, read)) ObserveFavorite(status);
         }
         catch (OperationCanceledException) when (read.IsCancellationRequested) { }
@@ -308,11 +309,12 @@ internal sealed class PlayerExtensionController(
         if (_disposed) return;
         var hasSession = !string.IsNullOrEmpty(_context?.SessionSourceId);
         var missingShortcut = _showFavorite && _adapter?.FavoriteShortcut is not null && _shortcut is null;
+        var favoriteReady = _favorite.Displayed != FavoriteStatus.Unknown || GetFavoriteCapability()?.RequiresKnownStatus != true;
         var next = new PlayerExtensionViewState(_adapter?.SettingsSourceId, _showOpen, _showOrder, _showFavorite,
             _adapter?.OpenApp is not null, _adapter?.PlaybackOrder is not null, _adapter?.Favorite is not null,
             _showOpen && _openCommand is null,
             _showOrder && hasSession && _context?.CanChangeOrder == true && _pendingOrder is null && _orderCommand is null,
-            _showFavorite && hasSession && !missingShortcut && !_favorite.IsPending,
+            _showFavorite && hasSession && !missingShortcut && !_favorite.IsPending && favoriteReady,
             missingShortcut, _pendingOrder ?? _context?.Order, _pendingOrder is not null, _orderFailed,
             _favorite.Displayed, _favorite.IsPending, _favoriteFeedbackKey);
 

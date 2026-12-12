@@ -671,6 +671,32 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(extensions.querySelector('[data-hotkey-binding="otherFavoriteBinding"]')).toHaveTextContent("Ctrl+Alt+G");
   });
 
+  it("shows the Kugou extension capabilities and opens its card from host navigation", async () => {
+    setupHostMock("general");
+    render(<App />);
+    act(() => {
+      window.settingsApp?.receive({ version: 1, type: "settingsState", payload: {
+        settings: { enableKugou: true, kugouFavoriteShortcut: "Ctrl+Alt+K" },
+        playerExtensionProfiles: [{ sourceApp: "Kugou", settingsSourceId: "kugou", capabilities: [
+          { id: "openApp" },
+          { id: "favorite", shortcut: {
+            settingKey: "kugouFavoriteShortcut", defaultValue: "Ctrl+Alt+L", hintKey: "UI_KugouFavoriteRequirement",
+          } },
+        ] }],
+      } });
+      window.settingsApp?.receive({
+        version: 1, type: "navigate", payload: { page: "sources", playerSourceId: "kugou" },
+      });
+    });
+
+    const extensions = within(await screen.findByRole("dialog")).getByRole("region", { name: "UI_PlayerExtensions" });
+    expect(extensions.querySelector('[data-extension-capability="openApp"]')).toHaveAttribute("data-supported", "true");
+    expect(extensions.querySelector('[data-extension-capability="playbackOrder"]')).toHaveAttribute("data-supported", "false");
+    expect(extensions.querySelector('[data-extension-capability="favorite"]')).toHaveAttribute("data-supported", "true");
+    expect(extensions.querySelector('[data-hotkey-binding="kugouFavoriteShortcut"]')).toHaveTextContent("Ctrl+Alt+K");
+    expect(within(extensions).getByText("UI_KugouFavoriteRequirement")).toBeInTheDocument();
+  });
+
   it("opens the NetEase player card from host navigation and handles a second request", async () => {
     setupHostMock("general");
     const user = userEvent.setup();

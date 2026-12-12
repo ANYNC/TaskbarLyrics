@@ -50,14 +50,14 @@ internal sealed class NeteasePlayerExtensionAdapter : IPlayerExtensionAdapter
 
     private sealed class FavoritePlayer(SmtcMusicSessionProvider? provider, NeteaseFavoriteIndex index) : IFavoriteCapability
     {
-        public bool TryPeek(TrackInfo track, out FavoriteStatus status)
+        public bool TryPeek(PlayerExtensionContext context, out FavoriteStatus status)
         {
             status = FavoriteStatus.Unknown;
-            return long.TryParse(track.SongId, out var id) && id > 0 && index.TryPeek(id, out status);
+            return long.TryParse(context.Track?.SongId, out var id) && id > 0 && index.TryPeek(id, out status);
         }
 
-        public Task<FavoriteStatus> ReadAsync(TrackInfo track, CancellationToken cancellationToken) =>
-            long.TryParse(track.SongId, out var id) && id > 0
+        public Task<FavoriteStatus> ReadAsync(PlayerExtensionContext context, CancellationToken cancellationToken) =>
+            long.TryParse(context.Track?.SongId, out var id) && id > 0
                 ? Task.Run(() => index.Read(id), cancellationToken)
                 : Task.FromResult(FavoriteStatus.Unknown);
 
@@ -71,7 +71,7 @@ internal sealed class NeteasePlayerExtensionAdapter : IPlayerExtensionAdapter
             if (media is null || !IsSameTrack(media.Title, media.Artist, media.Genres, track) ||
                 !provider.IsCurrentExtensionSession(context, session)) return false;
             cancellationToken.ThrowIfCancellationRequested();
-            return NeteasePlayerExtension.TrySendFavoriteShortcut(binding);
+            return PlayerFavoriteShortcutSender.TrySendFavoriteShortcut(binding);
         }
     }
 }

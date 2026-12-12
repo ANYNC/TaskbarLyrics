@@ -304,18 +304,51 @@ public sealed partial class FloatingPanelInputTests
     private sealed class StubExtensionActions(
         Func<PlayerExtensionContext, PlaybackOrder, CancellationToken, Task<bool>>? setOrder = null,
         Func<PlayerExtensionContext, FavoriteStatus, MediaHotkeyBinding?, CancellationToken, Task<bool>>? sendFavorite = null,
-        Func<TrackInfo, CancellationToken, Task<FavoriteStatus>>? readFavorite = null)
+        Func<TrackInfo, CancellationToken, Task<FavoriteStatus>>? readFavorite = null,
+        bool requiresKnownStatus = false)
         : IOpenPlayerCapability, IPlaybackOrderCapability, IFavoriteCapability
     {
         internal FavoriteStatus Status { get; set; }
+        public bool RequiresKnownStatus => requiresKnownStatus;
         public Task<bool> OpenAsync(CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<bool> SetPlaybackOrderAsync(PlayerExtensionContext context, PlaybackOrder order, CancellationToken cancellationToken) =>
             setOrder?.Invoke(context, order, cancellationToken) ?? Task.FromResult(false);
-        public bool TryPeek(TrackInfo track, out FavoriteStatus status) { status = Status; return true; }
-        public Task<FavoriteStatus> ReadAsync(TrackInfo track, CancellationToken cancellationToken) =>
-            readFavorite?.Invoke(track, cancellationToken) ?? Task.FromResult(Status);
+        public bool TryPeek(PlayerExtensionContext context, out FavoriteStatus status) { status = Status; return true; }
+        public Task<FavoriteStatus> ReadAsync(PlayerExtensionContext context, CancellationToken cancellationToken) =>
+            readFavorite is null || context.Track is not { } track
+                ? Task.FromResult(Status)
+                : readFavorite(track, cancellationToken);
         public Task<bool> ToggleAsync(PlayerExtensionContext context, FavoriteStatus expected, MediaHotkeyBinding? shortcut, CancellationToken cancellationToken) =>
             sendFavorite?.Invoke(context, expected, shortcut, cancellationToken) ?? Task.FromResult(false);
+    }
+
+    [Fact]
+    public async Task FavoritePreviewResetsWhenTheNativeIdChangesDespiteTheSameMetadata()
+    {
+        var sent = new TaskCompletionSource<bool>();
+        var actions = new StubExtensionActions(sendFavorite: (_, expected, _, _) =>
+        {
+            Assert.Equal(FavoriteStatus.Liked, expected);
+            return sent.Task;
+        }, requiresKnownStatus: true) { Status = FavoriteStatus.NotLiked };
+        using var controller = new PlayerExtensionController(new PlayerExtensionRegistry([new TestExtensionAdapter(actions)]));
+        var context = ExtensionContext(ExtensionTrack(), null, false) with { NativeTrackId = 42 };
+        controller.Update(context);
+        controller.SetVisible(true);
+
+        var command = controller.ToggleFavoriteAsync((_, _) => Task.CompletedTask);
+        Assert.True(controller.State.FavoritePending);
+        Assert.False(controller.State.CanToggleFavorite);
+        Assert.Equal(FavoriteStatus.Liked, controller.State.Favorite);
+        Assert.False(command.IsCompleted);
+
+        actions.Status = FavoriteStatus.Unknown;
+        controller.Update(context with { NativeTrackId = 43 });
+        sent.SetResult(true);
+        await command;
+        Assert.False(controller.State.FavoritePending);
+        Assert.False(controller.State.CanToggleFavorite);
+        Assert.Equal(FavoriteStatus.Unknown, controller.State.Favorite);
     }
 
     [Fact]

@@ -406,7 +406,7 @@ describe("settings WebView bridge", () => {
     const guidance = document.querySelector("#gettingStartedGuidance");
     expect(guidance.hidden).toBe(false);
     expect(document.querySelector('input[name="gettingStartedPlayer"]:checked').value).toBe("netease");
-    for (const [player, content] of [["netease", "inflink-rs"], ["kugou", "不支持"], ["qqmusic", "完美支持，直接播放即可"], ["spotify", "完美支持，直接播放即可"], ["applemusic", "时间轴信息不精准"], ["sodamusic", "完美支持，直接播放即可"], ["foobar2000", "foo_mediacontrol"], ["browser", "视网站而定"], ["other", "待确认"]]) {
+    for (const [player, content] of [["netease", "inflink-rs"], ["kugou", "只读方式补齐播放进度"], ["qqmusic", "完美支持，直接播放即可"], ["spotify", "完美支持，直接播放即可"], ["applemusic", "时间轴信息不精准"], ["sodamusic", "完美支持，直接播放即可"], ["foobar2000", "foo_mediacontrol"], ["browser", "视网站而定"], ["other", "待确认"]]) {
       const radio = document.querySelector(`input[name="gettingStartedPlayer"][value="${player}"]`);
       radio.click();
       expect(guidance.hidden).toBe(false);
