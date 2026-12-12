@@ -15,19 +15,19 @@ public sealed class KugouTimelineTests
         bool hasTimestamp, bool expected)
     {
         var updated = hasTimestamp ? DateTimeOffset.UnixEpoch.AddSeconds(1) : DateTimeOffset.UnixEpoch;
-        Assert.Equal(expected, KugouTimelineSample.NeedsSupplement(TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(end),
+        Assert.Equal(expected, SmtcTimelineSelector.NeedsSupplement(TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(end),
             TimeSpan.FromSeconds(position), updated));
     }
 
     [Theory]
-    [InlineData(12.345, 188.9, 12.345)]
-    [InlineData(151, 150, 150)]
-    [InlineData(34.2, 0, 34.2)]
-    [InlineData(0, 180, 0)]
-    public void ReadsPositionInSecondsWithOptionalDuration(double position, double duration, double expected)
+    [InlineData(12.345, 188.9)]
+    [InlineData(151, 150)]
+    [InlineData(34.2, 0)]
+    [InlineData(0, 180)]
+    public void ReadsPositionAndDurationWithoutSelectingOrClampingThem(double position, double duration)
     {
-        var sample = Assert.IsType<KugouTimelineSample>(KugouTimelineSample.Create(position, duration));
-        Assert.Equal(TimeSpan.FromSeconds(expected), sample.Position);
+        var sample = Assert.IsType<PlayerTimelineSample>(KugouPlaybackSample.Create(position, duration, null)?.Timeline);
+        Assert.Equal(TimeSpan.FromSeconds(position), sample.Position);
         Assert.Equal(TimeSpan.FromSeconds(duration), sample.Duration);
     }
 
@@ -35,11 +35,26 @@ public sealed class KugouTimelineTests
     [InlineData(double.NaN, 150)]
     [InlineData(double.PositiveInfinity, 0)]
     [InlineData(-1, 150)]
-    [InlineData(153, 150)]
     [InlineData(90000, 0)]
-    [InlineData(1, -150)]
-    public void RejectsImplausiblePositionOrDuration(double position, double duration) =>
-        Assert.Null(KugouTimelineSample.Create(position, duration));
+    public void RejectsImplausiblePosition(double position, double duration) =>
+        Assert.Null(KugouPlaybackSample.Create(position, duration, null));
+
+    [Theory]
+    [InlineData(-150)]
+    [InlineData(90000)]
+    public void KeepsThePositionWhenTheLocalDurationIsInvalid(double duration)
+    {
+        var timeline = Assert.IsType<PlayerTimelineSample>(KugouPlaybackSample.Create(10, duration, null)?.Timeline);
+        Assert.Equal(new(TimeSpan.FromSeconds(10), TimeSpan.Zero), timeline);
+    }
+
+    [Fact]
+    public void KeepsTheVerifiedTrackIdentityWhenThePositionIsUnavailable()
+    {
+        var sample = Assert.IsType<KugouPlaybackSample>(KugouPlaybackSample.Create(null, 200, 42));
+        Assert.Null(sample.Timeline);
+        Assert.Equal(42U, sample.MixSongId);
+    }
 
     [Fact]
     public void LatestProfileRequiresBothModuleFingerprints()

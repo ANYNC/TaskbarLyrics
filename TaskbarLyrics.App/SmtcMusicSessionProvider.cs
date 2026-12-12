@@ -167,8 +167,8 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
     private static readonly string[] DefaultEnabledSources = PlayerSourceIdentity.BuiltInOrder.Where(source => source != "Browser").ToArray();
     private static readonly string[] DefaultRecognitionOrder = PlayerSourceIdentity.BuiltInOrder.ToArray();
     private readonly SemaphoreSlim _managerLock = new(1, 1);
-    private readonly TimelinePositionStrategyRegistry _timelineStrategyRegistry = TimelinePositionStrategyRegistry.CreateDefault();
-    private readonly KugouTimelineReader _kugouTimelineReader = new();
+    private readonly SmtcTimelineSelector _timelineSelector = new();
+    private readonly KugouPlaybackReader _kugouPlaybackReader = new();
     private readonly ActiveSessionCache<GlobalSystemMediaTransportControlsSession> _activeSessionCache = new();
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private SmtcTimelineDiagnostics? _lastTimelineDiagnostics;
@@ -204,8 +204,8 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
         var normalized = NormalizeRecognitionOrder(order, _enabledSources);
         _recognitionOrder = normalized.ToArray();
         _activeSessionCache.Clear();
-        _timelineStrategyRegistry.Reset();
-        _kugouTimelineReader.Reset();
+        _timelineSelector.Reset();
+        _kugouPlaybackReader.Reset();
     }
 
     public SmtcTimelineDiagnostics? GetLastTimelineDiagnostics()
@@ -358,7 +358,7 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
             var target = TimeSpan.FromTicks(Math.Clamp(position.Ticks, timeline.StartTime.Ticks, timeline.EndTime.Ticks));
             cancellationToken.ThrowIfCancellationRequested();
             if (await session.TryChangePlaybackPositionAsync(target.Ticks))
-                _timelineStrategyRegistry.NotifySeek(session.SourceAppUserModelId, target, timeline.LastUpdatedTime);
+                _timelineSelector.NotifySeek(session.SourceAppUserModelId, target, timeline.LastUpdatedTime);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -379,7 +379,7 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
 
         _activeSessionCache.Clear();
         _manager = null;
-        _kugouTimelineReader.Dispose();
+        _kugouPlaybackReader.Dispose();
         _coverCache.Dispose();
         _managerLock.Dispose();
         GC.SuppressFinalize(this);
@@ -395,7 +395,7 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
         var playback = session.GetPlaybackInfo();
         if (ResolveSource(session.SourceAppUserModelId) == "Kugou" &&
             (timeline is null || playback?.Controls?.IsPlaybackPositionEnabled != true ||
-             KugouTimelineSample.NeedsSupplement(timeline.StartTime, timeline.EndTime, timeline.Position, timeline.LastUpdatedTime))) return;
+             SmtcTimelineSelector.NeedsSupplement(timeline.StartTime, timeline.EndTime, timeline.Position, timeline.LastUpdatedTime))) return;
         if (timeline is null) return;
         var current = ComputeExtrapolatedPosition(
             timeline,
@@ -414,7 +414,7 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
 
         cancellationToken.ThrowIfCancellationRequested();
         if (await session.TryChangePlaybackPositionAsync(target.Ticks))
-            _timelineStrategyRegistry.NotifySeek(session.SourceAppUserModelId, target, timeline.LastUpdatedTime);
+            _timelineSelector.NotifySeek(session.SourceAppUserModelId, target, timeline.LastUpdatedTime);
     }
 
     public Task<PlaybackSnapshot> GetCurrentAsync(CancellationToken cancellationToken = default) =>
@@ -452,34 +452,33 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
         var previousRevision = _activeSessionCache.Revision;
         _activeSessionCache.Remember(session);
         var sessionRevision = _activeSessionCache.Revision;
-        if (previousRevision != sessionRevision) _kugouTimelineReader.Reset();
+        if (previousRevision != sessionRevision) _kugouPlaybackReader.Reset();
         if (session is null)
         {
             return BuildNoPlaybackSnapshot();
         }
 
-        var playbackInfo = session.GetPlaybackInfo();
-        var timeline = session.GetTimelineProperties();
-        var nowUtc = DateTimeOffset.UtcNow;
-
         var sourceAppUserModelId = session.SourceAppUserModelId ?? string.Empty;
         var rawSource = ResolveSource(sourceAppUserModelId);
         var sourceApp = rawSource;
         var isKugou = sourceApp.Equals("Kugou", StringComparison.OrdinalIgnoreCase);
+        var playbackInfo = session.GetPlaybackInfo();
+        var timeline = SmtcSessionReadBoundary.ReadTimeline(session.GetTimelineProperties, canSupplement: isKugou);
         if (timeline is null && !isKugou) return null;
+        var nowUtc = DateTimeOffset.UtcNow;
 
         var isPlaying = playbackInfo?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
         var position = timeline?.Position ?? TimeSpan.Zero;
         var timelineUpdated = timeline?.LastUpdatedTime ?? DateTimeOffset.MinValue;
-        var duration = timeline?.EndTime ?? TimeSpan.Zero;
+        var nativeDuration = timeline?.EndTime ?? TimeSpan.Zero;
         var lastUpdateAge = TimeSpan.Zero;
-        var needsKugouTimeline = isKugou && (timeline is null || KugouTimelineSample.NeedsSupplement(
-            timeline.StartTime, duration, position, timelineUpdated));
+        var needsSupplement = isKugou && (timeline is null || SmtcTimelineSelector.NeedsSupplement(
+            timeline.StartTime, nativeDuration, position, timelineUpdated));
         var extrapolatedPosition = position;
-        if (timeline is not null && !needsKugouTimeline)
+        if (timeline is not null && !needsSupplement)
             extrapolatedPosition = ComputeExtrapolatedPosition(timeline, isPlaying, nowUtc, out lastUpdateAge);
-        else if (position < TimeSpan.Zero || position.TotalSeconds > KugouTimelineSample.MaximumDurationSeconds)
-            extrapolatedPosition = TimeSpan.Zero;
+        if (needsSupplement && (timeline is null || !SmtcTimelineSelector.HasValidDuration(timeline.StartTime, nativeDuration)))
+            nativeDuration = TimeSpan.Zero;
 
         string title = string.Empty;
         string artist = string.Empty;
@@ -547,28 +546,14 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
             }
         }
 
-        KugouTimelineSample? kugouSample = null;
-        if (isKugou)
-        {
-            var validDuration = timeline is not null && duration > timeline.StartTime &&
-                duration.TotalSeconds <= KugouTimelineSample.MaximumDurationSeconds;
-            if (needsKugouTimeline && !validDuration)
-                duration = TimeSpan.Zero;
-            kugouSample = await _kugouTimelineReader.ReadAsync(title, artist, validDuration ? duration : TimeSpan.Zero, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (sessionRevision != _activeSessionCache.Revision) kugouSample = null;
-            if (needsKugouTimeline && kugouSample is { } sample) duration = sample.Duration;
-        }
-        else
-        {
-            _kugouTimelineReader.Reset();
-        }
+        var kugouSample = isKugou ? await _kugouPlaybackReader.ReadAsync(title, artist, cancellationToken) : null;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (sessionRevision != _activeSessionCache.Revision) return new PlaybackSnapshot(false, TimeSpan.Zero, null);
 
         title = NormalizeMediaTitle(title);
         artist = NormalizeMediaArtist(artist);
 
         var trackId = $"{sourceApp}|{title}|{artist}";
-        var track = new TrackInfo(trackId, title, artist, album, sourceApp, duration, songId);
         var diagnostics = new SmtcTimelineDiagnostics(
             CapturedAtUtc: nowUtc,
             SourceAppUserModelId: sourceAppUserModelId,
@@ -584,10 +569,10 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
             Title: title,
             Artist: artist,
             IsFallbackSnapshot: false);
-        if (needsKugouTimeline && kugouSample.HasValue) _timelineStrategyRegistry.Reset();
-        var selection = needsKugouTimeline && kugouSample is { } observed
-            ? (StrategyName: "KugouReadOnlyTimeline", observed.Position)
-            : _timelineStrategyRegistry.Select(diagnostics);
+        var nativeTrackId = kugouSample?.MixSongId;
+        var selection = _timelineSelector.Select(diagnostics, new(sessionRevision, trackId, album, songId), nativeTrackId,
+            nativeDuration, needsSupplement, kugouSample?.Timeline);
+        var track = new TrackInfo(trackId, title, artist, album, sourceApp, selection.Duration, songId);
         diagnostics = diagnostics with
         {
             SelectedPosition = selection.Position,
@@ -607,7 +592,7 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
                 (!isKugou || (timeline is not null && timeline.EndTime > timeline.StartTime)))
         {
             SessionRevision = sessionRevision,
-            NativeTrackId = kugouSample?.MixSongId,
+            NativeTrackId = nativeTrackId,
             Order = GetPlaybackOrder(playbackInfo?.AutoRepeatMode, playbackInfo?.IsShuffleActive == true),
             CanChangeOrder = playbackInfo?.Controls?.IsRepeatEnabled == true &&
                 (playbackInfo.IsShuffleActive != true || playbackInfo.Controls.IsShuffleEnabled),
@@ -617,7 +602,8 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
 
     private PlaybackSnapshot BuildNoPlaybackSnapshot()
     {
-        _kugouTimelineReader.Reset();
+        _kugouPlaybackReader.Reset();
+        _timelineSelector.Reset();
         _coverCache.Reset();
         PublishFallbackDiagnostics(string.Empty, string.Empty, string.Empty, string.Empty);
         return new PlaybackSnapshot(false, TimeSpan.Zero, null);
@@ -654,7 +640,6 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
         string title,
         string artist)
     {
-        _timelineStrategyRegistry.Reset();
         PublishDiagnostics(new SmtcTimelineDiagnostics(
             CapturedAtUtc: DateTimeOffset.UtcNow,
             SourceAppUserModelId: sourceAppUserModelId,

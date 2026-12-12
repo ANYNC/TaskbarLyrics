@@ -6,24 +6,25 @@ using Microsoft.Win32.SafeHandles;
 
 namespace TaskbarLyrics.App;
 
-internal readonly record struct KugouTimelineSample(TimeSpan Position, TimeSpan Duration)
+internal readonly record struct KugouPlaybackSample(PlayerTimelineSample? Timeline, uint? MixSongId)
 {
-    internal uint? MixSongId { get; init; }
-    internal const int MaximumDurationSeconds = 86_400;
+    private const int MaximumDurationSeconds = 86_400;
 
-    internal static bool NeedsSupplement(TimeSpan start, TimeSpan end, TimeSpan position, DateTimeOffset updated) =>
-        start < TimeSpan.Zero || end <= start || end.TotalSeconds > MaximumDurationSeconds ||
-        position < start || position > end || updated <= DateTimeOffset.UnixEpoch;
-
-    internal static KugouTimelineSample? Create(double positionSeconds, double durationSeconds)
+    internal static KugouPlaybackSample? Create(double? positionSeconds, double durationSeconds, uint? mixSongId)
     {
-        if (!double.IsFinite(positionSeconds) || positionSeconds < 0 || positionSeconds > MaximumDurationSeconds ||
-            !double.IsFinite(durationSeconds) || durationSeconds < 0 || durationSeconds > MaximumDurationSeconds ||
-            (durationSeconds > 0 && positionSeconds > durationSeconds + 2)) return null;
-
-        if (durationSeconds > 0) positionSeconds = Math.Min(positionSeconds, durationSeconds);
-        return new(TimeSpan.FromSeconds(positionSeconds), TimeSpan.FromSeconds(durationSeconds));
+        var timeline = positionSeconds is { } position ? CreateTimeline(position, durationSeconds) : null;
+        return timeline.HasValue || mixSongId.HasValue ? new(timeline, mixSongId) : null;
     }
+
+    private static PlayerTimelineSample? CreateTimeline(double positionSeconds, double durationSeconds)
+    {
+        if (!double.IsFinite(positionSeconds) || positionSeconds < 0 || positionSeconds > MaximumDurationSeconds) return null;
+
+        var duration = HasValidDuration(durationSeconds) ? TimeSpan.FromSeconds(durationSeconds) : TimeSpan.Zero;
+        return new(TimeSpan.FromSeconds(positionSeconds), duration);
+    }
+
+    internal static bool HasValidDuration(double seconds) => seconds > 0 && seconds <= MaximumDurationSeconds;
 }
 
 internal readonly record struct KugouModuleBuild(uint Timestamp, int ImageSize);
@@ -47,37 +48,37 @@ internal sealed record KugouTimelineLayout(int PositionOffset, int DurationOffse
     }
 }
 
-internal sealed class KugouTimelineReader : IDisposable
+internal sealed class KugouPlaybackReader : IDisposable
 {
     private readonly object _gate = new();
     private Reader? _reader;
     private long _nextDiscoveryMilliseconds;
     private bool _disposed;
 
-    internal Task<KugouTimelineSample?> ReadAsync(string title, string artist, TimeSpan nativeDuration,
+    internal Task<KugouPlaybackSample?> ReadAsync(string title, string artist,
         CancellationToken cancellationToken) => Task.Run(() =>
     {
         lock (_gate)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (_disposed || !Environment.Is64BitProcess || title.Length == 0) return null;
-            if (_reader?.Read(title, artist, nativeDuration) is { } sample) return sample;
+            if (_reader?.Read(title, artist) is { } sample) return sample;
             CloseReader();
             var now = Environment.TickCount64;
             if (now < _nextDiscoveryMilliseconds) return null;
             _nextDiscoveryMilliseconds = now + 1000;
-            try { return Discover(title, artist, nativeDuration, cancellationToken); }
+            try { return Discover(title, artist, cancellationToken); }
             catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or UnauthorizedAccessException) { return null; }
         }
     }, cancellationToken);
 
-    private KugouTimelineSample? Discover(string title, string artist, TimeSpan nativeDuration, CancellationToken cancellationToken)
+    private KugouPlaybackSample? Discover(string title, string artist, CancellationToken cancellationToken)
     {
         using var current = Process.GetCurrentProcess();
         var sessionId = current.SessionId;
         var processes = KugouPlayerWindow.GetProcesses();
         Reader? matched = null;
-        KugouTimelineSample? sample = null;
+        KugouPlaybackSample? sample = null;
         try
         {
             foreach (var process in processes)
@@ -89,7 +90,7 @@ internal sealed class KugouTimelineReader : IDisposable
                 if (window == 0) continue;
 
                 var candidate = Reader.TryOpen(process, window);
-                if (candidate?.Read(title, artist, nativeDuration) is not { } reading)
+                if (candidate?.Read(title, artist) is not { } reading)
                 {
                     candidate?.Dispose();
                     continue;
@@ -173,33 +174,33 @@ internal sealed class KugouTimelineReader : IDisposable
             finally { handle?.Dispose(); }
         }
 
-        internal KugouTimelineSample? Read(string title, string artist, TimeSpan nativeDuration)
+        internal KugouPlaybackSample? Read(string title, string artist)
         {
             var before = KugouPlayerWindow.ReadCaption(window, pid);
-            if (!KugouPlayerWindow.MatchesTrack(before, title, artist) ||
-                !TryReadInt64(handle, positionBase + layout.PositionOffset, out var positionBits)) return null;
+            if (!KugouPlayerWindow.MatchesTrack(before, title, artist)) return null;
 
             var durationAddress = ResolveDurationAddress();
             var durationUnits = durationAddress != 0 && TryReadInt32(handle, durationAddress, out var units) ? units : 0;
-            var duration = nativeDuration > TimeSpan.Zero ? nativeDuration.TotalSeconds :
-                (double)Math.Max(durationUnits, 0) / layout.DurationUnitsPerSecond;
-            var mixSongId = ReadMixSongId(durationAddress, durationUnits);
-            if (!string.Equals(before, KugouPlayerWindow.ReadCaption(window, pid), StringComparison.Ordinal)) return null;
-            return KugouTimelineSample.Create(BitConverter.Int64BitsToDouble(positionBits), duration) is { } sample
-                ? sample with { MixSongId = mixSongId }
+            var duration = (double)Math.Max(durationUnits, 0) / layout.DurationUnitsPerSecond;
+            var mixSongId = ReadMixSongId(durationAddress, duration);
+            double? position = TryReadInt64(handle, positionBase + layout.PositionOffset, out var positionBits)
+                ? BitConverter.Int64BitsToDouble(positionBits)
                 : null;
+            // SMTC and the player window can update independently during a track change.
+            if (!string.Equals(before, KugouPlayerWindow.ReadCaption(window, pid), StringComparison.Ordinal) ||
+                durationAddress != ResolveDurationAddress() ||
+                ReadMixSongId(durationAddress, duration) != mixSongId) return null;
+            return KugouPlaybackSample.Create(position, duration, mixSongId);
         }
 
-        private uint? ReadMixSongId(nint durationAddress, int durationUnits)
+        private uint? ReadMixSongId(nint durationAddress, double duration)
         {
             if (layout.MixSongIdOffsetFromDuration is not { } idOffset || durationAddress == 0 ||
-                durationUnits <= 0 || (double)durationUnits / layout.DurationUnitsPerSecond > KugouTimelineSample.MaximumDurationSeconds)
+                !KugouPlaybackSample.HasValidDuration(duration))
                 return null;
 
-            // The active track can change while SMTC and the main window are updating independently.
             var address = durationAddress + idOffset;
-            return TryReadInt32(handle, address, out var value) && value != 0 &&
-                   durationAddress == ResolveDurationAddress() && TryReadInt32(handle, address, out var confirmed) && confirmed == value
+            return TryReadInt32(handle, address, out var value) && value != 0
                 ? unchecked((uint)value) : null;
         }
 

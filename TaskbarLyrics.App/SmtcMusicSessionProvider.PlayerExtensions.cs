@@ -79,18 +79,19 @@ public sealed partial class SmtcMusicSessionProvider
             manager.GetSessions().Any(candidate => ReferenceEquals(candidate, session)) ? session : null;
     }
 
-    internal async Task<bool> IsCurrentKugouTrackAsync(PlayerExtensionContext context, CancellationToken cancellationToken)
+    /// <summary>Reads the live MixSongID from the currently selected KuGou session.</summary>
+    internal async Task<uint?> ReadCurrentKugouTrackIdAsync(PlayerExtensionContext context, CancellationToken cancellationToken)
     {
-        if (context is not { Track.SourceApp: "Kugou", NativeTrackId: { } mixSongId }) return false;
         var session = await FindExtensionSessionAsync(context, cancellationToken);
-        if (session is null) return false;
+        if (session is null || !string.Equals(ResolveSource(session.SourceAppUserModelId), "Kugou", StringComparison.OrdinalIgnoreCase))
+            return null;
         var media = await session.TryGetMediaPropertiesAsync().AsTask(cancellationToken);
-        if (media is null) return false;
+        if (media is null) return null;
 
         var title = media.Title?.Trim() ?? "";
         var artist = media.Artist?.Trim() ?? "";
-        var sample = await _kugouTimelineReader.ReadAsync(title, artist, TimeSpan.Zero, cancellationToken);
-        return sample?.MixSongId == mixSongId && IsCurrentExtensionSession(context, session);
+        var sample = await _kugouPlaybackReader.ReadAsync(title, artist, cancellationToken);
+        return IsCurrentExtensionSession(context, session) ? sample?.MixSongId : null;
     }
 
     internal bool IsCurrentExtensionSession(PlayerExtensionContext context, GlobalSystemMediaTransportControlsSession session) =>
