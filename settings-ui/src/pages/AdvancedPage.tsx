@@ -12,7 +12,7 @@ import { deriveSpectrumDisplayMode } from "@/lib/fallbackRules";
 import { t } from "@/lib/i18n";
 
 export function AdvancedPage() {
-  const { settings, fallbackRules, setClearCacheDialogOpen } = useSettings();
+  const { settings, fallbackRules, setClearCacheDialogOpen, setRestoreDialogOpen } = useSettings();
   const granted = Boolean(settings?.spectrumAudioAccessGranted);
   const modeEnabled = deriveSpectrumDisplayMode(fallbackRules) !== "Disabled";
   const tuningAvailable = granted && modeEnabled;
@@ -79,10 +79,10 @@ export function AdvancedPage() {
       <Card>
         <CardHeader className="border-b border-border">
           <CardTitle>{t("UI_DataMaintenance")}</CardTitle>
-          <CardDescription>{t("UI_ClearingTheCacheDoesNotDeleteAppSettings")}</CardDescription>
+          <CardDescription>{t("UI_DataMaintenanceDescription")}</CardDescription>
         </CardHeader>
         <CardContent className="grid p-0">
-          <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-6 px-[18px] py-2.5">
+          <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-6 border-b border-border px-[18px] py-2.5">
             <div className="grid min-w-0 gap-[3px]">
               <strong className="text-[13px] font-semibold">{t("UI_LyricCoverCache")}</strong>
               <small className="text-[11px] leading-[1.45] text-muted-foreground">
@@ -97,6 +97,24 @@ export function AdvancedPage() {
               onClick={() => setClearCacheDialogOpen(true)}
             >
               {t("UI_ClearCache")}
+            </Button>
+          </div>
+
+          <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-6 px-[18px] py-2.5">
+            <div className="grid min-w-0 gap-[3px]">
+              <strong className="text-[13px] font-semibold">{t("UI_ResetAppSettings")}</strong>
+              <small className="text-[11px] leading-[1.45] text-muted-foreground">
+                {t("UI_SettingsWillResetAndApplyImmediatelyExistingSystemAudio")}
+              </small>
+            </div>
+            <Button
+              id="restoreButton"
+              type="button"
+              variant="destructive"
+              className="min-h-[34px] shrink-0 rounded-[var(--radius-sm)] px-3 text-[12px] font-semibold"
+              onClick={() => setRestoreDialogOpen(true)}
+            >
+              {t("UI_RestoreDefaults")}
             </Button>
           </div>
         </CardContent>

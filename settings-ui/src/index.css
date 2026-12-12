@@ -160,6 +160,67 @@
   }
 }
 
+.settings-sidebar {
+  --sidebar-width-expanded: 220px;
+  --sidebar-width-collapsed: 64px;
+  --sidebar-motion: 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  width: var(--sidebar-drag-width, var(--sidebar-width-expanded));
+  transition: width var(--sidebar-motion);
+  will-change: width;
+}
+
+.settings-sidebar[data-collapsed="true"] {
+  width: var(--sidebar-drag-width, var(--sidebar-width-collapsed));
+}
+
+.settings-sidebar[data-dragging="true"] {
+  transition: none;
+}
+
+.settings-sidebar-label {
+  opacity: var(--sidebar-drag-label-opacity, 1);
+  transform: translateX(var(--sidebar-drag-label-shift, 0px));
+  transition:
+    opacity 150ms cubic-bezier(0.22, 1, 0.36, 1) 50ms,
+    transform 190ms cubic-bezier(0.22, 1, 0.36, 1) 40ms;
+}
+
+.settings-sidebar[data-collapsed="true"] .settings-sidebar-label {
+  opacity: var(--sidebar-drag-label-opacity, 0);
+  transform: translateX(var(--sidebar-drag-label-shift, -4px));
+  pointer-events: none;
+  transition:
+    opacity 100ms ease-out 0ms,
+    transform 140ms ease-out 0ms;
+}
+
+.settings-sidebar-update-dot {
+  transform: translateY(-50%);
+  transition: transform var(--sidebar-motion);
+}
+
+.settings-sidebar[data-collapsed="true"] .settings-sidebar-update-dot {
+  transform: translate(3px, calc(-50% - 8px));
+}
+
+.settings-sidebar[data-dragging="true"] .settings-sidebar-label,
+.settings-sidebar[data-dragging="true"] .settings-sidebar-update-dot {
+  transition: none;
+}
+
+/* Override the base button pointer rule so the divider rail always shows directional resize cursors. */
+.settings-sidebar-rail.cursor-w-resize {
+  cursor: w-resize;
+}
+
+.settings-sidebar-rail.cursor-e-resize {
+  cursor: e-resize;
+}
+
+.settings-sidebar-rail.cursor-ew-resize {
+  cursor: ew-resize;
+}
+
 /* Standard Radix Collapsible height keyframes */
 @keyframes collapsible-down {
   from {

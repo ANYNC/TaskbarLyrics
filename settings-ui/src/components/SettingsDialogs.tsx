@@ -99,7 +99,13 @@ export function SettingsDialogs() {
             >
               {t("UI_Cancel")}
             </Button>
-            <Button id="confirmRestore" type="button" size="sm" onClick={confirmRestoreDefaults}>
+            <Button
+              id="confirmRestore"
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={confirmRestoreDefaults}
+            >
               {t("UI_RestoreDefaults")}
             </Button>
           </DialogFooter>

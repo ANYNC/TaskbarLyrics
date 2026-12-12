@@ -12,6 +12,15 @@ interface SentEnvelope {
 const TEST_STRINGS: Record<string, string> = {
   UI_TaskbarLyricsSettings: "TaskbarLyrics 设置",
   UI_DesktopLyrics: "桌面歌词",
+  UI_SettingsNavigation: "设置导航",
+  UI_CollapseSidebar: "收起侧栏",
+  UI_ExpandSidebar: "展开侧栏",
+  UI_SidebarRailCollapseHint: "点击或拖动以折叠侧栏",
+  UI_SidebarRailExpandHint: "点击或拖动以展开侧栏",
+  UI_RestoreDefaults: "恢复默认",
+  UI_ResetAppSettings: "恢复默认设置",
+  UI_RestoreDefaultSettings: "恢复默认设置？",
+  UI_DataMaintenanceDescription: "管理本地缓存，或将应用设置恢复为默认值。",
   UI_GetStarted: "开始使用",
   UI_Sources: "歌词来源",
   UI_Lyrics: "歌词",
@@ -203,6 +212,85 @@ describe("shadcn/ui Settings Pages Integration", () => {
     vi.restoreAllMocks();
   });
 
+  it("keeps navigation focus, removes sidebar restore button, and supports header trigger and rail drag", async () => {
+    const sent = setupHostMock("general");
+    const user = userEvent.setup();
+    render(<App />);
+
+    const sidebar = screen.getByRole("complementary", { name: "设置导航" });
+    expect(within(sidebar).queryByRole("button", { name: "恢复默认" })).not.toBeInTheDocument();
+
+    const toggle = screen.getByRole("button", { name: "收起侧栏" });
+    const rail = within(sidebar).getByRole("button", { name: "点击或拖动以折叠侧栏" });
+    const sources = within(sidebar).getByRole("button", { name: "歌词来源" });
+    const sourcesLabel = within(sources).getByText("歌词来源");
+
+    act(() => sources.focus());
+    expect(sources).not.toHaveAttribute("aria-describedby");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAccessibleName("展开侧栏");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(sidebar).toHaveAttribute("data-collapsed", "true");
+    expect(sources).toHaveFocus();
+    expect(sourcesLabel).toBeInTheDocument();
+
+    await user.tab({ shift: true });
+    await user.tab();
+    expect(sources).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("歌词来源");
+    await user.keyboard("{Enter}");
+    expect(sources).toHaveAttribute("aria-current", "page");
+    expect(sent).toContainEqual({ version: 1, type: "settingsPageChanged", payload: "sources" });
+
+    act(() => toggle.focus());
+    await user.keyboard("{Enter}{Enter}{Enter}");
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAccessibleName("收起侧栏");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(within(sidebar).getByRole("button", { name: "歌词来源" })).toBe(sources);
+    expect(sources).not.toHaveAttribute("aria-describedby");
+
+    const dispatchPointer = (
+      target: Element | Window,
+      type: "pointerdown" | "pointermove" | "pointerup",
+      clientX: number,
+      pointerId = 7
+    ) => {
+      const ev = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        clientX,
+        clientY: 160,
+      });
+      Object.defineProperty(ev, "pointerId", { value: pointerId });
+      fireEvent(target, ev);
+    };
+
+    // Short drag below snap threshold snaps back to expanded
+    dispatchPointer(rail, "pointerdown", 220, 7);
+    dispatchPointer(window, "pointermove", 196, 7);
+    expect(sidebar).toHaveAttribute("data-dragging", "true");
+    dispatchPointer(window, "pointerup", 196, 7);
+    expect(sidebar).not.toHaveAttribute("data-dragging");
+    expect(sidebar).toHaveAttribute("data-collapsed", "false");
+
+    // Drag left past snap threshold collapses sidebar and suppresses synthetic click
+    dispatchPointer(rail, "pointerdown", 220, 8);
+    dispatchPointer(window, "pointermove", 140, 8);
+    dispatchPointer(window, "pointerup", 140, 8);
+    fireEvent.click(rail);
+    expect(sidebar).toHaveAttribute("data-collapsed", "true");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    // Drag right past snap threshold expands sidebar again
+    dispatchPointer(rail, "pointerdown", 64, 9);
+    dispatchPointer(window, "pointermove", 150, 9);
+    dispatchPointer(window, "pointerup", 150, 9);
+    expect(sidebar).toHaveAttribute("data-collapsed", "false");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("handles General, Advanced, and About update state machine", async () => {
     const sent = setupHostMock("general");
     window.taskbarLyricsInitialUiLanguages = [
@@ -309,6 +397,12 @@ describe("shadcn/ui Settings Pages Integration", () => {
     const clearDialog = screen.getByRole("dialog");
     await user.click(within(clearDialog).getByRole("button", { name: "清理缓存" }));
     expect(sent.at(-1)?.type).toBe("clearCache");
+
+    await user.click(screen.getByRole("button", { name: "恢复默认" }));
+    const restoreDialog = screen.getByRole("dialog");
+    expect(restoreDialog).toHaveTextContent("恢复默认设置？");
+    await user.click(within(restoreDialog).getByRole("button", { name: "恢复默认" }));
+    expect(sent.at(-1)?.type).toBe("resetDefaults");
 
     // Navigate to About & receive available update
     act(() => {
