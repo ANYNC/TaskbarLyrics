@@ -7,8 +7,6 @@ import {
   type ReactNode,
 } from "react";
 import {
-  ChevronLeft,
-  ChevronRight,
   Code2,
   Info,
   Keyboard,
@@ -17,8 +15,8 @@ import {
   Monitor,
   MoreHorizontal,
   Music2,
+  PanelLeft,
   Play,
-  RotateCcw,
   ScanSearch,
   Settings,
   SlidersHorizontal,
@@ -109,6 +107,13 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
   },
 ];
 
+const SIDEBAR_WIDTH_EXPANDED = 220;
+const SIDEBAR_WIDTH_COLLAPSED = 64;
+const SIDEBAR_DRAG_THRESHOLD = 4;
+const SIDEBAR_SNAP_OFFSET = 56;
+const SIDEBAR_LABEL_FADE_START = 96;
+const SIDEBAR_LABEL_FADE_END = 184;
+
 const RESIZE_HANDLES = [
   { dir: "top", className: "top-0 left-3 right-3 h-1.5 cursor-ns-resize" },
   { dir: "right", className: "top-3 right-0 bottom-3 w-1.5 cursor-ew-resize" },
@@ -127,17 +132,21 @@ export function AppShell({ children }: { children: ReactNode }) {
     windowMaximized,
     saveStatus,
     updateStatus,
-    setRestoreDialogOpen,
     toastMessage,
   } = useSettings();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [isDraggingSidebar, setIsDraggingSidebar] = useState(false);
+  const [sidebarTooltip, setSidebarTooltip] = useState<PageId | null>(null);
 
+  const asideRef = useRef<HTMLElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const pageMotionRef = useRef<HTMLDivElement | null>(null);
   const prevPageIndexRef = useRef<number | null>(null);
   const navContainerRef = useRef<HTMLElement | null>(null);
   const navItemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const navIndicatorAnimatedRef = useRef(false);
+  const suppressNextRailClickRef = useRef(false);
+  const activeDragCleanupRef = useRef<(() => void) | null>(null);
   const [navIndicator, setNavIndicator] = useState<{ top: number; height: number; ready: boolean }>({
     top: 0,
     height: 40,
@@ -163,7 +172,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       });
       return () => cancelAnimationFrame(id);
     }
-  }, [activePage, sidebarCollapsed]);
+  }, [activePage]);
 
   // Directional slide + fade page transition via WAAPI (matches native desktop motion)
   useEffect(() => {
@@ -187,6 +196,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => anim.cancel();
   }, [currentPageIndex]);
 
+  useEffect(() => {
+    return () => {
+      activeDragCleanupRef.current?.();
+    };
+  }, []);
+
   const showAboutUpdateDot = updateStatus.hasUpdate && !updateStatus.noticeIgnored;
   const showUpdateNotice =
     updateStatus.state === "available" &&
@@ -196,6 +211,146 @@ export function AppShell({ children }: { children: ReactNode }) {
     !updateStatus.noticeIgnored;
 
   const currentMeta = NAV_ITEMS.find((item) => item.id === activePage) ?? NAV_ITEMS[1];
+
+  const changeSidebarTooltip = (item: PageId, open: boolean) => {
+    if (!sidebarCollapsed || isDraggingSidebar) return;
+    setSidebarTooltip((current) => (open ? item : current === item ? null : current));
+  };
+
+  const toggleSidebar = () => {
+    setSidebarTooltip(null);
+    setSidebarCollapsed((previous) => !previous);
+  };
+
+  const clearSidebarDragStyles = (aside: HTMLElement | null) => {
+    if (!aside) return;
+    aside.style.removeProperty("--sidebar-drag-width");
+    aside.style.removeProperty("--sidebar-drag-label-opacity");
+    aside.style.removeProperty("--sidebar-drag-label-shift");
+  };
+
+  const applySidebarDragStyles = (aside: HTMLElement | null, width: number) => {
+    if (!aside) return;
+    const progress = Math.max(
+      0,
+      Math.min(1, (width - SIDEBAR_LABEL_FADE_START) / (SIDEBAR_LABEL_FADE_END - SIDEBAR_LABEL_FADE_START))
+    );
+    aside.style.setProperty("--sidebar-drag-width", `${width}px`);
+    aside.style.setProperty("--sidebar-drag-label-opacity", progress.toFixed(3));
+    aside.style.setProperty("--sidebar-drag-label-shift", `${(-4 * (1 - progress)).toFixed(2)}px`);
+  };
+
+  const handleRailPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    activeDragCleanupRef.current?.();
+
+    const startX = event.clientX;
+    const startCollapsed = sidebarCollapsed;
+    const startWidth = startCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED;
+    const pointerId = event.pointerId;
+    const railEl = event.currentTarget;
+    let currentWidth = startWidth;
+    let moved = false;
+    let resetClickTimer: number | null = null;
+    const previousBodyCursor = document.body.style.cursor;
+
+    const cleanupListeners = () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerEnd);
+      window.removeEventListener("pointercancel", onPointerEnd);
+      if (typeof railEl.releasePointerCapture === "function") {
+        try {
+          if (railEl.hasPointerCapture?.(pointerId)) {
+            railEl.releasePointerCapture(pointerId);
+          }
+        } catch {
+          // Ignore release errors when pointer capture was not active.
+        }
+      }
+      document.body.style.cursor = previousBodyCursor;
+      activeDragCleanupRef.current = null;
+    };
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      const deltaX = moveEvent.clientX - startX;
+      if (!moved) {
+        if (Math.abs(deltaX) < SIDEBAR_DRAG_THRESHOLD) return;
+        moved = true;
+        setSidebarTooltip(null);
+        setIsDraggingSidebar(true);
+        document.body.style.cursor = "ew-resize";
+        if (asideRef.current) {
+          asideRef.current.dataset.dragging = "true";
+        }
+        if (typeof railEl.setPointerCapture === "function") {
+          try {
+            railEl.setPointerCapture(pointerId);
+          } catch {
+            // Ignore environments where pointer capture is unavailable (e.g. jsdom).
+          }
+        }
+      }
+
+      currentWidth = Math.max(
+        SIDEBAR_WIDTH_COLLAPSED,
+        Math.min(SIDEBAR_WIDTH_EXPANDED, startWidth + deltaX)
+      );
+      applySidebarDragStyles(asideRef.current, currentWidth);
+    };
+
+    const onPointerEnd = (endEvent: PointerEvent) => {
+      if (endEvent.pointerId !== pointerId) return;
+      cleanupListeners();
+
+      if (!moved) return;
+
+      suppressNextRailClickRef.current = true;
+      resetClickTimer = window.setTimeout(() => {
+        suppressNextRailClickRef.current = false;
+      }, 0);
+
+      const shouldCollapse = startCollapsed
+        ? currentWidth < SIDEBAR_WIDTH_COLLAPSED + SIDEBAR_SNAP_OFFSET
+        : currentWidth <= SIDEBAR_WIDTH_EXPANDED - SIDEBAR_SNAP_OFFSET;
+
+      const aside = asideRef.current;
+      if (aside) {
+        // Re-enable CSS transition at the released width before clearing the drag override
+        // so the sidebar eases smoothly from the pointer release position to the target snap width.
+        delete aside.dataset.dragging;
+        void aside.offsetWidth;
+        clearSidebarDragStyles(aside);
+      }
+
+      setIsDraggingSidebar(false);
+      setSidebarCollapsed(shouldCollapse);
+    };
+
+    activeDragCleanupRef.current = () => {
+      cleanupListeners();
+      if (resetClickTimer !== null) {
+        window.clearTimeout(resetClickTimer);
+      }
+      if (asideRef.current) {
+        delete asideRef.current.dataset.dragging;
+        clearSidebarDragStyles(asideRef.current);
+      }
+      setIsDraggingSidebar(false);
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerEnd);
+    window.addEventListener("pointercancel", onPointerEnd);
+  };
+
+  const handleRailClick = () => {
+    if (suppressNextRailClickRef.current) {
+      suppressNextRailClickRef.current = false;
+      return;
+    }
+    toggleSidebar();
+  };
 
   const handleDragPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
@@ -276,154 +431,144 @@ export function AppShell({ children }: { children: ReactNode }) {
         </button>
       </div>
 
-      {/* Sidebar (matches legacy 220px / 68px continuous surface) */}
       <aside
+        ref={asideRef}
         aria-label={t("UI_SettingsNavigation")}
-        className={cn(
-          "flex h-full shrink-0 flex-col gap-[18px] border-r border-border bg-sidebar px-3 pt-[18px] pb-3 text-sidebar-foreground transition-[width] duration-200 ease-out",
-          sidebarCollapsed ? "w-[68px]" : "w-[220px]"
-        )}
+        data-collapsed={sidebarCollapsed}
+        className="settings-sidebar relative h-full shrink-0 bg-sidebar text-sidebar-foreground"
       >
-        <div
-          data-caption-drag
-          onPointerDown={handleDragPointerDown}
-          className={cn(
-            "flex h-[42px] shrink-0 items-center gap-[11px] overflow-hidden",
-            sidebarCollapsed ? "justify-center px-0" : "px-2"
-          )}
-        >
+        <div className="flex h-full w-full flex-col gap-[18px] overflow-x-clip px-3 pt-[18px] pb-3">
           <div
-            aria-hidden="true"
-            className="grid size-[30px] shrink-0 place-items-center rounded-[9px] border border-input bg-accent text-[11px] font-bold tracking-[-0.5px] text-foreground"
+            data-caption-drag
+            onPointerDown={handleDragPointerDown}
+            className="flex h-[42px] shrink-0 items-center gap-[11px] overflow-hidden pr-2 pl-1"
           >
-            TL
-          </div>
-          {!sidebarCollapsed && (
-            <div className="min-w-0 leading-tight">
+            <div
+              aria-hidden="true"
+              className="grid size-8 shrink-0 place-items-center rounded-[9px] border border-input bg-accent text-[11px] font-bold tracking-[-0.5px] text-foreground"
+            >
+              TL
+            </div>
+            <div
+              aria-hidden={sidebarCollapsed}
+              className="settings-sidebar-label w-[144px] shrink-0 leading-tight"
+            >
               <div className="truncate text-[13px] font-bold">TaskbarLyrics</div>
               <div className="truncate text-[11px] text-subtle">{t("UI_DesktopLyrics")}</div>
             </div>
-          )}
+          </div>
+
+          <nav
+            id="settingsSidebarNav"
+            ref={navContainerRef}
+            className="relative -m-1 flex-1 space-y-[3px] overflow-x-hidden overflow-y-auto p-1"
+          >
+            {navIndicator.ready && (
+              <span
+                aria-hidden="true"
+                style={{
+                  height: `${navIndicator.height}px`,
+                  transform: `translateY(${navIndicator.top - 4}px)`,
+                }}
+                className={cn(
+                  "pointer-events-none absolute right-1 left-1 rounded-[var(--radius-sm)] border border-border bg-accent",
+                  navIndicatorAnimatedRef.current &&
+                    "transition-[transform,height] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                )}
+              />
+            )}
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activePage === item.id;
+              const hasUpdateDot = item.id === "about" && showAboutUpdateDot;
+              const label = t(hasUpdateDot ? "UI_AboutUpdateAvailable" : item.labelKey);
+
+              return (
+                <Tooltip
+                  key={item.id}
+                  delayDuration={180}
+                  open={sidebarCollapsed && !isDraggingSidebar && sidebarTooltip === item.id}
+                  onOpenChange={(open) => changeSidebarTooltip(item.id, open)}
+                >
+                  <TooltipTrigger asChild>
+                    <button
+                      ref={(el) => {
+                        navItemRefs.current[item.id] = el;
+                      }}
+                      type="button"
+                      data-nav={item.id}
+                      aria-label={label}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setActivePage(item.id)}
+                      className={cn(
+                        "relative z-10 flex h-10 w-full items-center gap-2.5 overflow-hidden rounded-[var(--radius-sm)] border border-transparent pr-2.5 pl-[11px] text-[13px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        active
+                          ? cn("text-accent-foreground", !navIndicator.ready && "border-border bg-accent")
+                          : "bg-transparent text-muted-foreground hover:bg-nav-hover hover:text-foreground"
+                      )}
+                    >
+                      <Icon aria-hidden="true" className="size-4 shrink-0 stroke-[1.7]" />
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "settings-sidebar-label shrink-0 truncate text-left",
+                          hasUpdateDot ? "w-[132px]" : "w-[144px]"
+                        )}
+                      >
+                        {t(item.labelKey)}
+                      </span>
+                      {hasUpdateDot && (
+                        <span
+                          aria-hidden="true"
+                          className="settings-sidebar-update-dot absolute top-1/2 right-[11px] size-1.5 rounded-full bg-red-600 ring-2 ring-sidebar"
+                        />
+                      )}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right" sideOffset={8}>
+                    {label}
+                  </TooltipContent>
+                </Tooltip>
+              );
+            })}
+          </nav>
         </div>
 
-        <nav ref={navContainerRef} className="relative -m-1 flex-1 space-y-[3px] overflow-y-auto p-1">
-          {navIndicator.ready && (
-            <span
-              aria-hidden="true"
-              style={{
-                height: `${navIndicator.height}px`,
-                transform: `translateY(${navIndicator.top - 4}px)`,
-              }}
-              className={cn(
-                "pointer-events-none absolute right-1 left-1 rounded-[var(--radius-sm)] border border-border bg-accent",
-                navIndicatorAnimatedRef.current &&
-                  "transition-[transform,height] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
-              )}
-            />
+        <button
+          type="button"
+          tabIndex={-1}
+          data-sidebar-rail=""
+          aria-label={t(
+            sidebarCollapsed ? "UI_SidebarRailExpandHint" : "UI_SidebarRailCollapseHint"
           )}
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activePage === item.id;
-            const hasUpdateDot = item.id === "about" && showAboutUpdateDot;
-            const label = t(hasUpdateDot ? "UI_AboutUpdateAvailable" : item.labelKey);
-
-            const navButton = (
-              <button
-                key={item.id}
-                ref={(el) => {
-                  navItemRefs.current[item.id] = el;
-                }}
-                type="button"
-                data-nav={item.id}
-                aria-label={label}
-                aria-current={active ? "page" : undefined}
-                onClick={() => setActivePage(item.id)}
-                className={cn(
-                  "relative z-10 flex h-10 w-full items-center gap-2.5 rounded-[var(--radius-sm)] border border-transparent px-[11px] text-[13px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  sidebarCollapsed && "justify-center px-0",
-                  active
-                    ? cn(
-                        "text-accent-foreground",
-                        !navIndicator.ready && "border-border bg-accent"
-                      )
-                    : "bg-transparent text-muted-foreground hover:bg-nav-hover hover:text-foreground"
-                )}
-              >
-                <Icon className="size-4 shrink-0 stroke-[1.7]" />
-                {!sidebarCollapsed && <span className="truncate">{t(item.labelKey)}</span>}
-                {hasUpdateDot && (
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "size-1.5 rounded-full bg-red-600 ring-2 ring-sidebar",
-                      sidebarCollapsed ? "absolute top-2 left-6" : "ml-auto shrink-0"
-                    )}
-                  />
-                )}
-              </button>
-            );
-
-            if (!sidebarCollapsed) return navButton;
-
-            return (
-              <Tooltip key={item.id} delayDuration={180}>
-                <TooltipTrigger asChild>{navButton}</TooltipTrigger>
-                <TooltipContent side="right" sideOffset={8}>
-                  {label}
-                </TooltipContent>
-              </Tooltip>
-            );
-          })}
-        </nav>
-
-        {/* Footer: side-by-side when expanded, stacked vertically when collapsed */}
-        <div
+          onPointerDown={handleRailPointerDown}
+          onClick={handleRailClick}
           className={cn(
-            "flex shrink-0",
-            sidebarCollapsed ? "flex-col items-center gap-2" : "flex-row items-center gap-1.5"
+            "settings-sidebar-rail group/rail absolute inset-y-0 -right-[5px] z-20 flex w-[10px] items-center justify-center bg-transparent p-0 outline-none",
+            isDraggingSidebar
+              ? "cursor-ew-resize"
+              : sidebarCollapsed
+                ? "cursor-e-resize"
+                : "cursor-w-resize"
           )}
         >
-          <Tooltip delayDuration={180}>
-            <TooltipTrigger asChild>
-              <Button
-                id="restoreButton"
-                type="button"
-                variant="secondary"
-                size={sidebarCollapsed ? "icon" : "sm"}
-                aria-label={t("UI_RestoreDefaults")}
-                onClick={() => setRestoreDialogOpen(true)}
-                className={cn(
-                  "border border-input bg-secondary text-[12px] font-semibold text-foreground hover:bg-surface-hover",
-                  sidebarCollapsed ? "size-[34px]" : "h-[34px] min-w-0 flex-1 justify-center gap-2"
-                )}
-              >
-                <RotateCcw className="size-[14px] shrink-0" />
-                {!sidebarCollapsed && (
-                  <span className="truncate">{t("UI_RestoreDefaults")}</span>
-                )}
-              </Button>
-            </TooltipTrigger>
-            {sidebarCollapsed && (
-              <TooltipContent side="right" sideOffset={8}>
-                {t("UI_RestoreDefaults")}
-              </TooltipContent>
+          <span
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-border transition-[width,background-color] duration-150",
+              "group-hover/rail:w-[2px] group-hover/rail:bg-foreground/30",
+              isDraggingSidebar && "w-[2px] bg-foreground/45"
             )}
-          </Tooltip>
-
-          <button
-            id="sidebarToggle"
-            type="button"
-            aria-label={sidebarCollapsed ? t("UI_ExpandSidebar") : t("UI_CollapseSidebar")}
-            onClick={() => setSidebarCollapsed((prev) => !prev)}
-            className="grid size-[34px] shrink-0 place-items-center rounded-[var(--radius-sm)] border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-secondary hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {sidebarCollapsed ? (
-              <ChevronRight className="size-[15px]" />
-            ) : (
-              <ChevronLeft className="size-[15px]" />
+          />
+          <span
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none relative h-8 w-[3px] rounded-full bg-muted-foreground/65 opacity-0 transition-opacity duration-150",
+              "group-hover/rail:opacity-100",
+              isDraggingSidebar && "bg-foreground/75 opacity-100"
             )}
-          </button>
-        </div>
+          />
+        </button>
       </aside>
 
       {/* Main workspace */}
@@ -431,18 +576,37 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header
           data-caption-drag
           onPointerDown={handleDragPointerDown}
-          className="flex min-h-[72px] shrink-0 items-end justify-between gap-6 border-b border-border bg-background px-7 pt-[18px] pb-[14px]"
+          className="flex min-h-[72px] shrink-0 items-end justify-between gap-6 border-b border-border bg-background pt-[18px] pr-7 pb-[14px] pl-4"
         >
-          <div key={activePage} className="min-w-0 flex-1 pr-36 animate-in fade-in-0 duration-150">
-            <h1
-              id="pageTitle"
-              className="m-0 mb-1 truncate text-[24px] leading-[1.25] font-bold tracking-[-0.3px]"
+          <div className="flex min-w-0 flex-1 items-center gap-3 pr-36">
+            <Button
+              id="sidebarToggle"
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              data-sidebar-trigger=""
+              aria-label={sidebarCollapsed ? t("UI_ExpandSidebar") : t("UI_CollapseSidebar")}
+              aria-expanded={!sidebarCollapsed}
+              aria-controls="settingsSidebarNav"
+              onClick={toggleSidebar}
+              className="shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground"
             >
-              {t(currentMeta.labelKey)}
-            </h1>
-            <p id="pageSubtitle" className="m-0 truncate text-[12px] text-muted-foreground">
-              {t(currentMeta.subtitleKey)}
-            </p>
+              <PanelLeft aria-hidden="true" className="size-4" />
+            </Button>
+
+            <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
+
+            <div key={activePage} className="min-w-0 flex-1 animate-in fade-in-0 duration-150">
+              <h1
+                id="pageTitle"
+                className="m-0 mb-1 truncate text-[24px] leading-[1.25] font-bold tracking-[-0.3px]"
+              >
+                {t(currentMeta.labelKey)}
+              </h1>
+              <p id="pageSubtitle" className="m-0 truncate text-[12px] text-muted-foreground">
+                {t(currentMeta.subtitleKey)}
+              </p>
+            </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-3 pb-0.5">
