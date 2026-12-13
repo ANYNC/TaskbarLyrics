@@ -87,6 +87,7 @@ public sealed class ControlPanelTriggerSettingsTests
             Assert.True(settings.NeteaseOpenPlayerEnabled);
             Assert.True(settings.NeteasePlaybackOrderEnabled);
             Assert.Equal("Ctrl+Alt+L", settings.NeteaseFavoriteShortcut);
+            Assert.Equal("Ctrl+Alt+V", settings.QqMusicFavoriteShortcut);
             settings.ControlPanelTriggerMethod = ControlPanelTriggerMethod.Click;
             settings.ControlPanelTriggerLyrics = false;
             settings.ShowPlayerExtensions = false;
@@ -95,6 +96,7 @@ public sealed class ControlPanelTriggerSettingsTests
             settings.NeteaseOpenPlayerEnabled = false;
             settings.NeteasePlaybackOrderEnabled = false;
             settings.NeteaseFavoriteShortcut = "Ctrl+Shift+K";
+            settings.QqMusicFavoriteShortcut = floating ? "" : "Ctrl+Shift+V";
             Assert.True(store.Save(settings));
             var loaded = store.Load();
             Assert.Equal(ControlPanelTriggerMethod.Click, loaded.ControlPanelTriggerMethod);
@@ -106,6 +108,7 @@ public sealed class ControlPanelTriggerSettingsTests
             Assert.False(loaded.NeteaseOpenPlayerEnabled);
             Assert.False(loaded.NeteasePlaybackOrderEnabled);
             Assert.Equal("Ctrl+Shift+K", loaded.NeteaseFavoriteShortcut);
+            Assert.Equal(settings.QqMusicFavoriteShortcut, loaded.QqMusicFavoriteShortcut);
             Assert.False(loaded.EnableControlPanel);
             Assert.False(loaded.EnableFloatingControlPanel);
             Assert.Equal(floating, loaded.UseFloatingWindow);

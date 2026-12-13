@@ -12,14 +12,12 @@
     qqmusic: {
       name: window.taskbarLyricsI18n.t("UI_QQMusic"), icon: "QQ音乐.png", search: "qqmusic",
       level: "supported", label: window.taskbarLyricsI18n.t("UI_Supported"), information: window.taskbarLyricsI18n.t("UI_Supported"), progress: window.taskbarLyricsI18n.t("UI_Supported"), preparation: window.taskbarLyricsI18n.t("UI_NoSetupNeeded"),
-      summary: window.taskbarLyricsI18n.t("UI_FullySupportedJustStartPlaying")
+      summary: window.taskbarLyricsI18n.t("UI_QqMusicCompatibilitySummary")
     },
     kugou: {
       name: window.taskbarLyricsI18n.t("UI_KugouMusic"), icon: "酷狗音乐.png", search: "kugou",
-      level: "limited", label: window.taskbarLyricsI18n.t("UI_LimitedSupport"), information: window.taskbarLyricsI18n.t("UI_Supported"), progress: window.taskbarLyricsI18n.t("UI_LimitedSupport"), preparation: window.taskbarLyricsI18n.t("UI_NoSetupNeeded"),
-      summary: window.taskbarLyricsI18n.t("UI_KugouTimelineCompatibility"),
-      detailsLabel: window.taskbarLyricsI18n.t("UI_IfLyricsDoNotSynchronize"),
-      link: "https://github.com/MoeKoeMusic/MoeKoeMusic", linkPrefix: window.taskbarLyricsI18n.t("UI_TryTheThirdPartyKugouPlayer"), linkLabel: "【MoeKoeMusic】"
+      level: "limited", label: window.taskbarLyricsI18n.t("UI_LimitedSupport"), information: window.taskbarLyricsI18n.t("UI_Supported"), progress: window.taskbarLyricsI18n.t("UI_LimitedSupport"), preparation: window.taskbarLyricsI18n.t("UI_EnableKugouSystemPlaybackControls"),
+      summary: window.taskbarLyricsI18n.t("UI_KugouCompatibilitySummary")
     },
     spotify: {
       name: "Spotify", icon: "spotify.png",
@@ -113,7 +111,7 @@
       ${onboarding ? "" : summary}
       ${profile.detailsLabel ? `<div class="compatibility-details"><h3 class="compatibility-details-title">${profile.detailsLabel}</h3>
         ${profile.steps ? `<ol>${profile.steps.map(step => `<li>${step}</li>`).join("")}</ol>` : ""}
-        ${profile.link && !(onboarding && profile.level === "setup") ? `<div class="compatibility-resource">${profile.linkPrefix ?? ""}<button class="${profile.linkPrefix ? "compatibility-link" : "btn secondary small"}" type="button" data-compatibility-link>${profile.linkLabel}</button></div>` : ""}
+        ${profile.link && !(onboarding && profile.level === "setup") ? `<div class="compatibility-resource"><button class="btn secondary small" type="button" data-compatibility-link>${profile.linkLabel}</button></div>` : ""}
         ${profile.note ? `<p class="compatibility-note">${profile.note}</p>` : ""}</div>` : ""}
     </div>`;
     container.setAttribute("aria-label", window.taskbarLyricsI18n.t("UI_PlayerCompatibilityReferenceNotALiveTest"));

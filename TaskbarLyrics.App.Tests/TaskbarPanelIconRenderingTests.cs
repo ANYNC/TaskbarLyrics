@@ -286,7 +286,8 @@ public sealed partial class FloatingPanelInputTests
         bool supportsOpenApp = true,
         bool supportsPlaybackOrder = true,
         string? sourceApp = null,
-        string? settingsSourceId = null) : IPlayerExtensionAdapter
+        string? settingsSourceId = null,
+        PlayerExtensionShortcut? favoriteShortcut = null) : IPlayerExtensionAdapter
     {
         private readonly NeteasePlayerExtensionAdapter _settings = new();
         private bool IsFullDefault => supportsFavorite && supportsOpenApp && supportsPlaybackOrder && sourceApp is null;
@@ -298,17 +299,19 @@ public sealed partial class FloatingPanelInputTests
             supportsPlaybackOrder ? new(_ => actions, IsFullDefault ? _settings.PlaybackOrder?.Setting : null) : null;
         public PlayerExtensionCapability<IFavoriteCapability>? Favorite =>
             supportsFavorite ? new(_ => actions, IsFullDefault ? _settings.Favorite?.Setting : null) : null;
-        public PlayerExtensionShortcut? FavoriteShortcut => IsFullDefault ? _settings.FavoriteShortcut : null;
+        public PlayerExtensionShortcut? FavoriteShortcut => favoriteShortcut ?? (IsFullDefault ? _settings.FavoriteShortcut : null);
     }
 
     private sealed class StubExtensionActions(
         Func<PlayerExtensionContext, PlaybackOrder, CancellationToken, Task<bool>>? setOrder = null,
         Func<PlayerExtensionContext, FavoriteStatus, MediaHotkeyBinding?, CancellationToken, Task<bool>>? sendFavorite = null,
         Func<TrackInfo, CancellationToken, Task<FavoriteStatus>>? readFavorite = null,
-        bool requiresKnownStatus = false)
+        bool requiresKnownStatus = false,
+        bool supportsFavoriteToggle = true)
         : IOpenPlayerCapability, IPlaybackOrderCapability, IFavoriteCapability
     {
         internal FavoriteStatus Status { get; set; }
+        public bool SupportsToggle => supportsFavoriteToggle;
         public bool RequiresKnownStatus => requiresKnownStatus;
         public Task<bool> OpenAsync(CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<bool> SetPlaybackOrderAsync(PlayerExtensionContext context, PlaybackOrder order, CancellationToken cancellationToken) =>
@@ -320,6 +323,41 @@ public sealed partial class FloatingPanelInputTests
                 : readFavorite(track, cancellationToken);
         public Task<bool> ToggleAsync(PlayerExtensionContext context, FavoriteStatus expected, MediaHotkeyBinding? shortcut, CancellationToken cancellationToken) =>
             sendFavorite?.Invoke(context, expected, shortcut, cancellationToken) ?? Task.FromResult(false);
+    }
+
+    [Theory]
+    [InlineData("QQMusic")]
+    [InlineData("Kugou")]
+    public async Task AddOnlyFavoriteOnlySendsAnAddCommand(string sourceApp)
+    {
+        var requests = new List<FavoriteStatus>();
+        var actions = new StubExtensionActions(sendFavorite: (_, target, binding, _) =>
+        {
+            Assert.NotNull(binding);
+            requests.Add(target);
+            return Task.FromResult(true);
+        }, requiresKnownStatus: true) { Status = FavoriteStatus.Liked };
+        var profile = AppCompositionRoot.BuiltInPlayerExtensions.Find(sourceApp)!;
+        var adapter = new TestExtensionAdapter(actions, sourceApp: sourceApp, settingsSourceId: profile.SettingsSourceId,
+            favoriteShortcut: profile.FavoriteShortcut);
+        using var controller = new PlayerExtensionController(new PlayerExtensionRegistry([adapter]));
+        var context = ExtensionContext(ExtensionTrack(sourceApp));
+        controller.Update(context);
+        controller.SetVisible(true);
+
+        Assert.Equal(FavoriteStatus.Liked, controller.State.Favorite);
+        Assert.False(controller.State.CanToggleFavorite);
+        await controller.ToggleFavoriteAsync((_, _) => Task.CompletedTask);
+        Assert.Empty(requests);
+        Assert.False(controller.State.FavoritePending);
+
+        actions.Status = FavoriteStatus.NotLiked;
+        controller.Update(context with { NativeTrackId = 42 });
+        Assert.True(controller.State.CanToggleFavorite);
+        await controller.ToggleFavoriteAsync((_, _) => Task.CompletedTask);
+        Assert.Equal([FavoriteStatus.Liked], requests);
+        Assert.True(controller.State.FavoritePending);
+        Assert.False(controller.State.CanToggleFavorite);
     }
 
     [Fact]
@@ -433,6 +471,90 @@ public sealed partial class FloatingPanelInputTests
             ((Button)panel.FindName("OpenPlayerSettingsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal("spotify", opened);
         });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SideRailShowsReadOnlyFavoriteAndUnsupportedOrderWithoutTooltips(bool floating)
+    {
+        RunSta(() =>
+        {
+            var actions = new StubExtensionActions(supportsFavoriteToggle: false) { Status = FavoriteStatus.Liked };
+            var registry = new PlayerExtensionRegistry([
+                new TestExtensionAdapter(actions, supportsOpenApp: false, supportsPlaybackOrder: false,
+                    sourceApp: "QQMusic", settingsSourceId: "qqmusic"),
+                new TestExtensionAdapter(new StubExtensionActions())
+            ]);
+            var context = ExtensionContext(ExtensionTrack("QQMusic"));
+            string? openedSettings = null;
+            if (!floating)
+            {
+                using var panel = new LyricsControlPanelWindow(_ => { }, _ => { }, new PlayerExtensionController(registry));
+                panel.OpenPlayerSettings = id => openedSettings = id;
+                panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
+                panel.UpdatePlayerExtensions(context);
+                panel.Show();
+                AssertReadOnlyFavoriteAndUnsupportedOrder(panel);
+
+                panel.UpdatePlayerExtensions(ExtensionContext(ExtensionTrack("Netease")));
+                var neteaseFavorite = (Button)panel.FindName("FavoriteStatus");
+                Assert.True(neteaseFavorite.IsEnabled);
+                Assert.Null(neteaseFavorite.ToolTip);
+
+                panel.UpdatePlayerExtensions(context);
+                ((Button)panel.FindName("OpenPlayerSettingsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal("qqmusic", openedSettings);
+                return;
+            }
+
+            using var controller = new PlayerExtensionController(registry);
+            controller.Configure(new AppSettings { UseFloatingWindow = true, EnableFloatingControlPanel = true, ShowFloatingPlayerExtensions = true });
+            controller.Update(context);
+            var owner = new Window { Width = 420, Height = 60, ShowInTaskbar = false, WindowStyle = WindowStyle.None };
+            var rail = new FloatingPlayerExtensionsWindow(controller);
+            rail.OpenPlayerSettings = id => openedSettings = id;
+            try
+            {
+                owner.Show();
+                rail.Prepare(owner, new Rect(700, 400, 46, 150));
+                rail.SetPanelVisible(true, immediate: true);
+                Assert.Equal(FavoriteStatus.Liked, controller.State.Favorite);
+                AssertReadOnlyFavoriteAndUnsupportedOrder(rail);
+                ((Button)rail.FindName("OpenPlayerSettingsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal("qqmusic", openedSettings);
+            }
+            finally
+            {
+                rail.Close();
+                owner.Close();
+            }
+        });
+    }
+
+    private static void AssertReadOnlyFavoriteAndUnsupportedOrder(FrameworkElement rail)
+    {
+        var favorite = (Button)rail.FindName("FavoriteStatus");
+        var heart = (System.Windows.Shapes.Path)rail.FindName("FavoriteHeart");
+        var open = (Button)rail.FindName("OpenPlayerButton");
+        var openIcon = (System.Windows.Shapes.Path)rail.FindName("OpenPlayerIcon");
+        Assert.Equal(Visibility.Visible, favorite.Visibility);
+        Assert.False(favorite.IsEnabled);
+        Assert.Same(PlayerExtensionPanelRenderer.FavoriteHeartIcon, heart.Data);
+        Assert.NotNull(heart.Fill);
+        Assert.Contains(Text.T("UI_PlayerFavoriteReadOnly"), AutomationProperties.GetName(favorite));
+        Assert.Contains(Text.T("UI_PlayerFavoriteCached"), AutomationProperties.GetName(favorite));
+        Assert.Null(favorite.ToolTip);
+        var order = (Button)rail.FindName("PlaybackOrderButton");
+        var orderIcon = (System.Windows.Shapes.Path)rail.FindName("PlaybackOrderIcon");
+        Assert.Equal(Visibility.Visible, order.Visibility);
+        Assert.False(order.IsEnabled);
+        Assert.Same(PlayerExtensionPanelRenderer.PlaybackOrderOffIcon, orderIcon.Data);
+        Assert.Contains(Text.T("UI_CapabilityUnsupported"), AutomationProperties.GetName(order));
+        Assert.Null(order.ToolTip);
+        Assert.False(open.IsEnabled);
+        Assert.Same(PlayerExtensionPanelRenderer.OpenAppOffIcon, openIcon.Data);
+        Assert.Contains(Text.T("UI_CapabilityUnsupported"), AutomationProperties.GetName(open));
     }
 
     [Fact]

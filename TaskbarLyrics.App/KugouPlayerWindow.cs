@@ -49,25 +49,6 @@ internal static class KugouPlayerWindow
         return new string(caption, 0, length).Trim();
     }
 
-    internal static bool MatchesTrack(string caption, string title, string artist)
-    {
-        const string separator = " - ";
-        if (title.Length == 0 || !caption.EndsWith(CaptionSuffix, StringComparison.Ordinal)) return false;
-        var track = caption[..^CaptionSuffix.Length].Trim();
-        if (artist.Length == 0) return string.Equals(track, title, StringComparison.OrdinalIgnoreCase);
-
-        var trackTitleSuffix = separator + title;
-        if (!track.EndsWith(trackTitleSuffix, StringComparison.OrdinalIgnoreCase)) return false;
-        var windowArtists = SplitArtists(track[..^trackTitleSuffix.Length]);
-        var sessionArtists = SplitArtists(artist);
-        return windowArtists.Length > 0 && sessionArtists.Length > 0 &&
-               (windowArtists.SequenceEqual(sessionArtists, StringComparer.OrdinalIgnoreCase) ||
-                (sessionArtists.Length == 1 && string.Equals(windowArtists[0], sessionArtists[0], StringComparison.OrdinalIgnoreCase)));
-    }
-
-    private static string[] SplitArtists(string value) =>
-        value.Split([',', '、'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-
     internal static bool TryOpen(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

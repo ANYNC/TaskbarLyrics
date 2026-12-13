@@ -9,7 +9,7 @@ internal sealed record PlayerExtensionViewState(
     bool OpenAppSupported, bool PlaybackOrderSupported, bool FavoriteSupported,
     bool CanOpenApp, bool CanChangeOrder, bool CanToggleFavorite, bool MissingFavoriteShortcut,
     PlaybackOrder? Order, bool OrderPending, bool OrderFailed,
-    FavoriteStatus Favorite, bool FavoritePending, string? FavoriteFeedbackKey)
+    FavoriteStatus Favorite, bool FavoritePending, string? FavoriteFeedbackKey, bool IsFavoriteReadOnly = false)
 {
     internal bool IsVisible => ShowOpenApp || ShowPlaybackOrder || ShowFavorite;
 }
@@ -96,7 +96,8 @@ internal sealed class PlayerExtensionController(
         {
             CancelOrder();
             Cancel(ref _openCommand);
-            if (!_favorite.IsPending) _nextFavoriteRead = default;
+            if (_favoriteCapability?.SupportsToggle == false) ResetFavorite();
+            else if (!_favorite.IsPending) _nextFavoriteRead = default;
         }
         else if (!_favorite.IsPending)
         {
@@ -264,7 +265,9 @@ internal sealed class PlayerExtensionController(
         _favoriteRead = read;
         try
         {
-            var status = await capability.ReadAsync(context, read.Token);
+            var status = await (_favorite.IsPending
+                ? capability.ReadConfirmationAsync(context, read.Token)
+                : capability.ReadAsync(context, read.Token));
             if (ReferenceEquals(_favoriteRead, read)) ObserveFavorite(status);
         }
         catch (OperationCanceledException) when (read.IsCancellationRequested) { }
@@ -309,14 +312,20 @@ internal sealed class PlayerExtensionController(
         if (_disposed) return;
         var hasSession = !string.IsNullOrEmpty(_context?.SessionSourceId);
         var missingShortcut = _showFavorite && _adapter?.FavoriteShortcut is not null && _shortcut is null;
-        var favoriteReady = _favorite.Displayed != FavoriteStatus.Unknown || GetFavoriteCapability()?.RequiresKnownStatus != true;
+        var favorite = GetFavoriteCapability();
+        var favoriteReady = _favorite.Displayed switch
+        {
+            FavoriteStatus.Unknown => favorite?.RequiresKnownStatus != true,
+            FavoriteStatus.Liked => _adapter?.FavoriteShortcut?.AddOnly != true,
+            _ => true
+        };
         var next = new PlayerExtensionViewState(_adapter?.SettingsSourceId, _showOpen, _showOrder, _showFavorite,
             _adapter?.OpenApp is not null, _adapter?.PlaybackOrder is not null, _adapter?.Favorite is not null,
             _showOpen && _openCommand is null,
             _showOrder && hasSession && _context?.CanChangeOrder == true && _pendingOrder is null && _orderCommand is null,
-            _showFavorite && hasSession && !missingShortcut && !_favorite.IsPending && favoriteReady,
+            favorite?.SupportsToggle == true && hasSession && !missingShortcut && !_favorite.IsPending && favoriteReady,
             missingShortcut, _pendingOrder ?? _context?.Order, _pendingOrder is not null, _orderFailed,
-            _favorite.Displayed, _favorite.IsPending, _favoriteFeedbackKey);
+            _favorite.Displayed, _favorite.IsPending, _favoriteFeedbackKey, favorite?.SupportsToggle == false);
 
         if (State == next) return;
         State = next;

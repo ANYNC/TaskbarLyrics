@@ -12,7 +12,7 @@ internal sealed class KugouPlayerExtensionAdapter : IPlayerExtensionAdapter
 
     public PlayerExtensionShortcut? FavoriteShortcut { get; } = new(
         "kugouFavoriteShortcut", DefaultFavoriteShortcut, "UI_KugouFavoriteRequirement",
-        settings => settings.KugouFavoriteShortcut, (settings, value) => settings.KugouFavoriteShortcut = value);
+        settings => settings.KugouFavoriteShortcut, (settings, value) => settings.KugouFavoriteShortcut = value, AddOnly: true);
 
     private sealed class OpenPlayer : IOpenPlayerCapability
     {
@@ -38,11 +38,11 @@ internal sealed class KugouPlayerExtensionAdapter : IPlayerExtensionAdapter
         public async Task<bool> ToggleAsync(PlayerExtensionContext context, FavoriteStatus expected,
             MediaHotkeyBinding? shortcut, CancellationToken cancellationToken)
         {
-            if (provider is null || shortcut is not { } binding) return false;
+            if (provider is null || shortcut is not { } binding || expected != FavoriteStatus.Liked) return false;
             var current = await ReadAsync(context, cancellationToken);
             if (current == FavoriteStatus.Unknown || !await provider.IsCurrentKugouTrackAsync(context, cancellationToken)) return false;
             cancellationToken.ThrowIfCancellationRequested();
-            return current == expected || PlayerFavoriteShortcutSender.TrySendFavoriteShortcut(binding);
+            return current == FavoriteStatus.Liked || PlayerFavoriteShortcutSender.TrySendFavoriteShortcut(binding);
         }
     }
 }

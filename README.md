@@ -33,12 +33,14 @@
 | --- | --- | --- |
 | QQ 音乐 | 支持 |  |
 | 网易云音乐 | 支持 | 时间轴信息不完整，歌词无法滚动，需配置 [inflink-rs](https://github.com/apoint123/inflink-rs) 补全识别与同步；应用内提供配置说明 |
-| 酷狗音乐 | 有限支持 | 启用系统播放控件后，兼容版本可只读补齐播放进度。也可使用 [MoeKoeMusic](https://github.com/MoeKoeMusic/MoeKoeMusic) |
+| 酷狗音乐 | 有限支持 | 开启酷狗的「系统播放控件」。SMTC 缺少进度时，可用酷狗保存的位置估算。 |
 | Spotify | 支持 |  |
 | Apple Music | 支持 | |
 | 汽水音乐 | 支持 |  |
 | Foobar 2000 | 支持 | 需要安装 [ungive/foo_mediacontrol](https://github.com/ungive/foo_mediacontrol) 插件补全时间轴信息|
 | 其他播放器 | 视播放器而定 | 需要向 Windows 提供可用的歌曲信息和播放进度 |
+
+酷狗扩展面板可打开主窗口，通过本地文件显示当前歌曲的收藏状态，并用全局快捷键添加喜欢。在酷狗播放源的齿轮设置中，将收藏快捷键设为与酷狗的全局收藏快捷键一致。取消喜欢请在酷狗音乐中确认。
 
 歌词与翻译的可用性取决于具体歌曲和歌词来源。
 

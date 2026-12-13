@@ -515,12 +515,20 @@ describe("shadcn/ui Settings Pages Integration", () => {
     // GettingStarted: default NetEase (setup) exposes both guide & Show Lyrics; Other player exposes Open Monitor; QQ filter works
     expect(screen.getByRole("button", { name: "查看配置指南" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "显示歌词" })).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "酷狗音乐" }));
+    expect(screen.getByText("UI_EnableKugouSystemPlaybackControls")).toBeInTheDocument();
+    expect(screen.getByText("UI_KugouCompatibilitySummary")).toBeInTheDocument();
+    const kugouGuide = screen.getByRole("heading", { name: "酷狗音乐" }).closest<HTMLElement>("[data-support-level]")!;
+    expect(within(kugouGuide).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "显示歌词" })).toBeInTheDocument();
+
     await user.click(screen.getByRole("radio", { name: "其他播放器" }));
     await user.click(screen.getByRole("button", { name: "打开监控" }));
     expect(sent.at(-1)?.type).toBe("openSmtcMonitor");
 
     await user.type(screen.getByRole("searchbox", { name: "搜索播放器" }), "qq");
     await user.click(screen.getByRole("radio", { name: "QQ 音乐" }));
+    expect(screen.getByText("UI_QqMusicCompatibilitySummary")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "显示歌词" }));
     expect(sent.some((m) => m.type === "showLyricsWindow")).toBe(true);
 
@@ -671,30 +679,36 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(extensions.querySelector('[data-hotkey-binding="otherFavoriteBinding"]')).toHaveTextContent("Ctrl+Alt+G");
   });
 
-  it("shows the Kugou extension capabilities and opens its card from host navigation", async () => {
+  it.each([
+    { sourceApp: "Kugou", sourceId: "kugou", enableKey: "enableKugou", settingKey: "kugouFavoriteShortcut", defaultValue: "Ctrl+Alt+L", hintKey: "UI_KugouFavoriteRequirement" },
+    { sourceApp: "QQMusic", sourceId: "qqmusic", enableKey: "enableQQMusic", settingKey: "qqMusicFavoriteShortcut", defaultValue: "Ctrl+Alt+V", hintKey: "UI_QqMusicFavoriteRequirement" },
+  ])("shows $sourceApp extension capabilities and its shortcut from host navigation", async ({ sourceApp, sourceId, enableKey, settingKey, defaultValue, hintKey }) => {
     setupHostMock("general");
     render(<App />);
     act(() => {
       window.settingsApp?.receive({ version: 1, type: "settingsState", payload: {
-        settings: { enableKugou: true, kugouFavoriteShortcut: "Ctrl+Alt+K" },
-        playerExtensionProfiles: [{ sourceApp: "Kugou", settingsSourceId: "kugou", capabilities: [
+        settings: { [enableKey]: true, [settingKey]: "Ctrl+Alt+K" },
+        playerExtensionProfiles: [{ sourceApp, settingsSourceId: sourceId, capabilities: [
           { id: "openApp" },
-          { id: "favorite", shortcut: {
-            settingKey: "kugouFavoriteShortcut", defaultValue: "Ctrl+Alt+L", hintKey: "UI_KugouFavoriteRequirement",
-          } },
+          { id: "favorite", shortcut: { settingKey, defaultValue, hintKey, addOnly: true } },
         ] }],
       } });
       window.settingsApp?.receive({
-        version: 1, type: "navigate", payload: { page: "sources", playerSourceId: "kugou" },
+        version: 1, type: "navigate", payload: { page: "sources", playerSourceId: sourceId },
       });
     });
 
     const extensions = within(await screen.findByRole("dialog")).getByRole("region", { name: "UI_PlayerExtensions" });
     expect(extensions.querySelector('[data-extension-capability="openApp"]')).toHaveAttribute("data-supported", "true");
-    expect(extensions.querySelector('[data-extension-capability="playbackOrder"]')).toHaveAttribute("data-supported", "false");
-    expect(extensions.querySelector('[data-extension-capability="favorite"]')).toHaveAttribute("data-supported", "true");
-    expect(extensions.querySelector('[data-hotkey-binding="kugouFavoriteShortcut"]')).toHaveTextContent("Ctrl+Alt+K");
-    expect(within(extensions).getByText("UI_KugouFavoriteRequirement")).toBeInTheDocument();
+    const playbackOrderTile = extensions.querySelector('[data-extension-capability="playbackOrder"]');
+    expect(playbackOrderTile).toHaveAttribute("data-supported", "false");
+    expect(playbackOrderTile).toHaveTextContent("UI_CapabilityUnsupported");
+    const favoriteTile = extensions.querySelector('[data-extension-capability="favorite"]');
+    expect(favoriteTile).toHaveAttribute("data-supported", "true");
+    expect(favoriteTile).toHaveTextContent("UI_FavoriteAddOnly");
+    expect(extensions.querySelector(`[data-hotkey-binding="${settingKey}"]`)).toHaveTextContent("Ctrl+Alt+K");
+    expect(extensions.querySelector("[title]")).toBeNull();
+    expect(within(extensions).getByText(hintKey)).toBeInTheDocument();
   });
 
   it("opens the NetEase player card from host navigation and handles a second request", async () => {
@@ -737,7 +751,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
     const recorder = extensions.querySelector('[data-hotkey-binding="neteaseFavoriteShortcut"]') as HTMLElement;
     expect(recorder).toHaveTextContent("Ctrl+Alt+L");
     expect(recorder).toHaveAttribute("aria-label", "录制UI_PlayerFavoriteBinding");
-    expect(recorder).toHaveAttribute("title", "Ctrl+Alt+L");
+    expect(recorder).not.toHaveAttribute("title");
     await user.click(recorder);
     await user.keyboard("{Control>}{Shift>}k{/Shift}{/Control}");
     expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "neteaseFavoriteShortcut", value: "Ctrl+Shift+K" } });

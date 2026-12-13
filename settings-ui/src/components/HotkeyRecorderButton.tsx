@@ -13,6 +13,7 @@ export function HotkeyRecorderButton({
   dimmed,
   className,
   buttonRef,
+  showTooltip = true,
 }: {
   settingKey: string;
   name: string;
@@ -24,12 +25,13 @@ export function HotkeyRecorderButton({
   dimmed?: boolean;
   className?: string;
   buttonRef?: Ref<HTMLButtonElement>;
+  showTooltip?: boolean;
 }) {
   const titleText = recording ? (hint || t("UI_PressAKeyCombination")) : (binding || t("UI_NotSet"));
   return (
     <button ref={buttonRef} type="button" data-hotkey-binding={settingKey} onClick={onClick}
       aria-label={ariaLabel ?? `${t("UI_Record")}${name}${t("UI_Shortcuts")}`}
-      title={titleText}
+      title={showTooltip ? titleText : undefined}
       className={cn(
         "inline-flex h-8 w-[216px] min-w-0 items-center gap-1 overflow-hidden rounded-[var(--radius-sm)] border border-input bg-secondary px-2.5 text-left font-mono text-[12px] text-foreground transition-[border-color,background-color,box-shadow,opacity] duration-150 hover:border-ring/60 hover:bg-surface-hover outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
         dimmed && !recording && "opacity-50",

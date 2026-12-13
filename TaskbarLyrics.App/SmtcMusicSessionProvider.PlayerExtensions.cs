@@ -89,8 +89,16 @@ public sealed partial class SmtcMusicSessionProvider
 
         var title = media.Title?.Trim() ?? "";
         var artist = media.Artist?.Trim() ?? "";
-        var sample = await _kugouTimelineReader.ReadAsync(title, artist, TimeSpan.Zero, cancellationToken);
-        return sample?.MixSongId == mixSongId && IsCurrentExtensionSession(context, session);
+        var isPlaying = session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+        var timeline = session.GetTimelineProperties();
+        var duration = timeline is not null && timeline.EndTime > timeline.StartTime &&
+            timeline.EndTime.TotalSeconds <= KugouTimelineSample.MaximumDurationSeconds ? timeline.EndTime : TimeSpan.Zero;
+        var sample = await _kugouTimelineReader.ReadAsync(title, artist, duration, isPlaying, cancellationToken);
+        if (sample?.MixSongId != mixSongId || !IsCurrentExtensionSession(context, session)) return false;
+
+        var confirmed = await session.TryGetMediaPropertiesAsync().AsTask(cancellationToken);
+        return confirmed is not null && string.Equals(title, confirmed.Title?.Trim() ?? "", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(artist, confirmed.Artist?.Trim() ?? "", StringComparison.OrdinalIgnoreCase) && IsCurrentExtensionSession(context, session);
     }
 
     internal bool IsCurrentExtensionSession(PlayerExtensionContext context, GlobalSystemMediaTransportControlsSession session) =>

@@ -14,9 +14,6 @@
 .compatibility-details li + li { margin-top: 5px; }
 .compatibility-details .compatibility-note { margin: 8px 0 0; color: var(--muted-foreground); font-size: 11px; line-height: 1.5; }
 .compatibility-resource { margin-top: 10px; color: var(--muted-foreground); font-size: 12px; line-height: 1.7; }
-.compatibility-link { padding: 0; border: 0; background: transparent; color: var(--foreground); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.compatibility-link:hover { color: var(--primary); }
-.compatibility-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--radius-sm); }
 .player-compatibility-section { padding: 12px 14px; }
 .is-onboarding .compatibility-heading { margin-bottom: 12px; }
 .compatibility-player { min-width: 0; display: flex; align-items: center; gap: 12px; }

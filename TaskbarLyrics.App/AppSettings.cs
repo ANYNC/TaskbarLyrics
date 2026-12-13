@@ -287,6 +287,7 @@ public sealed class AppSettings
     public bool NeteaseFavoriteShortcutEnabled { get; set; } = true;
     public string NeteaseFavoriteShortcut { get; set; } = NeteasePlayerExtension.DefaultFavoriteShortcut;
     public string KugouFavoriteShortcut { get; set; } = KugouPlayerExtensionAdapter.DefaultFavoriteShortcut;
+    public string QqMusicFavoriteShortcut { get; set; } = QqMusicPlayerExtensionAdapter.DefaultFavoriteShortcut;
 
     public void NormalizeControlPanelTriggers()
     {

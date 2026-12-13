@@ -406,7 +406,7 @@ describe("settings WebView bridge", () => {
     const guidance = document.querySelector("#gettingStartedGuidance");
     expect(guidance.hidden).toBe(false);
     expect(document.querySelector('input[name="gettingStartedPlayer"]:checked').value).toBe("netease");
-    for (const [player, content] of [["netease", "inflink-rs"], ["kugou", "只读方式补齐播放进度"], ["qqmusic", "完美支持，直接播放即可"], ["spotify", "完美支持，直接播放即可"], ["applemusic", "时间轴信息不精准"], ["sodamusic", "完美支持，直接播放即可"], ["foobar2000", "foo_mediacontrol"], ["browser", "视网站而定"], ["other", "待确认"]]) {
+    for (const [player, content] of [["netease", "inflink-rs"], ["kugou", "开启系统播放控件"], ["qqmusic", "歌词同步可直接使用"], ["spotify", "完美支持，直接播放即可"], ["applemusic", "时间轴信息不精准"], ["sodamusic", "完美支持，直接播放即可"], ["foobar2000", "foo_mediacontrol"], ["browser", "视网站而定"], ["other", "待确认"]]) {
       const radio = document.querySelector(`input[name="gettingStartedPlayer"][value="${player}"]`);
       radio.click();
       expect(guidance.hidden).toBe(false);
@@ -419,8 +419,8 @@ describe("settings WebView bridge", () => {
     document.querySelector("[data-getting-started-done]").click();
     expect(sent.at(-1)).toEqual({ version: 1, type: "openExternalLink", payload: "https://github.com/apoint123/inflink-rs" });
     document.querySelector('input[name="gettingStartedPlayer"][value="kugou"]').click();
-    guidance.querySelector("[data-compatibility-link]").click();
-    expect(sent.at(-1)).toEqual({ version: 1, type: "openExternalLink", payload: "https://github.com/MoeKoeMusic/MoeKoeMusic" });
+    expect(guidance.querySelector("[data-compatibility-link]")).toBeNull();
+    expect(document.querySelector("[data-getting-started-done]").textContent).toBe("显示歌词");
     expect(document.querySelector('[data-player-card="netease"] .source-info small').textContent).toContain("已停用");
     dom.window.close();
   });
