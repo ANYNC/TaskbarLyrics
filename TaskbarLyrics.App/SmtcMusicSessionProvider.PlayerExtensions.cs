@@ -93,7 +93,7 @@ public sealed partial class SmtcMusicSessionProvider
         var timeline = session.GetTimelineProperties();
         var duration = timeline is not null && timeline.EndTime > timeline.StartTime &&
             timeline.EndTime.TotalSeconds <= KugouTimelineSample.MaximumDurationSeconds ? timeline.EndTime : TimeSpan.Zero;
-        var sample = await _kugouTimelineReader.ReadAsync(title, artist, duration, isPlaying, cancellationToken);
+        var (sample, _) = await ReadKugouTimelineAsync(title, artist, duration, isPlaying, cancellationToken);
         if (sample?.MixSongId != mixSongId || !IsCurrentExtensionSession(context, session)) return false;
 
         var confirmed = await session.TryGetMediaPropertiesAsync().AsTask(cancellationToken);

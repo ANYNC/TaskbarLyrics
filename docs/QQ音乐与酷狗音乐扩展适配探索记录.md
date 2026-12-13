@@ -1,14 +1,14 @@
 # QQ 音乐与酷狗音乐扩展适配探索记录
 
-记录时间为 2026 年 12 月 13 日晚至 14 日凌晨（北京时间）。实测客户端为 Windows QQ 音乐 `22.90`（安装目录 `QQMusic2290.21.37.36`）和酷狗音乐 `20.1.71.28046`。实现提交为 `d680a9b`「接入 QQ 音乐扩展并将酷狗适配切换到本地文件」。
+记录时间为 2026 年 12 月 13 日晚至 14 日凌晨（北京时间）。QQ 音乐实测为 Windows `22.90`（安装目录 `QQMusic2290.21.37.36`）。酷狗实测涉及 `20.1.31.27828`、`20.1.51.27967` 与 `20.1.71.28046`，各版本覆盖见下文。初始本地文件实现见提交 `d680a9b`「接入 QQ 音乐扩展并将酷狗适配切换到本地文件」。
 
 ## 当前结果
 
 | 能力 | QQ 音乐 | 酷狗音乐 |
 | --- | --- | --- |
 | 打开播放器窗口 | 已接入 | 已接入。滚动标题仍需留意，旧主窗口识别曾依赖固定尾缀 |
-| 播放进度 | 本机 SMTC 提供有效位置和时长 | 优先使用有效 SMTC。缺失时从本地保存位置估算，跟随拖动可能延迟 |
-| 当前曲目与收藏状态 | 本地 `qmlist64.db`。用歌曲 ID 或唯一匹配的曲目信息确认 | 用 `KuGou.ini` 和 `KGMusicV3.db` 确认 `MixSongID`，再查 `playlistV3.db` |
+| 播放进度 | 本机 SMTC 提供有效位置和时长 | 优先从 `kugou.dll` 同时读取位置和总时长。不可用时回退到有效 SMTC 或本地文件估算 |
+| 当前曲目与收藏状态 | 本地 `qmlist64.db`。用歌曲 ID 或唯一匹配的曲目信息确认 | 优先从曲目对象取得 `MixSongID`，也可通过 `KuGou.ini` 和 `KGMusicV3.db` 确认。收藏状态查 `playlistV3.db` |
 | 添加喜欢 | 全局快捷键，读回本地歌单确认 | 全局快捷键，读回本地歌单确认 |
 | 取消喜欢 | 在 QQ 音乐里操作 | 新版客户端需要确认，在酷狗里操作 |
 | 播放模式 | 已验证本地配置可读。扩展面板当前声明不支持 | 扩展面板当前声明不支持 |
@@ -69,14 +69,56 @@ TL 优先用 SMTC 提供的歌曲 ID 匹配。缺少 ID 时，用歌名、歌手
 
 [Lyricard 的酷狗状态文件记录](https://github.com/Liangpige/Lyricard/blob/main/docs/clock-and-position.md) · [曲目匹配](../TaskbarLyrics.App/KugouTrackCatalog.cs) · [收藏查询](../TaskbarLyrics.App/KugouFavoriteIndex.cs)
 
-### 进度估算和继续探索的位置
+### 本地文件进度估算
 
-TL 优先使用有效 SMTC 时间轴。当位置缺失时，`KuGou.ini` 的 `LastPlayingSongPos` 提供毫秒快照。播放时从快照向前估算，首次读取播放中的快照有 40 秒时效校验。一次对照中，文件保存的是 `50.534` 秒，而暂停时的内存实测是 `52.604` 秒。文件刷新和拖动跟随都受客户端写入时机影响。诊断页用 `KugouLocalFileTimeline` 标识该来源。 [进度读取](../TaskbarLyrics.App/KugouTimelineReader.cs) · [时间轴选择](../TaskbarLyrics.App/SmtcMusicSessionProvider.cs)
+`KuGou.ini` 的 `LastPlayingSongPos` 在播放中每 30 秒写一次，写入瞬间就比真实位置落后 2–4 秒，最坏滞后约 32 秒；暂停后约 24 秒才写入准确值，暂停态写入值与内存实测完全一致（`173290 ms`）。一次对照中，文件保存的是 `50.534` 秒，而暂停时的内存实测是 `52.604` 秒。TL 保留该链路作为兜底：有效 SMTC 时间轴缺失时从快照向前估算，首次读取播放中的快照有 40 秒时效校验。诊断页用 `KugouLocalFileTimeline` 标识该来源。 [进度读取](../TaskbarLyrics.App/KugouTimelineReader.cs) · [时间轴选择](../TaskbarLyrics.App/SmtcMusicSessionProvider.cs)
 
-更精准的进度还没有找到可直接接入的替代来源。最后一轮只确认本机仍运行 `28046`，有 CEF 渲染进程，进程命令行未见远程调试启动参数。以下方向尚未在本机联通验证。
+### 从播放器时钟到单模块曲目对象
 
-- **酷狗内嵌网页接口**。kugo-mcp 在允许调试的客户端上从内嵌页面读位置并做短时推算。先验证 `28046` 能否提供该页面，再对照暂停、连续播放和前后拖动的采样结果。 [kugo-mcp](https://github.com/shenruyang123456/kugo-mcp)
-- **进程音频采集与音频指纹对齐**。Windows 可按进程采集音频。与同版本参考曲目对齐有机会得到真实播放位置，包括拖动后的重新定位。参考音频覆盖、校准延迟、静音和暂停表现待验证。 [Windows Application Loopback](https://github.com/microsoft/Windows-classic-samples/tree/main/Samples/ApplicationLoopback) · [SoundFingerprinting](https://github.com/AddictedCS/soundfingerprinting)
+第一轮使用 `kgplayer.dll` 的更新指令定位实时位置。特征码将 x64 RIP 相对位移通配，通过指令末尾的 RVA 加有符号位移求得目标。在 `27828`、`27967`、`28046` 中分别得到 `0x38F958`、`0x3929D8`、`0x3949F8`。该字段是以秒为单位的 double，播放时推进、暂停时冻结、拖动时跳变、切歌时归零。文件位置和总时长可能晚于内存进度到达。从《不遗憾》切到《成都》的一次采样中，内存位置已为 0.100 秒，文件链路约 13 秒后才返回新歌时长。
+
+第二轮在 `27967` 的 `kugou.dll` 找到包含当前位置、总时长及歌曲 ID 的同一个曲目对象。《成都》的内存时长为 328000 毫秒，`MixSongID` 为 40118502，均和本地数据库一致。在持续播放的 238 组对照中，两个 DLL 的位置差在第 95 百分位为 0 毫秒。`kgplayer.dll` 的可写段及所检查的引用对象未找到可随两首歌验证的总时长字段。
+
+### 当前实现使用 `kugou.dll`
+
+扫描 x64 可执行段的播放对象初始化指令，反解加载、原子比较交换和写入指令的 RIP 相对位移。三处必须指向同一个可写全局指针。再沿相对调用核对播放器构造函数和曲目对象构造函数，解析两个对象的虚表地址。初始化入口命中多个不同对象时回退。改版时函数序言的寄存器保存位置可能变化，曲目构造函数按入口附近的两次虚表写入识别。
+
+从模块基址加解析出的 RVA 读取全局指针，解引用后沿播放器对象的 `+0x30` 读取当前曲目对象。
+
+| 曲目对象偏移 | 字段 |
+| --- | --- |
+| `+0xF8` | 指向 UTF-16 的「歌手 - 歌名」 |
+| `+0x118` | 总时长，32 位毫秒 |
+| `+0x120` | 当前位置，64 位 100 纳秒刻度 |
+| `+0x128` | `MixSongID`，32 位 |
+
+运行时核对两个虚表、用 SMTC 歌手和歌名确认曲目，在读完字符串后重读身份字段，并验证进度和时长范围。确认后把位置、时长和歌曲 ID 一起交给面板。内存曲目 ID 缺失时补查本地文件；内存时间轴不可用时，进度回退到有效 SMTC 或本地文件估算。收藏状态仍通过 `playlistV3.db` 查询，添加喜欢前用同一套来源复核歌曲 ID。进程句柄按次打开并释放，特征码解析结果按模块路径、文件大小和修改时间缓存。
+
+[内存时间轴](../TaskbarLyrics.App/KugouPlayerMemoryTimeline.cs) · [单模块特征码](../TaskbarLyrics.App/KugouPlayerModuleLayout.cs) · [只读进程内存](../TaskbarLyrics.App/KugouPlayerMemoryInterop.cs)
+
+### 已排除的方向
+
+- **UI 自动化**。`kugou_ui` 主窗口只暴露 2 个 Pane，没有进度控件。
+- **本地 HTTP 端口**。`12238`、`12274`、`25230`、`29515` 由 `tp2p.dll` 提供（`404 Not found!` 出自该模块），`8021`、`56209` 连接后无响应，均非播放器状态接口。
+- **命名管道**。没有酷狗相关管道。
+- **高频文件**。播放 12 秒内只有加密日志变化，日志不可解析。
+- **酷狗内嵌网页接口**。`28046` 的进程命令行没有远程调试启动参数。 [kugo-mcp](https://github.com/shenruyang123456/kugo-mcp)
+- **进程音频采集与音频指纹对齐**。内存来源已覆盖暂停、拖动和切歌，暂不需要。 [Windows Application Loopback](https://github.com/microsoft/Windows-classic-samples/tree/main/Samples/ApplicationLoopback) · [SoundFingerprinting](https://github.com/AddictedCS/soundfingerprinting)
+
+### 单 DLL 验证结果
+
+| 客户端版本 | `kugou.dll` 曲目对象入口 | 验证范围 |
+| --- | --- | --- |
+| `20.1.31.27828` | `0x22DF118` | 用正式解析器扫描磁盘模块，命中对象入口和两个虚表 |
+| `20.1.51.27967` | `0x23C9490` | 通过正常 SMTC 播放快照取得位置、时长和 ID。诊断进程将本地播放状态文件指向不存在的文件后，《最美的期待》仍使用内存来源，位置从 96.068 秒推进到 111.277 秒，时长为 210.912 秒，ID 为 105884474 |
+| `20.1.71.28046` | `0x2457698`（早期探针） | 早期固定入口读过时长与 ID，新特征码仍待验证 |
+
+解决方案构建通过，零警告、零错误。酷狗、SMTC 和扩展面板相关 90 项测试通过。全量 App 测试通过 1405 项，Core 测试通过 334 项。设置页的 `BothPresentationModesKeepTheSameWidthAtEveryLayoutScale` 在本次全量测试和已有的 Release 测试产物中均有同一个失败用例。
+
+### 仍需验证
+
+- 覆盖更多酷狗版本的程序内验证，特别是 `28046` 的同一套 `kugou.dll` 特征码、提权客户端及 MV、电台等非歌曲场景。x86 客户端走回退。
+- 切歌后内存曲目标题、位置、总时长和歌曲 ID 的更新间隔，以及暂停和拖动时的曲目对象行为。
 
 ## 生命周期与验证边界
 
