@@ -880,7 +880,8 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
                sourceAppUserModelId.Contains("opera", StringComparison.OrdinalIgnoreCase) ||
                sourceAppUserModelId.Contains("brave", StringComparison.OrdinalIgnoreCase) ||
                sourceAppUserModelId.Contains("arc", StringComparison.OrdinalIgnoreCase) ||
-               sourceAppUserModelId.Contains("vivaldi", StringComparison.OrdinalIgnoreCase);
+               sourceAppUserModelId.Contains("vivaldi", StringComparison.OrdinalIgnoreCase) ||
+               FirefoxAppUserModelIds.Contains(sourceAppUserModelId);
     }
 
     internal bool CanUseSource(string? sourceAppUserModelId)
