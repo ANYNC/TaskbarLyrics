@@ -1236,7 +1236,7 @@ describe("settings WebView bridge", () => {
     addHandle.focus();
     addHandle.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }));
     expect(document.activeElement.dataset.lyricProviderDrag).toBe("Kugou");
-    expect(document.querySelector("#lyricProviderOrderAnnouncement").textContent).toBe("酷狗音乐 已移至第 1 位，共 4 位");
+    expect(document.querySelector("#lyricProviderOrderAnnouncement").textContent).toBe("酷狗音乐 已移至第 2 位，共 5 位");
     const neteaseToggle = document.querySelector('[data-lyric-provider-toggle="Netease"]');
     neteaseToggle.focus();
     neteaseToggle.checked = false;
@@ -1284,7 +1284,8 @@ describe("settings WebView bridge", () => {
     expect(sent.at(-1).type).toBe("addPlayerSource");
     expect(sent.at(-1).payload).toEqual({ sourceAppUserModelId: "Example.Player!Music", displayName: "我的播放器", iconDataUrl: "data:image/png;base64,iVBORw0KGgo=", presetIconId: "", presetIconColor: "", enabled: false,
       lyricProviders: [
-        { providerId: "Kugou", enabled: true }, { providerId: "QQMusic", enabled: true },
+        { providerId: "QQMusic", enabled: true }, { providerId: "Kugou", enabled: true },
+        { providerId: "QQMusicV2", enabled: true },
         { providerId: "Netease", enabled: false }, { providerId: "LRCLIB", enabled: true }
       ] });
 
@@ -1314,7 +1315,7 @@ describe("settings WebView bridge", () => {
     expect(document.querySelector("#savePlayerInfoButton").textContent).toBe("保存播放器信息");
     expect(document.querySelector("#playerRecognitionToggle").checked).toBe(false);
     expect([...document.querySelectorAll("[data-lyric-provider-item]")].map(item => item.dataset.lyricProviderItem))
-      .toEqual(["Kugou", "QQMusic", "Netease", "LRCLIB"]);
+      .toEqual(["Kugou", "QQMusic", "QQMusicV2", "Netease", "LRCLIB"]);
     expect(document.querySelector("#customPlayerName").value).toBe("我的播放器");
     expect(document.querySelector("#customPlayerIconPreview img")).not.toBeNull();
     expect(document.querySelector("#removePlayerSourceButton").hidden).toBe(false);
@@ -1370,8 +1371,9 @@ describe("settings WebView bridge", () => {
       sourceAppUserModelId: "Example.Player!Music", displayName: "Example Player", iconDataUrl: "",
       presetIconId: "", presetIconColor: "", enabled: true,
       lyricProviders: [
-        { providerId: "QQMusic", enabled: true }, { providerId: "Kugou", enabled: true },
-        { providerId: "Netease", enabled: true }, { providerId: "LRCLIB", enabled: true }
+        { providerId: "QQMusic", enabled: true }, { providerId: "QQMusicV2", enabled: true },
+        { providerId: "Kugou", enabled: true }, { providerId: "Netease", enabled: true },
+        { providerId: "LRCLIB", enabled: true }
       ]
     });
     dom.window.settingsApp.receive({ version: 1, type: "playerSourceActionResult", payload: { message: "添加失败" } });
@@ -1418,10 +1420,10 @@ describe("settings WebView bridge", () => {
   });
 
   it.each([
-    ["qqmusic", "QQMusic", ["QQMusic", "Kugou", "Netease", "LRCLIB"]],
-    ["netease", "Netease", ["Netease", "QQMusic", "Kugou", "LRCLIB"]],
-    ["kugou", "Kugou", ["Kugou", "QQMusic", "Netease", "LRCLIB"]],
-    ["spotify", "Spotify", ["QQMusic", "Kugou", "Netease", "LRCLIB"]]
+    ["qqmusic", "QQMusic", ["QQMusic", "QQMusicV2", "Kugou", "Netease", "LRCLIB"]],
+    ["netease", "Netease", ["Netease", "QQMusic", "QQMusicV2", "Kugou", "LRCLIB"]],
+    ["kugou", "Kugou", ["Kugou", "QQMusic", "QQMusicV2", "Netease", "LRCLIB"]],
+    ["spotify", "Spotify", ["QQMusic", "QQMusicV2", "Kugou", "Netease", "LRCLIB"]]
   ])("uses player defaults without overwriting stored lyric preferences: %s", async (id, adapter, expected) => {
     const { dom, script } = await createSettingsDom();
     enableDialogDomSupport(dom);
@@ -1447,9 +1449,11 @@ describe("settings WebView bridge", () => {
     const stored = ["LRCLIB", "QQMusic", "Kugou", "Netease"]
       .map(providerId => ({ providerId, enabled: providerId !== adapter }));
     receive(stored);
+    const migrated = [...stored];
+    migrated.splice(2, 0, { providerId: "QQMusicV2", enabled: stored[1].enabled });
     expect([...document.querySelectorAll('[data-lyric-provider-item]')].map(item => item.dataset.lyricProviderItem))
-      .toEqual(stored.map(item => item.providerId));
-    for (const provider of stored) {
+      .toEqual(migrated.map(item => item.providerId));
+    for (const provider of migrated) {
       expect(document.querySelector(`[data-lyric-provider-toggle="${provider.providerId}"]`).checked)
         .toBe(provider.enabled);
     }
@@ -1475,17 +1479,18 @@ describe("settings WebView bridge", () => {
 
     document.querySelector('[data-player-settings="qqmusic"]').click();
     expect([...document.querySelectorAll('[data-lyric-provider-item]')].map(item => item.dataset.lyricProviderItem))
-      .toEqual(["QQMusic", "Kugou", "Netease", "LRCLIB"]);
+      .toEqual(["QQMusic", "QQMusicV2", "Kugou", "Netease", "LRCLIB"]);
     const handle = document.querySelector('[data-lyric-provider-drag="Kugou"]');
     handle.focus();
     handle.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true }));
     expect(document.activeElement.dataset.lyricProviderDrag).toBe("Kugou");
-    expect(document.querySelector("#lyricProviderOrderAnnouncement").textContent).toBe("酷狗音乐 已移至第 1 位，共 4 位");
+    expect(document.querySelector("#lyricProviderOrderAnnouncement").textContent).toBe("酷狗音乐 已移至第 2 位，共 5 位");
     expect(sent.at(-1).payload).toEqual({
       key: "playerLyricProviders:QQMusic",
       value: [
-        { providerId: "Kugou", enabled: true },
         { providerId: "QQMusic", enabled: true },
+        { providerId: "Kugou", enabled: true },
+        { providerId: "QQMusicV2", enabled: true },
         { providerId: "Netease", enabled: true },
         { providerId: "LRCLIB", enabled: true }
       ]
@@ -1496,11 +1501,12 @@ describe("settings WebView bridge", () => {
     toggle.checked = false;
     toggle.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     expect(document.activeElement.dataset.lyricProviderToggle).toBe("QQMusic");
-    expect(sent.at(-1).payload.value[1].enabled).toBe(false);
+    expect(sent.at(-1).payload.value[0]).toEqual({ providerId: "QQMusic", enabled: false });
+    expect(document.querySelector('[data-lyric-provider-toggle="QQMusicV2"]').checked).toBe(true);
 
     document.querySelector('[data-player-settings="spotify"]').click();
     expect([...document.querySelectorAll('[data-lyric-provider-item]')].map(item => item.dataset.lyricProviderItem))
-      .toEqual(["QQMusic", "Kugou", "Netease", "LRCLIB"]);
+      .toEqual(["QQMusic", "QQMusicV2", "Kugou", "Netease", "LRCLIB"]);
     expect(document.querySelector('[data-lyric-provider-toggle="QQMusic"]').checked).toBe(true);
   });
 
@@ -1536,20 +1542,20 @@ describe("settings WebView bridge", () => {
     const initialMessages = sent.length;
     drag(document.querySelector('[data-lyric-provider-drag="Kugou"]'), "dragstart");
     drag(document.querySelector('[data-lyric-provider-item="Netease"]'), "dragover", 1);
-    expect(order()).toEqual(["QQMusic", "Netease", "Kugou", "LRCLIB"]);
-    expect([...list.querySelectorAll(".priority-number")].map(item => item.textContent)).toEqual(["1", "2", "3", "4"]);
+    expect(order()).toEqual(["QQMusic", "QQMusicV2", "Netease", "Kugou", "LRCLIB"]);
+    expect([...list.querySelectorAll(".priority-number")].map(item => item.textContent)).toEqual(["1", "2", "3", "4", "5"]);
     expect(sent).toHaveLength(initialMessages);
     drag(list, "drop");
     expect(sent.at(-1).payload.value.map(item => item.providerId)).toEqual(order());
-    expect(document.querySelector("#lyricProviderOrderAnnouncement").textContent).toBe("酷狗音乐 已移至第 3 位，共 4 位");
+    expect(document.querySelector("#lyricProviderOrderAnnouncement").textContent).toBe("酷狗音乐 已移至第 4 位，共 5 位");
 
     const committedMessages = sent.length;
     const qqHandle = document.querySelector('[data-lyric-provider-drag="QQMusic"]');
     drag(qqHandle, "dragstart");
     drag(document.querySelector('[data-lyric-provider-item="LRCLIB"]'), "dragover", 1);
-    expect(order()).toEqual(["Netease", "Kugou", "LRCLIB", "QQMusic"]);
+    expect(order()).toEqual(["QQMusicV2", "Netease", "Kugou", "LRCLIB", "QQMusic"]);
     drag(qqHandle, "dragend");
-    expect(order()).toEqual(["QQMusic", "Netease", "Kugou", "LRCLIB"]);
+    expect(order()).toEqual(["QQMusic", "QQMusicV2", "Netease", "Kugou", "LRCLIB"]);
     expect(sent).toHaveLength(committedMessages);
   });
 
@@ -2054,7 +2060,7 @@ describe("settings WebView bridge", () => {
               selected: true,
               candidates: [{ candidateId: "qq-1", title: "<unsafe>", artists: ["Artist with an intentionally long diagnostic display name"], album: "Album", durationSeconds: 198, queryVariantId: "strict", fetchMetadataKeys: ["tokenType", "metadata-key-with-an-intentionally-long-unbroken-value"], isAdmitted: false, score: 61, rejectionReasons: ["below-admission-threshold"] }]
             },
-            { providerId: "Netease", state: "NoLyrics", detail: "not found", selected: false, candidates: [] }
+            { providerId: "QQMusicV2", state: "NoLyrics", detail: "not found", selected: false, candidates: [] }
           ],
           selection: { providerId: "QQMusic", candidateId: "qq-2-with-a-very-long-unbroken-diagnostic-identity", acquisition: "Remote", format: "Lrc", timingKind: "Timed", timingProvenance: "Provider", lineCount: 42, diagnostics: { elapsedMs: "84" } },
           error: null
@@ -2069,6 +2075,7 @@ describe("settings WebView bridge", () => {
     expect(document.querySelector(".diagnostics-candidate").textContent).toContain("61 分");
     const providerDetails = [...document.querySelectorAll(".diagnostics-provider")];
     expect(providerDetails).toHaveLength(2);
+    expect(providerDetails[1].querySelector(".diagnostics-provider-title strong").textContent).toBe("QQ 音乐 (u.y.qq.com)");
     expect(providerDetails.every(provider => provider.open)).toBe(true);
     expect(providerDetails[0].querySelector(".diagnostics-provider-toggle-meta").textContent).toContain("1 个候选");
     expect(providerDetails[1].querySelector(".diagnostics-provider-toggle-meta").textContent).toContain("0 个候选");
@@ -2077,7 +2084,7 @@ describe("settings WebView bridge", () => {
     expect(document.querySelector(".diagnostics-candidate strong").textContent).toBe("<unsafe>");
     expect(document.querySelector(".diagnostics-candidate").innerHTML).not.toContain("<strong><unsafe>");
     expect(document.querySelector(".diagnostics-candidate-title small").getAttribute("title")).toContain("intentionally long");
-    expect(document.querySelector(".diagnostics-selection-card").textContent).toContain("QQMusic");
+    expect(document.querySelector(".diagnostics-selection-card").textContent).toContain("QQ 音乐 (c.y.qq.com)");
     expect(document.querySelector("#lyricDiagnosticsVariantsPanel").hidden).toBe(false);
     expect(css).toMatch(/\.diagnostics-candidate-title small\s*\{[^}]*min-width:\s*0;[^}]*text-overflow:\s*ellipsis/s);
     expect(css).toMatch(/\.diagnostics-candidate\.is-selected\s*\{[^}]*var\(--success\)/s);
@@ -2141,8 +2148,9 @@ describe("settings WebView bridge", () => {
     expect(highConfidenceBadges).toHaveLength(2);
     expect([...highConfidenceBadges].every(badge => badge.textContent === "高置信")).toBe(true);
 
-    const qqCandidate = providers.find(p => p.querySelector(".diagnostics-provider-title strong").textContent === "QQMusic").querySelector(".diagnostics-candidate-controls");
-    expect(providers.find(p => p.querySelector(".diagnostics-provider-title strong").textContent === "QQMusic").querySelector(".diagnostics-provider-title").textContent).toContain("成功");
+    const qqProvider = providers.find(p => p.querySelector(".diagnostics-provider-title strong").textContent === "QQ 音乐 (c.y.qq.com)");
+    const qqCandidate = qqProvider.querySelector(".diagnostics-candidate-controls");
+    expect(qqProvider.querySelector(".diagnostics-provider-title").textContent).toContain("成功");
     expect(qqCandidate.querySelector(".diagnostics-score").textContent).toBe("84 分");
     const neteaseCandidate = providers.find(p => p.querySelector(".diagnostics-provider-title strong").textContent === "Netease").querySelector(".diagnostics-candidate-summary");
     expect(neteaseCandidate.textContent).toContain("已接纳");

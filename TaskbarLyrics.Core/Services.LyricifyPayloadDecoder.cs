@@ -19,12 +19,12 @@ public sealed class LyricifyPayloadDecoder : ILyricPayloadDecoder
 
         var original = payload.OriginalLyrics;
         var translation = payload.TranslationLyrics;
-        if (payload.ProviderId == KnownLyricProviders.QQMusic)
+        if (KnownLyricProviders.IsQqMusic(payload.ProviderId))
         {
-            original = DecodeQqContent(original);
+            original = DecodeQqContent(payload.ProviderId, original);
             try
             {
-                translation = DecodeQqContent(translation);
+                translation = DecodeQqContent(payload.ProviderId, translation);
             }
             catch (FormatException exception)
             {
@@ -62,7 +62,12 @@ public sealed class LyricifyPayloadDecoder : ILyricPayloadDecoder
             payload.Diagnostics));
     }
 
-    internal static string? DecodeQqContent(string? content)
+    internal static bool IsQqHexPayload(LyricProviderId provider, string? content) =>
+        provider == KnownLyricProviders.QQMusicV2
+            ? QqMusicV2ResponseMapper.IsHexPayload(content)
+            : QqMusicResponseMapper.IsHexPayload(content);
+
+    private static string? DecodeQqContent(LyricProviderId provider, string? content)
     {
         if (string.IsNullOrWhiteSpace(content))
         {
@@ -71,10 +76,12 @@ public sealed class LyricifyPayloadDecoder : ILyricPayloadDecoder
 
         try
         {
-            var decoded = QqMusicResponseMapper.IsHexPayload(content)
+            var decoded = IsQqHexPayload(provider, content)
                 ? Lyricify.Lyrics.Decrypter.Qrc.Decrypter.DecryptLyrics(content)
                 : content;
-            return QqMusicResponseMapper.UnwrapQrcContent(decoded);
+            return provider == KnownLyricProviders.QQMusicV2
+                ? QqMusicV2ResponseMapper.UnwrapQrcContent(decoded)
+                : QqMusicResponseMapper.UnwrapQrcContent(decoded);
         }
         catch (Exception exception) when (exception is
             ArgumentException or IndexOutOfRangeException or InvalidDataException or

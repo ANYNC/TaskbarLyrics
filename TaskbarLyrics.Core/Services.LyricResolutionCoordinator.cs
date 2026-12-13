@@ -277,7 +277,8 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
             }
             return refreshed;
         }
-        catch (Exception exception) when (exception is HttpRequestException or QqMusicApiException or FormatException or ArgumentException)
+        catch (Exception exception) when (exception is HttpRequestException or QqMusicApiException or
+            QqMusicV2ApiException or FormatException or ArgumentException)
         {
             Log.Warn($"QQ cached lyric refresh failed. Candidate='{cached.CandidateId}' Error='{exception.Message}'");
             return cached;
@@ -677,7 +678,7 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
         var candidate = admission.Candidate;
         var stopwatch = Stopwatch.StartNew();
         // Reparse QQ data after adapting upstream XML and instantaneous timing behavior.
-        var normalizationVersion = source.ProviderId == KnownLyricProviders.QQMusic
+        var normalizationVersion = KnownLyricProviders.IsQqMusic(source.ProviderId)
             ? NormalizationVersion + "-qq-" + QqMusicContentRevision.Current
             : NormalizationVersion;
         for (var attempt = 0; attempt < 2; attempt++)
@@ -703,7 +704,8 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
                         acquisition = LyricAcquisitionKind.Remote;
                     }
                 }
-                catch (Exception exception) when (exception is HttpRequestException or QqMusicApiException or FormatException)
+                catch (Exception exception) when (exception is HttpRequestException or QqMusicApiException or
+                    QqMusicV2ApiException or FormatException)
                 {
                     Log.Warn($"QQ raw lyric refresh failed; retaining cached lyrics. Candidate='{candidate.CandidateId}' Error='{exception.Message}'");
                 }
@@ -778,7 +780,7 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
                 ["format"] = rawPayload.Format.ToString(),
                 ["elapsedMs"] = stopwatch.ElapsedMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
             };
-            if (source.ProviderId == KnownLyricProviders.QQMusic && rawPayload.Format == LyricPayloadFormat.Qrc)
+            if (KnownLyricProviders.IsQqMusic(source.ProviderId) && rawPayload.Format == LyricPayloadFormat.Qrc)
                 diagnostics[QqMusicContentRevision.DiagnosticKey] = QqMusicContentRevision.Current;
             return new CandidateResolution(
                 new ResolvedLyrics(parsed!, source.ProviderId, candidate.CandidateId, acquisition, diagnostics), false);
@@ -792,8 +794,8 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
         CancellationToken cancellationToken)
     {
         if (!payload.IsEncrypted &&
-            (payload.ProviderId != KnownLyricProviders.QQMusic ||
-             !QqMusicResponseMapper.IsHexPayload(payload.TranslationLyrics)))
+            (!KnownLyricProviders.IsQqMusic(payload.ProviderId) ||
+             !LyricifyPayloadDecoder.IsQqHexPayload(payload.ProviderId, payload.TranslationLyrics)))
         {
             return new DecodedLyricPayload(
                 payload.ProviderId,

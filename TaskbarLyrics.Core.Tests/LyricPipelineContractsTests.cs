@@ -45,7 +45,7 @@ public sealed class LyricPipelineContractsTests
             provider => Assert.False(string.IsNullOrWhiteSpace(provider.Value)));
 
         Assert.Equal(
-            ["QQMusic", "Kugou", "Netease", "LRCLIB"],
+            ["QQMusic", "QQMusicV2", "Kugou", "Netease", "LRCLIB"],
             KnownLyricProviders.OnlineTrustOrder.Select(provider => provider.Value));
     }
 

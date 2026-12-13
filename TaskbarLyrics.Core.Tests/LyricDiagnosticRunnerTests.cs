@@ -14,6 +14,7 @@ public sealed class LyricDiagnosticRunnerTests
         var delays = new Dictionary<LyricProviderId, int>
         {
             [KnownLyricProviders.QQMusic] = 120,
+            [KnownLyricProviders.QQMusicV2] = 20,
             [KnownLyricProviders.Kugou] = 15,
             [KnownLyricProviders.Netease] = 35,
             [KnownLyricProviders.LrcLib] = 5
