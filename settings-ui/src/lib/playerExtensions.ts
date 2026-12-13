@@ -12,6 +12,7 @@ export interface PlayerExtensionShortcut {
   settingKey: string;
   defaultValue: string;
   hintKey: string;
+  addOnly?: boolean;
 }
 
 export interface PlayerExtensionProfile {
@@ -42,7 +43,7 @@ export function readPlayerExtensionProfiles(value: unknown): PlayerExtensionProf
         settingKey: typeof entry.settingKey === "string" ? entry.settingKey : undefined,
         shortcut: entry.id === "favorite" && isRecord(shortcut) && typeof shortcut.settingKey === "string" &&
           typeof shortcut.defaultValue === "string" && typeof shortcut.hintKey === "string"
-          ? { settingKey: shortcut.settingKey, defaultValue: shortcut.defaultValue, hintKey: shortcut.hintKey }
+          ? { settingKey: shortcut.settingKey, defaultValue: shortcut.defaultValue, hintKey: shortcut.hintKey, addOnly: shortcut.addOnly === true }
           : undefined,
       }];
     });

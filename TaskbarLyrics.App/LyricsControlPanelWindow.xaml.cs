@@ -98,8 +98,8 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         if (trackChanged) { _trackIdentity = identity; _seeking = false; _pendingSeek = null; }
         var title = track is null ? Text.T("UI_NothingPlaying") : string.IsNullOrEmpty(track.Title) ? Text.T("UI_UnknownSong") : track.Title;
         var artist = track is null ? Text.T("UI_NoMediaIsCurrentlyPlaying") : string.IsNullOrEmpty(track.Artist) ? Text.T("UI_UnknownArtist") : track.Artist;
-        if (TitleText.Text != title) { TitleText.Text = title; TitleText.ToolTip = title; }
-        if (ArtistText.Text != artist) { ArtistText.Text = artist; ArtistText.ToolTip = artist; }
+        if (TitleText.Text != title) TitleText.Text = title;
+        if (ArtistText.Text != artist) ArtistText.Text = artist;
         SourceText.Text = sourceBadge.DisplayName ?? string.Empty;
         SourceRow.Visibility = SourceText.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         PreviousButton.IsEnabled = PlayButton.IsEnabled = NextButton.IsEnabled = track is not null;

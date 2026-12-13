@@ -17,7 +17,6 @@ export interface PlayerCompatibilityProfile {
   detailsLabel?: string;
   steps?: string[];
   link?: string;
-  linkPrefix?: string;
   linkLabel?: string;
   note?: string;
 }
@@ -62,7 +61,7 @@ function buildProfiles(): Record<string, Omit<PlayerCompatibilityProfile, "id">>
       information: t("UI_Supported"),
       progress: t("UI_Supported"),
       preparation: t("UI_NoSetupNeeded"),
-      summary: t("UI_FullySupportedJustStartPlaying"),
+      summary: t("UI_QqMusicCompatibilitySummary"),
     },
     kugou: {
       name: t("UI_KugouMusic"),
@@ -72,12 +71,8 @@ function buildProfiles(): Record<string, Omit<PlayerCompatibilityProfile, "id">>
       label: t("UI_LimitedSupport"),
       information: t("UI_Supported"),
       progress: t("UI_LimitedSupport"),
-      preparation: t("UI_NoSetupNeeded"),
-      summary: t("UI_KugouTimelineCompatibility"),
-      detailsLabel: t("UI_IfLyricsDoNotSynchronize"),
-      link: "https://github.com/MoeKoeMusic/MoeKoeMusic",
-      linkPrefix: t("UI_TryTheThirdPartyKugouPlayer"),
-      linkLabel: "【MoeKoeMusic】",
+      preparation: t("UI_EnableKugouSystemPlaybackControls"),
+      summary: t("UI_KugouCompatibilitySummary"),
     },
     spotify: {
       name: "Spotify",

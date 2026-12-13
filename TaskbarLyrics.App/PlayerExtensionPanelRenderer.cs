@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
@@ -116,7 +115,8 @@ internal static class PlayerExtensionPanelRenderer
         heart.SetValue(LastFavoriteStateProperty, state.Favorite);
         heart.Data = FavoriteHeartIcon;
         var liked = state.Favorite == FavoriteState.Liked;
-        button.Tag = state.FavoritePending ? "pending" : liked ? "accent" : null;
+        var likedTag = state.IsFavoriteReadOnly ? "read-only" : "accent";
+        button.Tag = state.FavoritePending ? "pending" : liked ? likedTag : null;
         button.IsEnabled = state.CanToggleFavorite;
         if (liked)
         {
@@ -139,7 +139,7 @@ internal static class PlayerExtensionPanelRenderer
             FavoriteState.NotLiked => "UI_PlayerFavoriteNotLiked",
             _ => "UI_PlayerFavoriteUnknown"
         });
-        var label = $"{Text.T("UI_PlayerFavorite")} · {description}";
+        var label = $"{Text.T(state.IsFavoriteReadOnly ? "UI_PlayerFavoriteReadOnly" : "UI_PlayerFavorite")} · {description}";
         var feedback = state.FavoriteFeedbackKey ?? (state.FavoritePending ? "UI_PlayerFavoritePending" :
             state.MissingFavoriteShortcut ? "UI_PlayerFavoriteBindingMissing" : null);
         AutomationProperties.SetName(button, feedback is null ? label : $"{label} · {Text.T(feedback)}");

@@ -126,7 +126,11 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
       <div className="grid gap-2.5 p-3">
         <div className="grid grid-cols-3 gap-2" role="list" aria-label={t("UI_PlayerExtensions")}>
           {(Object.keys(playerExtensionLabels) as PlayerExtensionKind[]).map((id) => {
-            const supported = profile.capabilities.some((capability) => id === capability.id);
+            const capability = profile.capabilities.find((item) => id === item.id);
+            const supported = capability !== undefined;
+            const supportLabel = capability?.shortcut?.addOnly === true
+              ? "UI_FavoriteAddOnly"
+              : supported ? "UI_CapabilitySupported" : "UI_CapabilityUnsupported";
             return (
               <div
                 key={id}
@@ -150,7 +154,7 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
                     supported ? "text-[var(--success)]" : "text-muted-foreground"
                   )}
                 >
-                  {t(supported ? "UI_CapabilitySupported" : "UI_CapabilityUnsupported")}
+                  {t(supportLabel)}
                 </span>
               </div>
             );
@@ -170,6 +174,7 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
                   binding={binding}
                   recording={recordingKey === favoriteKey}
                   hint={recordingHint}
+                  showTooltip={false}
                   onClick={() => toggleRecording(favoriteKey)}
                   className="w-auto min-w-0 flex-1"
                 />
@@ -196,7 +201,6 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
                   variant="outline"
                   className="size-8 shrink-0 border-input bg-secondary text-muted-foreground hover:border-ring/60 hover:bg-surface-hover hover:text-foreground"
                   aria-label={t("UI_PlayerFavoriteEditBinding")}
-                  title={t("UI_PlayerFavoriteEditBinding")}
                   onClick={() => { cancelRecording(); setDraft(binding); setInvalid(false); }}
                 >
                   <Pencil className="size-3.5" aria-hidden="true" />
@@ -208,7 +212,6 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
                 variant="outline"
                 className="size-8 shrink-0 border-input bg-secondary text-muted-foreground hover:border-ring/60 hover:bg-surface-hover hover:text-foreground"
                 aria-label={t("UI_Restore")}
-                title={t("UI_DefaultShortcut")}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => { cancelRecording(); setDraft(null); setInvalid(false); commitSetting(favoriteKey, defaultBinding); }}
               >

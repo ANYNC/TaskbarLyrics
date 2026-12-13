@@ -39,7 +39,8 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
 {
     internal static PlayerExtensionRegistry BuiltInPlayerExtensions { get; } = new([
         new NeteasePlayerExtensionAdapter(),
-        new KugouPlayerExtensionAdapter()
+        new KugouPlayerExtensionAdapter(),
+        new QqMusicPlayerExtensionAdapter()
     ]);
     public PlayerExtensionRegistry PlayerExtensions { get; } = BuiltInPlayerExtensions;
     public AppUpdateService Updates { get; } = new();

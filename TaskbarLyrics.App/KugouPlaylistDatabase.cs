@@ -1,15 +1,19 @@
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
 
 namespace TaskbarLyrics.App;
 
 internal static class KugouPlaylistDatabase
 {
-    private static ReadOnlySpan<byte> SqliteHeader => "SQLite format 3\0"u8;
+    private static ReadOnlySpan<byte> SqliteHeader => PlayerPlaylistSnapshot.SqliteHeader;
     private static ReadOnlySpan<byte> FormatHeader => [0, 64, 32, 32];
     private static ReadOnlySpan<byte> FormatKey =>
         [0x1D, 0x61, 0x31, 0x45, 0xB2, 0x47, 0xBF, 0x7F, 0x3D, 0x18, 0x96, 0x72, 0x14, 0x4F, 0xE4, 0xBF];
+
+    internal static T? Read<T>(string path, Func<SqliteConnection, T?> query, CancellationToken cancellationToken) where T : struct =>
+        PlayerPlaylistSnapshot.Read(path, TryDecode, query, cancellationToken);
 
     // KuGou's first page stores part of the SQLite header outside the encrypted payload.
     internal static bool TryDecode(byte[] bytes, CancellationToken cancellationToken)

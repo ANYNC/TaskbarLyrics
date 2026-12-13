@@ -39,7 +39,7 @@ describe("shared player compatibility", () => {
     ["sodamusic", "supported", ["支持", "支持", "无需配置"]],
     ["foobar2000", "setup", ["支持", "支持", "foo_mediacontrol"]],
     ["netease", "setup", ["支持", "支持", "inflink-rs"]],
-    ["kugou", "limited", ["支持", "有限支持", "无需配置"]],
+    ["kugou", "limited", ["支持", "有限支持", "开启系统播放控件"]],
     ["browser", "conditional", ["视网站而定", "视网站而定", "系统媒体会话"]],
     ["other", "unknown", ["待确认", "待确认", "系统媒体会话"]]
   ])("renders qualitative reference metrics for %s", async (player, level, values) => {
@@ -56,17 +56,20 @@ describe("shared player compatibility", () => {
     dom.window.close();
   });
 
-  it.each(["qqmusic", "spotify", "sodamusic"])("keeps supported %s to a short summary without extra instructions", async player => {
+  it.each([
+    ["qqmusic", "播放模式和取消收藏请在 QQ 音乐中操作。"],
+    ["spotify", "完美支持，直接播放即可。"],
+    ["sodamusic", "完美支持，直接播放即可。"]
+  ])("keeps supported %s to a short summary without extra instructions", async (player, summary) => {
     const { dom, container, render } = await createCompatibility();
     render(container, player);
-    expect(container.querySelector(".compatibility-summary").textContent).toBe("完美支持，直接播放即可。");
+    expect(container.querySelector(".compatibility-summary").textContent).toContain(summary);
     expect(container.querySelector("details, ol, button")).toBeNull();
     dom.window.close();
   });
 
   it.each([
     ["netease", "https://github.com/apoint123/inflink-rs", "配置步骤"],
-    ["kugou", "https://github.com/MoeKoeMusic/MoeKoeMusic", "无法同步时"],
     ["foobar2000", "https://github.com/ungive/foo_mediacontrol", "配置步骤"]
   ])("shows %s instructions under a plain heading and delegates external links to the host", async (player, url, heading) => {
     const { dom, container, render } = await createCompatibility();
@@ -91,13 +94,15 @@ describe("shared player compatibility", () => {
     }
   );
 
-  it("shows a direct third-party player suggestion for Kugou instead of numbered monitor instructions", async () => {
+  it("explains Kugou timeline and favorite compatibility without extra setup links", async () => {
     const { dom, container, render } = await createCompatibility();
-    render(container, "kugou");
-    expect(container.querySelector(".compatibility-summary").textContent).toContain("只读方式补齐播放进度");
-    expect(container.querySelector(".compatibility-resource").textContent).toBe("使用第三方酷狗播放器【MoeKoeMusic】");
-    expect(container.querySelector("ol, li, details, summary")).toBeNull();
-    expect(container.textContent).not.toContain("SMTC 时间轴监视器");
+    render(container, "kugou", undefined, true);
+    const summary = container.querySelector(".compatibility-summary").textContent;
+    expect(summary).toContain("使用酷狗保存的位置估算");
+    expect(summary).toContain("从本地歌单读取收藏状态");
+    expect(summary).toContain("全局收藏快捷键一致");
+    expect(summary).toContain("取消喜欢请在酷狗音乐中确认");
+    expect(container.querySelector(".compatibility-details, [data-compatibility-link]")).toBeNull();
     dom.window.close();
   });
 

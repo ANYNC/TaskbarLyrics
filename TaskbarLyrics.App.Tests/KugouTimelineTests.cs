@@ -1,9 +1,17 @@
+using System.IO;
+using System.Text;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace TaskbarLyrics.App.Tests;
 
-public sealed class KugouTimelineTests
+public sealed class KugouTimelineTests : IDisposable
 {
+    private const string Hash = "0123456789ABCDEF0123456789ABCDEF";
+    private const string OtherHash = "FEDCBA9876543210FEDCBA9876543210";
+    private readonly string _profile = Directory.CreateTempSubdirectory("kugou-timeline-").FullName;
+    private readonly TestClock _clock = new();
+
     [Theory]
     [InlineData(0, 200, 0, true, false)]
     [InlineData(0, 200, 80, true, false)]
@@ -20,57 +28,128 @@ public sealed class KugouTimelineTests
     }
 
     [Theory]
-    [InlineData(12.345, 188.9, 12.345)]
-    [InlineData(151, 150, 150)]
-    [InlineData(34.2, 0, 34.2)]
-    [InlineData(0, 180, 0)]
-    public void ReadsPositionInSecondsWithOptionalDuration(double position, double duration, double expected)
-    {
-        var sample = Assert.IsType<KugouTimelineSample>(KugouTimelineSample.Create(position, duration));
-        Assert.Equal(TimeSpan.FromSeconds(expected), sample.Position);
-        Assert.Equal(TimeSpan.FromSeconds(duration), sample.Duration);
-    }
-
-    [Theory]
-    [InlineData(double.NaN, 150)]
-    [InlineData(double.PositiveInfinity, 0)]
-    [InlineData(-1, 150)]
-    [InlineData(153, 150)]
-    [InlineData(90000, 0)]
-    [InlineData(1, -150)]
-    public void RejectsImplausiblePositionOrDuration(double position, double duration) =>
-        Assert.Null(KugouTimelineSample.Create(position, duration));
+    [InlineData("甲、乙 - 歌曲 - Live", "歌曲 - Live", "甲,乙", true)]
+    [InlineData("甲, 乙 - 歌曲", "歌曲", "甲", true)]
+    [InlineData("甲, 乙 - 歌曲", "歌曲", "丙", false)]
+    [InlineData("甲 - 旧歌", "新歌", "甲", false)]
+    [InlineData("旧歌", "旧歌", "", true)]
+    public void BindsTheSavedPlaybackStateToTheSmtcTrack(string caption, string title, string artist, bool matches) =>
+        Assert.Equal(matches, KugouPlaybackFile.MatchesTrack(caption, title, artist));
 
     [Fact]
-    public void LatestProfileRequiresBothModuleFingerprints()
+    public async Task ResolvesTheQualityHashToAnIdAndDurationWithoutReadingThePlayerProcess()
     {
-        var player = new KugouModuleBuild(0x6AC9EC86, 4_587_520);
-        var host = new KugouModuleBuild(0x6AE2B74C, 39_858_176);
-        var playerVersion = new Version(1, 2, 0, 523);
-        var hostVersion = new Version(20, 1, 61, 28014);
+        WriteState(Hash, 50_534);
+        using var database = CreateCatalog();
+        AddTrack(database, 42, Hash, 206_628);
 
-        Assert.Equal(1000, KugouTimelineLayout.Match(player, host, playerVersion, hostVersion)?.DurationUnitsPerSecond);
-        Assert.Null(KugouTimelineLayout.Match(player, host with { Timestamp = 1 }, playerVersion, hostVersion));
-        Assert.Null(KugouTimelineLayout.Match(player with { ImageSize = 1 }, host, playerVersion, hostVersion));
+        using var reader = new KugouTimelineReader(_profile, _clock);
+        var sample = Assert.IsType<KugouTimelineSample>(await reader.ReadAsync("歌曲", "歌手", TimeSpan.Zero, false, default));
+        Assert.Equal(42u, sample.MixSongId);
+        Assert.Equal(TimeSpan.FromMilliseconds(206_628), sample.Duration);
+        Assert.Equal(TimeSpan.FromMilliseconds(50_534), sample.Position);
+        Assert.Null(await reader.ReadAsync("别的歌", "歌手", TimeSpan.Zero, false, default));
+        Assert.Null(await reader.ReadAsync("歌曲", "歌手", TimeSpan.FromSeconds(180), false, default));
+    }
+
+    [Fact]
+    public async Task AdvancesFreshCheckpointsWhilePlayingAndAcceptsAChangedCheckpointAfterASeek()
+    {
+        WriteState(Hash, 10_000);
+        using var reader = new KugouTimelineReader(_profile, _clock);
+        _clock.Advance(2);
+
+        Assert.Equal(TimeSpan.FromSeconds(12), (await reader.ReadAsync("歌曲", "歌手", TimeSpan.Zero, true, default))?.Position);
+        _clock.Advance(3);
+        Assert.Equal(TimeSpan.FromSeconds(15), (await reader.ReadAsync("歌曲", "歌手", TimeSpan.Zero, false, default))?.Position);
+        _clock.Advance(3);
+        Assert.Equal(TimeSpan.FromSeconds(15), (await reader.ReadAsync("歌曲", "歌手", TimeSpan.Zero, false, default))?.Position);
+
+        WriteState(Hash, 4_000);
+        Assert.Equal(TimeSpan.FromSeconds(4), (await reader.ReadAsync("歌曲", "歌手", TimeSpan.Zero, true, default))?.Position);
+    }
+
+    [Fact]
+    public async Task KeepsFileIdentityAndDurationWhenAnInitialPlayingCheckpointIsStale()
+    {
+        WriteState(Hash, 10_000);
+        using var database = CreateCatalog();
+        AddTrack(database, 42, Hash, 200_000);
+        _clock.Advance(41);
+
+        using var reader = new KugouTimelineReader(_profile, _clock);
+        var sample = Assert.IsType<KugouTimelineSample>(await reader.ReadAsync("歌曲", "歌手", TimeSpan.Zero, true, default));
+        Assert.Null(sample.Position);
+        Assert.Equal(42u, sample.MixSongId);
+        Assert.Equal(TimeSpan.FromSeconds(200), sample.Duration);
     }
 
     [Theory]
-    [InlineData(27972, 0x023C9B68)]
-    [InlineData(27974, 0x023C7B68)]
-    public void LegacyProfilesRequireBothFileVersions(int revision, int durationOffset)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnconfirmedOrAmbiguousHashesCannotSupplyAFavoriteId(bool ambiguous)
     {
-        var hostVersion = new Version(20, 1, 51, revision);
-        Assert.Equal(durationOffset, KugouTimelineLayout.Match(default, default, new Version(1, 2, 0, 519), hostVersion)?.DurationOffset);
-        Assert.Null(KugouTimelineLayout.Match(default, default, new Version(1, 2, 0, 520), hostVersion));
+        WriteState(Hash, 10_000);
+        using var database = CreateCatalog();
+        AddTrack(database, 42, ambiguous ? Hash : OtherHash, 200_000);
+        if (ambiguous) AddTrack(database, 43, Hash, 201_000);
+
+        using var reader = new KugouTimelineReader(_profile, _clock);
+        var sample = Assert.IsType<KugouTimelineSample>(await reader.ReadAsync("歌曲", "歌手", TimeSpan.Zero, false, default));
+        Assert.Null(sample.MixSongId);
+        Assert.Equal(TimeSpan.Zero, sample.Duration);
     }
 
-    [Theory]
-    [InlineData("甲、乙 - 歌曲 - Live - 酷狗音乐", "歌曲 - Live", "甲,乙", true)]
-    [InlineData("甲, 乙 - 歌曲 - 酷狗音乐", "歌曲", "甲", true)]
-    [InlineData("甲, 乙 - 歌曲 - 酷狗音乐", "歌曲", "丙", false)]
-    [InlineData("甲 - 旧歌 - 酷狗音乐", "新歌", "甲", false)]
-    [InlineData("旧歌 - 酷狗音乐", "旧歌", "", true)]
-    [InlineData("酷狗音乐", "旧歌", "甲", false)]
-    public void BindsProgressToTheCurrentSmtcTrack(string caption, string title, string artist, bool matches) =>
-        Assert.Equal(matches, KugouPlayerWindow.MatchesTrack(caption, title, artist));
+    private void WriteState(string hash, int milliseconds)
+    {
+        var path = Path.Combine(_profile, "KuGou.ini");
+        File.WriteAllText(path, FormattableString.Invariant($"""
+            [PlaybackState]
+            LastPlayingTitleName=歌手 - 歌曲
+            LastPlayingSongHash={hash}
+            LastPlayingSongPos={milliseconds}
+            """), Encoding.Unicode);
+        File.SetLastWriteTimeUtc(path, _clock.GetUtcNow().UtcDateTime);
+    }
+
+    private SqliteConnection CreateCatalog()
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(_profile, "KGMusicV3.db"),
+            Pooling = false
+        }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE MusicVersionsInfos (MixSongID INTEGER, HDEnHash TEXT);
+            CREATE TABLE RecentlyPlayedItem (MixSongID INTEGER, SongName TEXT, Singer TEXT, MusicFileDuration INTEGER);
+            """;
+        command.ExecuteNonQuery();
+        return connection;
+    }
+
+    private static void AddTrack(SqliteConnection connection, long id, string hash, long duration)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO MusicVersionsInfos VALUES ($id, $hash);
+            INSERT INTO RecentlyPlayedItem VALUES ($id, '歌曲', '歌手', $duration);
+            """;
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$hash", hash);
+        command.Parameters.AddWithValue("$duration", duration);
+        command.ExecuteNonQuery();
+    }
+
+    public void Dispose() => Directory.Delete(_profile, recursive: true);
+
+    private sealed class TestClock : TimeProvider
+    {
+        private TimeSpan _elapsed;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _elapsed.Ticks;
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddDays(1) + _elapsed;
+        public void Advance(int seconds) => _elapsed += TimeSpan.FromSeconds(seconds);
+    }
 }

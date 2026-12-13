@@ -53,6 +53,9 @@ public sealed class ControlPanelTriggerWebSettingsTests
                     Update("neteaseFavoriteShortcut", "shift+ctrl+k");
                     Update("neteaseFavoriteShortcut", "Win+L");
                     Assert.Equal("Ctrl+Shift+K", settings.NeteaseFavoriteShortcut);
+                    Update("qqMusicFavoriteShortcut", "alt+shift+v");
+                    Update("qqMusicFavoriteShortcut", "Win+V");
+                    Assert.Equal("Alt+Shift+V", settings.QqMusicFavoriteShortcut);
                     Update("embeddedPanelBrightness", 0.8);
                     Update("embeddedPanelTintOpacity", 0.3);
                     Update("embeddedPanelBlurAmount", 48);
@@ -97,6 +100,7 @@ public sealed class ControlPanelTriggerWebSettingsTests
                     Assert.False(payload.GetProperty("neteasePlaybackOrderEnabled").GetBoolean());
                     Assert.Equal("Ctrl+Shift+K", payload.GetProperty("neteaseFavoriteShortcut").GetString());
                     Assert.Equal("Ctrl+Alt+L", payload.GetProperty("neteaseDefaultFavoriteShortcut").GetString());
+                    Assert.Equal("Alt+Shift+V", payload.GetProperty("qqMusicFavoriteShortcut").GetString());
                 }
                 finally { window.Close(); }
             }

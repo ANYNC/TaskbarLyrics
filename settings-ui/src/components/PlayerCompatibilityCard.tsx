@@ -216,28 +216,15 @@ export function PlayerCompatibilityCard({
 
           {profile.link && !explainSetup ? (
             <div className="mt-2.5 text-[12px] leading-[1.7] text-muted-foreground">
-              {profile.linkPrefix ? (
-                <>
-                  <span>{profile.linkPrefix}</span>
-                  <button
-                    type="button"
-                    onClick={() => onOpenLink(profile.link!)}
-                    className="cursor-pointer border-0 bg-transparent p-0 text-foreground underline underline-offset-[3px] hover:text-primary"
-                  >
-                    {profile.linkLabel}
-                  </button>
-                </>
-              ) : (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="h-7 rounded-[var(--radius-sm)] border border-input bg-secondary px-[9px] text-[11px] font-semibold text-foreground hover:bg-surface-hover"
-                  onClick={() => onOpenLink(profile.link!)}
-                >
-                  {profile.linkLabel}
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="h-7 rounded-[var(--radius-sm)] border border-input bg-secondary px-[9px] text-[11px] font-semibold text-foreground hover:bg-surface-hover"
+                onClick={() => onOpenLink(profile.link!)}
+              >
+                {profile.linkLabel}
+              </Button>
             </div>
           ) : null}
 
