@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { diagnosticCandidateKey, useSettings } from "@/context/SettingsContext";
 import { formatText, getLocale, t } from "@/lib/i18n";
+import { lyricProviderDisplayName } from "@/lib/sourceCatalog";
 import type {
   LyricDiagnosticCandidate,
   LyricDiagnosticProvider,
@@ -1114,7 +1115,7 @@ export function LyricDiagnosticsPage() {
               <span>{musicKind}</span>
               <span>
                 {t("UI_PreferredSource")}
-                {preferredProvider || t("UI_NotSpecified")}
+                {lyricProviderDisplayName(preferredProvider, preferredProvider || t("UI_NotSpecified"))}
               </span>
               <span>
                 {formatText(
@@ -1216,7 +1217,9 @@ export function LyricDiagnosticsPage() {
               <div className="grid gap-2.5 rounded-[var(--radius-sm)] border border-success/45 bg-success/[0.07] p-[13px]">
                 <div className="flex flex-wrap items-center gap-2">
                   <strong className="text-[13px] font-semibold">
-                    {diagString(report.selection.providerId, t("UI_UnknownSource"))}
+                    {lyricProviderDisplayName(
+                      report.selection.providerId, diagString(report.selection.providerId, t("UI_UnknownSource"))
+                    )}
                   </strong>
                   <span
                     className={cn(
@@ -1298,7 +1301,7 @@ function ProviderGroupCard({
 }) {
   const [open, setOpen] = useState(true);
   const providerIdentifier = rawId(provider.providerId);
-  const providerLabel = diagString(providerIdentifier, t("UI_UnknownSource"));
+  const providerLabel = lyricProviderDisplayName(providerIdentifier, diagString(providerIdentifier, t("UI_UnknownSource")));
   const candidates = Array.isArray(provider.candidates) ? provider.candidates : [];
   const detail = diagString(provider.detail, "");
   const stateKind =

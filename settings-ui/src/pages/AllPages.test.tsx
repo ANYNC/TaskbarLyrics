@@ -821,7 +821,9 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(within(editSheet).queryByRole("switch", { name: "UI_PlayerFavorite" })).not.toBeInTheDocument();
     expect(editSheet.querySelector('[data-size="sm"]')).not.toBeNull();
     const providerRows = editSheet.querySelectorAll("[data-provider-row]");
-    expect(providerRows.length).toBeGreaterThanOrEqual(4);
+    expect(providerRows).toHaveLength(5);
+    expect(within(editSheet).getByText("QQ 音乐 (c.y.qq.com)")).toBeInTheDocument();
+    expect(within(editSheet).getByText("QQ 音乐 (u.y.qq.com)")).toBeInTheDocument();
     expect(providerRows[0].textContent).not.toMatch(/^\s*1\b/);
     // Keyboard reorder inside lyric provider list
     const firstProviderHandle = within(providerRows[0] as HTMLElement).getByRole("button");

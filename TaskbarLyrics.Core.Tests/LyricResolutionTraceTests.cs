@@ -86,7 +86,7 @@ public sealed class LyricResolutionTraceTests
             traceSink: trace);
 
         var resolved = await coordinator.ResolveAsync(track);
-        await trace.WaitForSourcesAsync(4);
+        await trace.WaitForSourcesAsync(KnownLyricProviders.OnlineTrustOrder.Count);
 
         Assert.NotNull(resolved);
         Assert.Equal(KnownLyricProviders.QQMusic, resolved!.ProviderId);
@@ -121,8 +121,6 @@ public sealed class LyricResolutionTraceTests
         Assert.Equal(
             KnownLyricProviders.OnlineTrustOrder.Select(providerId => providerId.Value).OrderBy(value => value),
             sourceTraces.Select(source => source.ProviderId.Value).OrderBy(value => value));
-        Assert.Equal(4, sourceTraces.Length);
-        Assert.Equal(4, sourceTraces.Select(source => source.ProviderId).Distinct().Count());
         var qqOutcome = Assert.Single(sourceTraces, source => source.ProviderId == KnownLyricProviders.QQMusic);
         Assert.Equal(LyricSourceTerminalState.Succeeded, qqOutcome.State);
         Assert.All(

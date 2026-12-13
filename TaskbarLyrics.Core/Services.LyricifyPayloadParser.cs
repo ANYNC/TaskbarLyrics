@@ -51,7 +51,7 @@ public sealed partial class LyricifyPayloadParser : ILyricPayloadParser
         var lines = payload.Format == LyricPayloadFormat.Lrc
             ? ParseLrcLines(payload.OriginalLyrics)
             : ConvertLines(ParseExplicit(payload.Format, payload.OriginalLyrics).Lines,
-                preserveInstantSegments: payload.ProviderId == KnownLyricProviders.QQMusic && payload.Format == LyricPayloadFormat.Qrc);
+                preserveInstantSegments: KnownLyricProviders.IsQqMusic(payload.ProviderId) && payload.Format == LyricPayloadFormat.Qrc);
         if (!string.IsNullOrWhiteSpace(payload.TranslationLyrics))
         {
             try

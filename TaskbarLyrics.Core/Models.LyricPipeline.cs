@@ -24,12 +24,16 @@ public static class KnownLyricProviders
 {
     public static readonly LyricProviderId Local = new("Local");
     public static readonly LyricProviderId QQMusic = new("QQMusic");
+    public static readonly LyricProviderId QQMusicV2 = new("QQMusicV2");
     public static readonly LyricProviderId Kugou = new("Kugou");
     public static readonly LyricProviderId Netease = new("Netease");
     public static readonly LyricProviderId LrcLib = new("LRCLIB");
 
     public static IReadOnlyList<LyricProviderId> OnlineTrustOrder { get; } =
-        [QQMusic, Kugou, Netease, LrcLib];
+        [QQMusic, QQMusicV2, Kugou, Netease, LrcLib];
+
+    internal static bool IsQqMusic(LyricProviderId providerId) =>
+        providerId == QQMusic || providerId == QQMusicV2;
 }
 
 public sealed record TrackIdentity(

@@ -51,7 +51,8 @@ public static class ProviderSongIdPolicy
             return false;
         }
 
+        var playerProvider = providerId == KnownLyricProviders.QQMusicV2 ? KnownLyricProviders.QQMusic : providerId;
         return LyricSourceRoutingPolicy.TryGetOfficialProvider(track.SourceApp, out var officialProvider) &&
-               string.Equals(officialProvider, providerId.Value, StringComparison.OrdinalIgnoreCase);
+               string.Equals(officialProvider, playerProvider.Value, StringComparison.OrdinalIgnoreCase);
     }
 }
