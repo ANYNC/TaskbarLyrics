@@ -71,8 +71,119 @@ describe("lyric roll opacity continuity", () => {
       expect(track.classList.contains("animating")).toBe(false);
       expect(current.style.opacity).toBe("");
       expect(next.classList.contains("promoting")).toBe(false);
-      expect(Number(next.style.opacity)).toBeGreaterThanOrEqual(0.58);
-      expect(Number(next.style.opacity)).toBeLessThanOrEqual(0.74);
+      expect(Number(next.style.opacity)).toBe(0.72);
+    } finally {
+      dom.window.close();
+    }
+  });
+
+  it("keeps the secondary line opacity constant across progress updates and standard roll handoff", async () => {
+    const assets = await loadLyricsAssets();
+    const dom = createLyricsDom(assets.html);
+    try {
+      const { window } = dom;
+      const next = window.document.querySelector("#nextLine");
+      const incoming = window.document.querySelector("#incomingLine");
+      const track = window.document.querySelector("#track");
+      let now = 0;
+      let sequence = 0;
+      const frames = new Map();
+      vi.spyOn(window.performance, "now").mockImplementation(() => now);
+      window.requestAnimationFrame = callback => { frames.set(++sequence, callback); return sequence; };
+      window.cancelAnimationFrame = id => frames.delete(id);
+      const advance = timestamp => {
+        now = timestamp;
+        const pending = Array.from(frames.values());
+        frames.clear();
+        pending.forEach(callback => callback(timestamp));
+      };
+      runLyricsScripts(dom, assets);
+      const send = payload => window.taskbarLyrics.receive({ version: 1, type: "lyrics", payload });
+
+      send({
+        current: "First line", next: "Second line",
+        currentLineIndex: 0, trackId: "constant-secondary", isPlaying: true, progress: 0.05, animateTransition: false
+      });
+      expect(Number(next.style.opacity)).toBe(0.72);
+
+      // Advancing to the end of the line must not dim the secondary line.
+      for (const progress of [0.35, 0.7, 0.98]) {
+        send({
+          current: "First line", next: "Second line",
+          currentLineIndex: 0, trackId: "constant-secondary", isPlaying: true, progress
+        });
+        expect(Number(next.style.opacity)).toBe(0.72);
+      }
+
+      // Rolling to the next line must keep the entering secondary line at the same 0.72 rest opacity.
+      send({
+        current: "Second line", next: "Third line",
+        currentLineIndex: 1, trackId: "constant-secondary", isPlaying: true, progress: 0.02
+      });
+      expect(Number(incoming.style.opacity)).toBe(0.72);
+      advance(0);
+      advance(280);
+      expect(Number(incoming.style.opacity)).toBe(0.72);
+      advance(560);
+      expect(Number(incoming.style.opacity)).toBe(0.72);
+
+      const event = new window.Event("transitionend", { bubbles: true });
+      Object.defineProperty(event, "propertyName", { value: "transform" });
+      track.dispatchEvent(event);
+
+      expect(track.classList.contains("animating")).toBe(false);
+      expect(incoming.style.opacity).toBe("");
+      expect(Number(next.style.opacity)).toBe(0.72);
+
+      // Post-roll progress patches must keep the settled secondary line constant.
+      send({
+        current: "Second line", next: "Third line",
+        currentLineIndex: 1, trackId: "constant-secondary", isPlaying: true, progress: 0.12
+      });
+      expect(Number(next.style.opacity)).toBe(0.72);
+    } finally {
+      dom.window.close();
+    }
+  });
+
+  it("keeps translation-pair handoff opacity constant when entering an untranslated line", async () => {
+    const assets = await loadLyricsAssets();
+    const dom = createLyricsDom(assets.html);
+    try {
+      const { window } = dom;
+      const next = window.document.querySelector("#nextLine");
+      const incomingTranslationLine = window.document.querySelector("#incomingTranslationLine");
+      const track = window.document.querySelector("#track");
+      const frames = [];
+      window.requestAnimationFrame = callback => { frames.push(callback); return frames.length; };
+      window.cancelAnimationFrame = () => {};
+      const flush = () => {
+        const pending = frames.splice(0, frames.length);
+        pending.forEach(callback => callback(0));
+      };
+      runLyricsScripts(dom, assets);
+      const send = payload => window.taskbarLyrics.receive({ version: 1, type: "lyrics", payload });
+
+      send({
+        current: "Line 1", next: "Line 2", currentTranslation: "译一", nextTranslation: "",
+        translationMode: true, currentLineIndex: 0, trackId: "pair-to-preview",
+        isPlaying: true, progress: 0.95, animateTransition: false
+      });
+      expect(next.style.opacity).toBe("");
+
+      send({
+        current: "Line 2", next: "Line 3", currentTranslation: "", nextTranslation: "",
+        translationMode: true, currentLineIndex: 1, trackId: "pair-to-preview",
+        isPlaying: true, progress: 0.05
+      });
+      expect(Number(incomingTranslationLine.style.opacity)).toBe(0.72);
+      flush();
+      flush();
+      const event = new window.Event("transitionend", { bubbles: true });
+      Object.defineProperty(event, "propertyName", { value: "transform" });
+      track.dispatchEvent(event);
+
+      expect(Number(next.style.opacity)).toBe(0.72);
     } finally {
       dom.window.close();
     }
