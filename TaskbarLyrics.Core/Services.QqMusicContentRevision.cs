@@ -9,6 +9,6 @@ internal static class QqMusicContentRevision
 
     internal static bool NeedsRefresh(LyricProviderId provider, LyricPayloadFormat format,
         IReadOnlyDictionary<string, string> diagnostics) =>
-        provider == KnownLyricProviders.QQMusic && format is LyricPayloadFormat.Lrc or LyricPayloadFormat.Qrc &&
+        KnownLyricProviders.IsQqMusic(provider) && format is LyricPayloadFormat.Lrc or LyricPayloadFormat.Qrc &&
         (!diagnostics.TryGetValue(DiagnosticKey, out var revision) || revision != Current);
 }

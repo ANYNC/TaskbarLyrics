@@ -89,20 +89,13 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
         ILyricPipelineCache cache,
         IResolvedLyricCache? resolvedLyricCache = null)
     {
-        var sources = new ILyricSource[]
-        {
-            new QqMusicLyricSource(),
-            new KugouLyricSource(),
-            new NeteaseLyricSource(),
-            new LrcLibLyricSource()
-        };
         var minimumMatchScore = settings.GetLyricMatchScoreThreshold();
         var immediateAcceptanceScore = settings.GetLyricMatchPreferredScoreThreshold();
         var localProvider = settings.EnableLocalLyrics && settings.LocalMusicFolders.Count > 0
             ? new LocalLyricProvider(settings.LocalMusicFolders, minimumMatchScore, immediateAcceptanceScore)
             : null;
         return new LyricResolutionCoordinator(
-            sources,
+            CreateOnlineLyricSources(),
             [new LyricifyPayloadDecoder()],
             [new LyricifyPayloadParser()],
             cache,
@@ -115,28 +108,22 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
 
     public LyricDiagnosticRunner CreateLyricDiagnosticRunner() =>
         new(
-            [
-                new QqMusicLyricSource(),
-                new KugouLyricSource(),
-                new NeteaseLyricSource(),
-                new LrcLibLyricSource()
-            ],
+            CreateOnlineLyricSources(),
             [new LyricifyPayloadDecoder()],
             [new LyricifyPayloadParser()]);
 
     public LyricDiagnosticRunner CreateLyricDiagnosticRunner(AppSettings settings) =>
         new(
-            [
-                new QqMusicLyricSource(),
-                new KugouLyricSource(),
-                new NeteaseLyricSource(),
-                new LrcLibLyricSource()
-            ],
+            CreateOnlineLyricSources(),
             [new LyricifyPayloadDecoder()],
             [new LyricifyPayloadParser()],
             sourceSelectionResolver: track => settings.GetLyricSourceSelection(track.SourceApp),
             minimumAcceptedMatchScore: settings.GetLyricMatchScoreThreshold(),
             immediateAcceptanceScore: settings.GetLyricMatchPreferredScoreThreshold());
+
+    private static ILyricSource[] CreateOnlineLyricSources() =>
+        [new QqMusicLyricSource(), new QqMusicV2LyricSource(), new KugouLyricSource(),
+         new NeteaseLyricSource(), new LrcLibLyricSource()];
 
     public async ValueTask<ResolvedLyricCacheStoreResult> RememberResolvedLyricsAsync(
         TrackInfo track,

@@ -946,21 +946,37 @@ public sealed class PlayerSourceSettings
 
     public static List<LyricProviderPreference> CreateDefaultLyricProviders(string? sourceApp = null) =>
         KnownLyricProviders.OnlineTrustOrder
-            .OrderBy(provider => provider != KnownLyricProviders.LrcLib &&
+            .OrderBy(provider => provider != KnownLyricProviders.LrcLib && provider != KnownLyricProviders.QQMusicV2 &&
                 string.Equals(provider.Value, sourceApp, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
             .Select(provider => new LyricProviderPreference(provider.Value, true)).ToList();
 
     public static bool IsValidLyricProviders(IReadOnlyList<LyricProviderPreference>? providers) =>
-        providers is not null && providers.Count == KnownLyricProviders.OnlineTrustOrder.Count &&
+        providers is not null && providers.Count == KnownLyricProviders.OnlineTrustOrder.Count && HasValidProviderIds(providers);
+
+    private static bool HasValidProviderIds(IReadOnlyList<LyricProviderPreference> providers) =>
         providers.All(item => item is not null && KnownLyricProviders.OnlineTrustOrder.Any(
             known => string.Equals(known.Value, item.ProviderId, StringComparison.Ordinal))) &&
         providers.Select(item => item.ProviderId).Distinct(StringComparer.Ordinal).Count() == providers.Count;
 
     public static List<LyricProviderPreference> NormalizeLyricProviders(
-        IReadOnlyList<LyricProviderPreference>? providers, string? sourceApp = null) =>
-        IsValidLyricProviders(providers)
-            ? providers!.Select(item => item with { }).ToList()
-            : CreateDefaultLyricProviders(sourceApp);
+        IReadOnlyList<LyricProviderPreference>? providers, string? sourceApp = null)
+    {
+        if (IsValidLyricProviders(providers))
+        {
+            return providers!.ToList();
+        }
+
+        if (providers is not null && providers.Count == KnownLyricProviders.OnlineTrustOrder.Count - 1 &&
+            HasValidProviderIds(providers) && providers.All(item => item.ProviderId != KnownLyricProviders.QQMusicV2.Value))
+        {
+            var migrated = providers.ToList();
+            var qqIndex = migrated.FindIndex(item => item.ProviderId == KnownLyricProviders.QQMusic.Value);
+            migrated.Insert(qqIndex + 1, new(KnownLyricProviders.QQMusicV2.Value, migrated[qqIndex].Enabled));
+            return migrated;
+        }
+
+        return CreateDefaultLyricProviders(sourceApp);
+    }
 
     public PlayerSourceSettings Clone()
     {

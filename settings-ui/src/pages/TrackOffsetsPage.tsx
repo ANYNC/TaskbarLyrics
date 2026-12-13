@@ -40,6 +40,7 @@ import {
   formatPlayerOffset,
   formatTrackDuration,
   formatTrackOffsetDate,
+  lyricProviderDisplayName,
   sourceDisplayName,
 } from "@/lib/sourceCatalog";
 import type { TrackOffsetEntry, TrackOffsetKey } from "@/lib/types";
@@ -104,11 +105,11 @@ export function TrackOffsetsPage() {
 
   const sourceFilterOptions = useMemo(() => {
     const unique = [...new Set(trackOffsetEntries.lyricSources.filter(Boolean))].sort((a, b) =>
-      sourceDisplayName(a).localeCompare(sourceDisplayName(b), getLocale())
+      lyricProviderDisplayName(a).localeCompare(lyricProviderDisplayName(b), getLocale())
     );
     return [
       { value: "All", label: t("UI_AllLyricSources") },
-      ...unique.map((src) => ({ value: src, label: sourceDisplayName(src) })),
+      ...unique.map((src) => ({ value: src, label: lyricProviderDisplayName(src) })),
     ];
   }, [trackOffsetEntries.lyricSources]);
 
@@ -145,7 +146,7 @@ export function TrackOffsetsPage() {
   const currentBadgeLabel = !currentTrackOffset
     ? t("UI_WaitingForPlayback")
     : currentReady
-      ? sourceDisplayName(currentTrackOffset.lyricSource)
+      ? lyricProviderDisplayName(currentTrackOffset.lyricSource)
       : t("UI_SearchingForLyrics_7");
 
   const playerOffset = Number(currentTrackOffset?.playerOffsetMilliseconds) || 0;
@@ -214,7 +215,7 @@ export function TrackOffsetsPage() {
                     {sourceDisplayName(currentTrackOffset.sourceApp)}
                   </span>
                   <span className="inline-flex min-h-[22px] items-center rounded-full border border-border bg-secondary px-2 text-[10px] font-semibold text-secondary-foreground">
-                    {t("UI_LyricSource")} {sourceDisplayName(currentTrackOffset.lyricSource)}
+                    {t("UI_LyricSource")} {lyricProviderDisplayName(currentTrackOffset.lyricSource)}
                   </span>
                 </div>
               </div>
@@ -538,7 +539,7 @@ function TrackOffsetRow({
         </div>
 
         <span className="truncate text-[10px] text-muted-foreground">
-          {sourceDisplayName(entry.lyricSource)}
+          {lyricProviderDisplayName(entry.lyricSource)}
         </span>
 
         <span className="text-[11px] font-semibold">{formatPlayerOffset(offset)}</span>

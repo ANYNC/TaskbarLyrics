@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using TaskbarLyrics.Core.Models;
 using TaskbarLyrics.Core.Services;
 using Xunit;
@@ -69,6 +70,89 @@ public sealed class QqMusicRecoveryTests
         var exception = await Assert.ThrowsAsync<QqMusicApiException>(() =>
             source.SearchAsync(Plan("OtherPlayer", null)));
         Assert.Equal(transient, LyricTransientFailurePolicy.IsTransient(exception));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BothQqSourcesCanResolveLyricsWhenTheOtherSearchFails(bool legacyFails)
+    {
+        using var legacy = new QqMusicLyricSource(new QqMusicApiClient(() => new HttpClient(new Handler((request, _) =>
+        {
+            Assert.Equal("c.y.qq.com", request.RequestUri!.Host);
+            if (request.RequestUri.AbsolutePath.EndsWith("lyric_download.fcg", StringComparison.Ordinal))
+            {
+                return Task.FromResult(Response(Fixture("qq-lyric-download.xml")));
+            }
+
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.EndsWith("search_for_qq_cp", request.RequestUri.AbsolutePath, StringComparison.Ordinal);
+            return Task.FromResult(legacyFails ? new HttpResponseMessage(HttpStatusCode.InternalServerError) : Response("""
+                {"code":0,"data":{"song":{"list":[{"songid":295618479,"songmid":"003WkhSf2FOUwq",
+                  "songname":"嘘月","singer":[{"name":"ヨルシカ"}],"albumname":"創作","interval":290}]}}}
+                """));
+        }))));
+        using var v2 = new QqMusicV2LyricSource(new QqMusicV2ApiClient(() => new HttpClient(new Handler(async (request, token) =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            if (request.RequestUri!.AbsolutePath.EndsWith("lyric_download.fcg", StringComparison.Ordinal))
+            {
+                Assert.Equal("c.y.qq.com", request.RequestUri.Host);
+                return Response(Fixture("qq-lyric-download.xml"));
+            }
+
+            Assert.Equal("https://u.y.qq.com/cgi-bin/musicu.fcg", request.RequestUri.AbsoluteUri);
+            Assert.Equal("https://y.qq.com", Assert.Single(request.Headers.GetValues("Origin")));
+            Assert.Equal("application/json", request.Content!.Headers.ContentType!.MediaType);
+            using var json = JsonDocument.Parse(await request.Content.ReadAsStringAsync(token));
+            var search = json.RootElement.GetProperty("req_0");
+            Assert.Equal("music.adaptor.SearchAdaptor", search.GetProperty("module").GetString());
+            Assert.Equal("do_search_v2", search.GetProperty("method").GetString());
+            Assert.Equal("嘘月 ヨルシカ", search.GetProperty("param").GetProperty("query").GetString());
+            return Response(legacyFails ? """
+                {"code":0,"req_0":{"code":0,"data":{"body":{"item_song":{"items":[{"id":295618479,
+                  "mid":"003WkhSf2FOUwq","title":"嘘月","singer":[{"name":"ヨルシカ"}],
+                  "album":{"name":"創作"},"interval":290}]}}}}}
+                """ : """{"code":0,"req_0":{"code":2001}}""");
+        }))));
+        var providers = new[] { legacy.ProviderId, v2.ProviderId };
+        using var runner = new LyricDiagnosticRunner(
+            [legacy, v2], [new LyricifyPayloadDecoder()], [new LyricifyPayloadParser()],
+            trustPolicy: new LyricProviderTrustPolicy(providers, providers));
+
+        var report = await runner.RunAsync(
+            new TrackInfo("track", "嘘月", "ヨルシカ", "創作", "OtherPlayer", TimeSpan.FromSeconds(290)));
+
+        var failed = legacyFails ? legacy.ProviderId : v2.ProviderId;
+        var successful = legacyFails ? v2.ProviderId : legacy.ProviderId;
+        Assert.Equal(2, report.Providers.Count);
+        Assert.Equal(LyricSourceTerminalState.Failed,
+            Assert.Single(report.Providers, provider => provider.ProviderId == failed.Value).State);
+        Assert.Equal(successful.Value, report.Selection?.ProviderId);
+        Assert.Equal(LyricPayloadFormat.Qrc, report.Selection?.Format);
+    }
+
+    [Fact]
+    public async Task QqV2KeepsItsProviderIdWhenDirectSongIdFallsBackToLrc()
+    {
+        using var source = new QqMusicV2LyricSource(new QqMusicV2ApiClient(() => new HttpClient(new Handler((request, _) =>
+        {
+            var body = request.RequestUri!.AbsolutePath switch
+            {
+                "/qqmusic/fcgi-bin/lyric_download.fcg" => "<content><![CDATA[]]></content>",
+                "/v8/fcg-bin/fcg_play_single_song.fcg" => Detail("739120", Mid),
+                "/lyric/fcgi-bin/fcg_query_lyric_new.fcg" => Legacy("[00:01.00]LRC fallback"),
+                _ => throw new InvalidOperationException("A numeric QQ song ID must skip keyword search.")
+            };
+            return Task.FromResult(Response(body));
+        }))));
+
+        var candidate = Assert.Single(await source.SearchAsync(Plan("QQMusic", "739120")));
+        Assert.Equal(KnownLyricProviders.QQMusicV2, candidate.ProviderId);
+        Assert.Equal("direct-song-id", candidate.QueryVariantId);
+        var payload = Assert.IsType<RawLyricPayload>(await source.FetchAsync(candidate));
+        Assert.Equal(candidate.ProviderId, payload.ProviderId);
+        Assert.Equal(LyricPayloadFormat.Lrc, payload.Format);
     }
 
     [Theory]

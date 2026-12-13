@@ -8,8 +8,10 @@
       { id: "foobar2000", name: "foobar2000", adapter: "Foobar2000", settingKey: "enableFoobar2000", icon: "../../Assets/PlayerIcons/Foobar2000.png" },
       { id: "browser", name: window.taskbarLyricsI18n.t("UI_Browser"), adapter: "Browser", settingKey: "enableBrowser", icon: "../../Assets/PlayerIcons/Browser.png" }
     ];
+    const qqLyricSearchDomains = new Map([["qqmusic", "c.y.qq.com"], ["qqmusicv2", "u.y.qq.com"]]);
     const lyricProviderDefaults = [
-      { providerId: "QQMusic", name: window.taskbarLyricsI18n.t("UI_QQMusic") },
+      { providerId: "QQMusic", name: lyricProviderDisplayName("QQMusic") },
+      { providerId: "QQMusicV2", name: lyricProviderDisplayName("QQMusicV2") },
       { providerId: "Kugou", name: window.taskbarLyricsI18n.t("UI_KugouMusic") },
       { providerId: "Netease", name: window.taskbarLyricsI18n.t("UI_NetEaseCloudMusic") },
       { providerId: "LRCLIB", name: "LRCLIB" }
@@ -399,6 +401,11 @@
       return source || window.taskbarLyricsI18n.t("UI_UnknownSource");
     }
 
+    function lyricProviderDisplayName(source, fallback) {
+      const domain = qqLyricSearchDomains.get(String(source ?? "").toLowerCase());
+      return domain ? window.taskbarLyricsI18n.t("UI_QQMusic") + " (" + domain + ")" : fallback ?? sourceDisplayName(source);
+    }
+
     const formatTrackDuration = seconds => window.taskbarLyricsTrackOffsets.formatDuration(seconds);
 
     function formatTrackOffsetDate(value) {
@@ -427,7 +434,7 @@
       }
 
       const ready = Boolean(current.lyricSourceReady);
-      badge.textContent = ready ? sourceDisplayName(current.lyricSource) : window.taskbarLyricsI18n.t("UI_SearchingForLyrics_7");
+      badge.textContent = ready ? lyricProviderDisplayName(current.lyricSource) : window.taskbarLyricsI18n.t("UI_SearchingForLyrics_7");
       if (!ready) {
         container.innerHTML = `<div class="track-offset-empty"><div><span class="spinner" aria-hidden="true"></span><strong>${escapeHtml(current.title || window.taskbarLyricsI18n.t("UI_CurrentTrack"))}</strong><small>${window.taskbarLyricsI18n.t("UI_TrackOffsetsBecomeAvailableOnceALyricSourceIs")}</small></div></div>`;
         return;
@@ -441,7 +448,7 @@
           <div class="current-track-identity">
             <strong title="${escapeHtml(current.title)}">${escapeHtml(current.title || window.taskbarLyricsI18n.t("UI_UnknownSong"))}</strong>
             <small title="${escapeHtml(current.artist)}">${escapeHtml(current.artist || window.taskbarLyricsI18n.t("UI_UnknownArtist"))} · ${formatTrackDuration(current.durationSeconds)}</small>
-            <div class="current-track-source"><span class="track-offset-badge">${escapeHtml(sourceDisplayName(current.sourceApp))}</span><span class="track-offset-badge">${window.taskbarLyricsI18n.t("UI_LyricSource")} ${escapeHtml(sourceDisplayName(current.lyricSource))}</span></div>
+            <div class="current-track-source"><span class="track-offset-badge">${escapeHtml(sourceDisplayName(current.sourceApp))}</span><span class="track-offset-badge">${window.taskbarLyricsI18n.t("UI_LyricSource")} ${escapeHtml(lyricProviderDisplayName(current.lyricSource))}</span></div>
           </div>
           <div class="current-track-controls">
             <div class="offset-summary">
@@ -498,7 +505,7 @@
           return `<div class="track-offset-item">
             <div class="track-offset-row">
               <div class="track-offset-song"><strong title="${escapeHtml(entry.title)}">${escapeHtml(entry.title || window.taskbarLyricsI18n.t("UI_UnknownSong"))}</strong><small title="${escapeHtml(entry.artist)}">${escapeHtml(entry.artist || window.taskbarLyricsI18n.t("UI_UnknownArtist"))} · ${escapeHtml(sourceDisplayName(entry.sourceApp))} · ${formatTrackDuration(entry.durationSeconds)}</small></div>
-              <span class="track-offset-meta">${escapeHtml(sourceDisplayName(entry.lyricSource))}</span>
+              <span class="track-offset-meta">${escapeHtml(lyricProviderDisplayName(entry.lyricSource))}</span>
               <span class="track-offset-value">${formatPlayerOffset(offset)}</span>
               <span class="track-offset-meta">${formatTrackOffsetDate(entry.updatedAtUtc)}</span>
               <div class="track-offset-actions">
@@ -923,7 +930,7 @@
         report?.immediateAcceptanceScore ?? state?.lyricMatchPreferredScoreThreshold,
         "admit"
       );
-      summary.innerHTML = `<span>${musicKind}</span><span>${window.taskbarLyricsI18n.t("UI_PreferredSource")}${escapeHtml(preferredProvider || window.taskbarLyricsI18n.t("UI_NotSpecified"))}</span><span>${escapeHtml(window.taskbarLyricsI18n.format("UI_LyricMatchThresholdSummary", reportThresholds.admit, reportThresholds.preferred))}</span>`;
+      summary.innerHTML = `<span>${musicKind}</span><span>${window.taskbarLyricsI18n.t("UI_PreferredSource")}${escapeHtml(lyricProviderDisplayName(preferredProvider, preferredProvider || window.taskbarLyricsI18n.t("UI_NotSpecified")))}</span><span>${escapeHtml(window.taskbarLyricsI18n.format("UI_LyricMatchThresholdSummary", reportThresholds.admit, reportThresholds.preferred))}</span>`;
       if (!providers.length) {
         container.innerHTML = `<div class="diagnostics-selection-empty"><strong>${window.taskbarLyricsI18n.t("UI_NoLyricSourceResultsReceived")}</strong><small>${window.taskbarLyricsI18n.t("UI_NoTerminalSourceStatusIsAvailableForThisRun")}</small></div>`;
         return;
@@ -931,7 +938,8 @@
 
       container.innerHTML = providers.map(provider => {
         const providerIdentifier = diagnosticRawIdentifier(provider?.providerId);
-        const providerId = diagnosticString(providerIdentifier, window.taskbarLyricsI18n.t("UI_UnknownSource"));
+        const providerId = lyricProviderDisplayName(
+          providerIdentifier, diagnosticString(providerIdentifier, window.taskbarLyricsI18n.t("UI_UnknownSource")));
         const providerState = provider?.state ?? null;
         const providerStateClass = diagnosticProviderStateClass(providerState);
         const candidates = Array.isArray(provider?.candidates) ? provider.candidates : [];
@@ -1005,7 +1013,7 @@
       const diagnosticsMarkup = diagnostics.length
         ? `<div class="diagnostics-selection-meta">${diagnostics.map(([key, value]) => `<span>${escapeHtml(key)}：<code>${escapeHtml(value)}</code></span>`).join("")}</div>`
         : "";
-      container.innerHTML = `<div class="diagnostics-selection-card is-selected"><div class="diagnostics-selection-title"><strong>${escapeHtml(diagnosticString(selection.providerId, window.taskbarLyricsI18n.t("UI_UnknownSource")))}</strong><span class="diagnostics-badge" data-state="selected">${window.taskbarLyricsI18n.t("UI_Selected")}</span></div><div class="diagnostics-selection-meta"><span>${window.taskbarLyricsI18n.t("UI_CandidateID")}<code>${escapeHtml(diagnosticString(selection.candidateId))}</code></span><span>${window.taskbarLyricsI18n.t("UI_Acquisition")}${escapeHtml(diagnosticString(selection.acquisition))}</span><span>${window.taskbarLyricsI18n.t("UI_Format")}${escapeHtml(diagnosticString(selection.format))}</span><span>${window.taskbarLyricsI18n.t("UI_Timing")}${escapeHtml(diagnosticString(selection.timingKind))} / ${escapeHtml(diagnosticString(selection.timingProvenance))}</span><span>${window.taskbarLyricsI18n.t("UI_LyricLines_13")}${escapeHtml(diagnosticString(selection.lineCount, "0"))}</span></div>${diagnosticsMarkup}</div>`;
+      container.innerHTML = `<div class="diagnostics-selection-card is-selected"><div class="diagnostics-selection-title"><strong>${escapeHtml(lyricProviderDisplayName(selection.providerId, diagnosticString(selection.providerId, window.taskbarLyricsI18n.t("UI_UnknownSource"))))}</strong><span class="diagnostics-badge" data-state="selected">${window.taskbarLyricsI18n.t("UI_Selected")}</span></div><div class="diagnostics-selection-meta"><span>${window.taskbarLyricsI18n.t("UI_CandidateID")}<code>${escapeHtml(diagnosticString(selection.candidateId))}</code></span><span>${window.taskbarLyricsI18n.t("UI_Acquisition")}${escapeHtml(diagnosticString(selection.acquisition))}</span><span>${window.taskbarLyricsI18n.t("UI_Format")}${escapeHtml(diagnosticString(selection.format))}</span><span>${window.taskbarLyricsI18n.t("UI_Timing")}${escapeHtml(diagnosticString(selection.timingKind))} / ${escapeHtml(diagnosticString(selection.timingProvenance))}</span><span>${window.taskbarLyricsI18n.t("UI_LyricLines_13")}${escapeHtml(diagnosticString(selection.lineCount, "0"))}</span></div>${diagnosticsMarkup}</div>`;
     }
 
     function renderLyricDiagnosticsState(applyOnly = false) {
@@ -1165,10 +1173,10 @@
       trackOffsetData.totalCount = Number(payload.totalCount) || 0;
       trackOffsetData.unfilteredCount = Number(payload.unfilteredCount) || 0;
       const sources = [...new Set((payload.lyricSources ?? []).filter(Boolean))]
-        .sort((a, b) => sourceDisplayName(a).localeCompare(sourceDisplayName(b), window.taskbarLyricsI18n.locale));
+        .sort((a, b) => lyricProviderDisplayName(a).localeCompare(lyricProviderDisplayName(b), window.taskbarLyricsI18n.locale));
       selectOptions.trackOffsetSourceFilter = [
         { value: "All", label: window.taskbarLyricsI18n.t("UI_AllLyricSources") },
-        ...sources.map(source => ({ value: source, label: sourceDisplayName(source) }))
+        ...sources.map(source => ({ value: source, label: lyricProviderDisplayName(source) }))
       ];
       if (state && !selectOptions.trackOffsetSourceFilter.some(option => option.value === state.trackOffsetSourceFilter)) {
         state.trackOffsetSourceFilter = "All";
@@ -1310,15 +1318,22 @@
     }
 
     function normalizeLyricProviders(items, sourceApp) {
-      if (!Array.isArray(items) || items.length !== lyricProviderDefaults.length ||
-          new Set(items.map(item => item?.providerId)).size !== lyricProviderDefaults.length ||
-          items.some(item => !lyricProviderDefaults.some(known => known.providerId === item?.providerId))) {
-        const officialProvider = ["QQMusic", "Netease", "Kugou"].includes(sourceApp) ? sourceApp : undefined;
-        return [...lyricProviderDefaults]
-          .sort((a, b) => Number(b.providerId === officialProvider) - Number(a.providerId === officialProvider))
-          .map(item => ({ providerId: item.providerId, enabled: true }));
+      if (Array.isArray(items)) {
+        const ids = new Set(items.map(item => item?.providerId));
+        if (ids.size === items.length && lyricProviderDefaults.filter(item => ids.has(item.providerId)).length === ids.size) {
+          const normalized = items.map(item => ({ providerId: item.providerId, enabled: item.enabled === true }));
+          if (ids.size === lyricProviderDefaults.length) return normalized;
+          if (ids.size === lyricProviderDefaults.length - 1 && !ids.has("QQMusicV2")) {
+            const qqIndex = normalized.findIndex(item => item.providerId === "QQMusic");
+            normalized.splice(qqIndex + 1, 0, { providerId: "QQMusicV2", enabled: normalized[qqIndex].enabled });
+            return normalized;
+          }
+        }
       }
-      return items.map(item => ({ providerId: item.providerId, enabled: item.enabled === true }));
+      const officialProvider = ["QQMusic", "Netease", "Kugou"].includes(sourceApp) ? sourceApp : undefined;
+      return [...lyricProviderDefaults]
+        .sort((a, b) => Number(b.providerId === officialProvider) - Number(a.providerId === officialProvider))
+        .map(item => ({ providerId: item.providerId, enabled: true }));
     }
 
     function currentLyricProviders() {

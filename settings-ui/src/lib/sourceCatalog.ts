@@ -20,6 +20,11 @@ export interface LyricProviderMeta {
   name: string;
 }
 
+const qqLyricSearchDomains = new Map([
+  ["qqmusic", "c.y.qq.com"],
+  ["qqmusicv2", "u.y.qq.com"],
+]);
+
 export function getSourceCatalogDefaults(): Array<{
   id: string;
   name: string;
@@ -89,7 +94,8 @@ export function getSourceCatalogDefaults(): Array<{
 
 export function getLyricProviderDefaults(): LyricProviderMeta[] {
   return [
-    { providerId: "QQMusic", name: t("UI_QQMusic") },
+    { providerId: "QQMusic", name: lyricProviderDisplayName("QQMusic") },
+    { providerId: "QQMusicV2", name: lyricProviderDisplayName("QQMusicV2") },
     { providerId: "Kugou", name: t("UI_KugouMusic") },
     { providerId: "Netease", name: t("UI_NetEaseCloudMusic") },
     { providerId: "LRCLIB", name: "LRCLIB" },
@@ -101,21 +107,23 @@ export function normalizeLyricProviders(
   sourceApp?: string
 ): LyricProviderPreference[] {
   const defaults = getLyricProviderDefaults();
-  if (
-    !Array.isArray(items) ||
-    items.length !== defaults.length ||
-    new Set(items.map((item) => item?.providerId)).size !== defaults.length ||
-    items.some((item) => !defaults.some((known) => known.providerId === item?.providerId))
-  ) {
-    const officialProvider =
-      sourceApp && ["QQMusic", "Netease", "Kugou"].includes(sourceApp) ? sourceApp : undefined;
-    return [...defaults]
-      .sort(
-        (a, b) => Number(b.providerId === officialProvider) - Number(a.providerId === officialProvider)
-      )
-      .map((item) => ({ providerId: item.providerId, enabled: true }));
+  if (Array.isArray(items)) {
+    const ids = new Set(items.map((item) => item?.providerId));
+    if (ids.size === items.length && defaults.filter((item) => ids.has(item.providerId)).length === ids.size) {
+      const normalized = items.map((item) => ({ providerId: item.providerId, enabled: item.enabled === true }));
+      if (ids.size === defaults.length) return normalized;
+      if (ids.size === defaults.length - 1 && !ids.has("QQMusicV2")) {
+        const qqIndex = normalized.findIndex((item) => item.providerId === "QQMusic");
+        normalized.splice(qqIndex + 1, 0, { providerId: "QQMusicV2", enabled: normalized[qqIndex].enabled });
+        return normalized;
+      }
+    }
   }
-  return items.map((item) => ({ providerId: item.providerId, enabled: item.enabled === true }));
+  const officialProvider =
+    sourceApp && ["QQMusic", "Netease", "Kugou"].includes(sourceApp) ? sourceApp : undefined;
+  return defaults
+    .sort((a, b) => Number(b.providerId === officialProvider) - Number(a.providerId === officialProvider))
+    .map((item) => ({ providerId: item.providerId, enabled: true }));
 }
 
 export function buildSourceCatalog(settings: SettingsState | null): SourceCatalogItem[] {
@@ -192,6 +200,11 @@ export function sourceDisplayName(source: unknown): string {
   if (known) return known.name;
   if (raw.toLowerCase() === "local") return t("UI_LocalLyrics");
   return raw || t("UI_UnknownSource");
+}
+
+export function lyricProviderDisplayName(source: unknown, fallback?: string): string {
+  const domain = qqLyricSearchDomains.get(String(source ?? "").toLowerCase());
+  return domain ? `${t("UI_QQMusic")} (${domain})` : fallback ?? sourceDisplayName(source);
 }
 
 export function getPlayerOffset(
