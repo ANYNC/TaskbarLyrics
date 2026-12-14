@@ -9,11 +9,11 @@ namespace TaskbarLyrics.App.Tests;
 public sealed class AppSettingsLyricProviderTests
 {
     [Theory]
-    [InlineData("QQMusic", "QQMusic,Kugou,Netease,LRCLIB")]
-    [InlineData("Netease", "Netease,QQMusic,Kugou,LRCLIB")]
-    [InlineData("Kugou", "Kugou,QQMusic,Netease,LRCLIB")]
-    [InlineData("Spotify", "QQMusic,Kugou,Netease,LRCLIB")]
-    [InlineData("Browser", "QQMusic,Kugou,Netease,LRCLIB")]
+    [InlineData("QQMusic", "QQMusic,QQMusicV2,Kugou,Netease,LRCLIB")]
+    [InlineData("Netease", "Netease,QQMusic,QQMusicV2,Kugou,LRCLIB")]
+    [InlineData("Kugou", "Kugou,QQMusic,QQMusicV2,Netease,LRCLIB")]
+    [InlineData("Spotify", "QQMusic,QQMusicV2,Kugou,Netease,LRCLIB")]
+    [InlineData("Browser", "QQMusic,QQMusicV2,Kugou,Netease,LRCLIB")]
     public void PlayerDefaultsPreferTheirOfficialSourceAndPreserveFallbackOrder(string source, string order)
     {
         var expected = order.Split(',');
@@ -246,6 +246,28 @@ public sealed class AppSettingsLyricProviderTests
     }
 
     [Fact]
+    public void OldProviderPreferencesKeepTheirOrderAndInitializeTheNewQqSource()
+    {
+        var settings = JsonSerializer.Deserialize<AppSettings>("""
+            {"PlayerSources":{"QQMusic":{"LyricProviders":[
+              {"ProviderId":"LRCLIB","Enabled":true},{"ProviderId":"Netease","Enabled":true},
+              {"ProviderId":"QQMusic","Enabled":false},{"ProviderId":"Kugou","Enabled":false}]}}}
+            """)!;
+        settings.NormalizePlayerSources();
+
+        var providers = settings.GetPlayerLyricProviders("QQMusic").ToList();
+        Assert.Equal(
+            [new("LRCLIB", true), new("Netease", true), new("QQMusic", false),
+             new("QQMusicV2", false), new("Kugou", false)],
+            providers);
+
+        providers[3] = providers[3] with { Enabled = true };
+        Assert.True(settings.SetPlayerLyricProviders("QQMusic", providers));
+        Assert.Equal([KnownLyricProviders.LrcLib, KnownLyricProviders.Netease, KnownLyricProviders.QQMusicV2],
+            settings.GetLyricSourceSelection("QQMusic").Order);
+    }
+
+    [Fact]
     public void OldSettingsKeepDefaultTrustOrderAndIndependentPlayerPreferences()
     {
         var settings = JsonSerializer.Deserialize<AppSettings>("""
@@ -266,7 +288,7 @@ public sealed class AppSettingsLyricProviderTests
         qqProviders.Reverse();
         qqProviders[1] = qqProviders[1] with { Enabled = false };
         Assert.True(settings.SetPlayerLyricProviders("QQMusic", qqProviders));
-        Assert.Equal(3, settings.GetLyricSourceSelection("QQMusic").Order.Count);
+        Assert.Equal(4, settings.GetLyricSourceSelection("QQMusic").Order.Count);
         Assert.Equal(KnownLyricProviders.LrcLib, settings.GetLyricSourceSelection("QQMusic").Order[0]);
         Assert.NotNull(settings.GetLyricSourceSelection("QQMusic").CacheContext);
         Assert.Equal(KnownLyricProviders.OnlineTrustOrder,
@@ -346,7 +368,7 @@ public sealed class AppSettingsLyricProviderTests
     public void WebMessageRejectsMalformedAndDuplicateProviderLists()
     {
         using var valid = JsonDocument.Parse("""
-            [{"providerId":"QQMusic","enabled":true},{"providerId":"Kugou","enabled":false},
+            [{"providerId":"QQMusic","enabled":true},{"providerId":"Kugou","enabled":false},{"providerId":"QQMusicV2","enabled":true},
              {"providerId":"Netease","enabled":true},{"providerId":"LRCLIB","enabled":true}]
             """);
         Assert.True(SettingsWebMessageRouter.TryParseLyricProviderPreferences(
@@ -354,7 +376,7 @@ public sealed class AppSettingsLyricProviderTests
         Assert.False(parsed[1].Enabled);
 
         using var duplicate = JsonDocument.Parse("""
-            [{"providerId":"QQMusic","enabled":true},{"providerId":"QQMusic","enabled":true},
+            [{"providerId":"QQMusic","enabled":true},{"providerId":"QQMusic","enabled":true},{"providerId":"QQMusicV2","enabled":true},
              {"providerId":"Netease","enabled":true},{"providerId":"LRCLIB","enabled":true}]
             """);
         Assert.False(SettingsWebMessageRouter.TryParseLyricProviderPreferences(
@@ -377,12 +399,13 @@ public sealed class AppSettingsLyricProviderTests
         Assert.Equal("Example.Player!Music", request.SourceAppUserModelId);
         Assert.Equal(string.Empty, request.IconDataUrl);
         Assert.True(request.Enabled);
-        Assert.Equal(4, request.LyricProviders.Count);
+        Assert.Equal(KnownLyricProviders.OnlineTrustOrder.Count, request.LyricProviders.Count);
 
         using var configured = JsonDocument.Parse("""
             {"sourceAppUserModelId":"Example.Player!Music","displayName":"示例播放器","enabled":false,
              "lyricProviders":[{"providerId":"Kugou","enabled":true},{"providerId":"QQMusic","enabled":true},
-                               {"providerId":"Netease","enabled":false},{"providerId":"LRCLIB","enabled":true}]}
+                               {"providerId":"Netease","enabled":false},{"providerId":"LRCLIB","enabled":true},
+                               {"providerId":"QQMusicV2","enabled":true}]}
             """);
         Assert.True(SettingsWebMessageRouter.TryParseCustomPlayerSourceAddRequest(configured.RootElement, out var configuredRequest));
         Assert.False(configuredRequest.Enabled);

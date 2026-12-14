@@ -100,6 +100,7 @@ public sealed class PlayerExtensionRegistryTests
                 Assert.Equal("favorite", favorite.Id);
                 Assert.Equal("kugouFavoriteShortcut", favorite.Shortcut?.SettingKey);
                 Assert.Equal("Ctrl+Alt+L", favorite.Shortcut?.DefaultValue);
+                Assert.True(favorite.Shortcut?.AddOnly);
             });
         var settings = new AppSettings();
         Assert.True(registry.TryUpdateSetting(settings, "kugouFavoriteShortcut", JsonSerializer.SerializeToElement("Ctrl+Alt+K")));
@@ -155,6 +156,40 @@ public sealed class PlayerExtensionRegistryTests
         Assert.False(controller.State.FavoritePending);
     }
 
+    [Fact]
+    public void QqMusicProfileAdvertisesOpenPlayerAndConfigurableFavorite()
+    {
+        var registry = AppCompositionRoot.BuiltInPlayerExtensions;
+        var adapter = Assert.IsType<QqMusicPlayerExtensionAdapter>(registry.Find("QQMusic"));
+        Assert.Same(adapter, registry.Find("qqmusic"));
+        var profile = Assert.Single(registry.Profiles, candidate => candidate.SettingsSourceId == "qqmusic");
+        Assert.Collection(profile.Capabilities,
+            open => Assert.Equal("openApp", open.Id),
+            favorite =>
+            {
+                Assert.Equal("favorite", favorite.Id);
+                Assert.Equal("qqMusicFavoriteShortcut", favorite.Shortcut?.SettingKey);
+                Assert.Equal("Ctrl+Alt+V", favorite.Shortcut?.DefaultValue);
+                Assert.True(favorite.Shortcut?.AddOnly);
+            });
+        Assert.NotNull(adapter.OpenApp);
+        Assert.Null(adapter.PlaybackOrder);
+        using var controller = new PlayerExtensionController(registry);
+        controller.Update(new(new TrackInfo("id", "Song", "Artist", "", "QQMusic", TimeSpan.Zero),
+            "QQMusic.exe", 1, PlaybackOrder.Sequential, true, true));
+        Assert.True(controller.State.ShowFavorite);
+        Assert.True(controller.State.CanOpenApp);
+        Assert.False(controller.State.PlaybackOrderSupported);
+        Assert.False(controller.State.CanChangeOrder);
+        Assert.False(controller.State.IsFavoriteReadOnly);
+        Assert.False(controller.State.CanToggleFavorite);
+        Assert.Equal(FavoriteStatus.Unknown, controller.State.Favorite);
+        var settings = new AppSettings();
+        Assert.True(registry.TryUpdateSetting(settings, "qqMusicFavoriteShortcut", JsonSerializer.SerializeToElement("")));
+        controller.Configure(settings);
+        Assert.True(controller.State.MissingFavoriteShortcut);
+    }
+
     private sealed class TestAdapter(Action create, IFavoriteCapability? favorite = null) : IPlayerExtensionAdapter
     {
         public string SourceApp => "Fake";
@@ -197,8 +232,7 @@ public sealed class PlayerExtensionRegistryTests
             return FavoriteStatus.Unknown;
         }
 
-        public Task<FavoriteStatus?> ReadConfirmationAsync(PlayerExtensionContext context, FavoriteStatus expected,
-            CancellationToken cancellationToken)
+        public Task<FavoriteStatus?> ReadConfirmationAsync(PlayerExtensionContext context, CancellationToken cancellationToken)
         {
             ConfirmationReads++;
             return Task.FromResult<FavoriteStatus?>(null);

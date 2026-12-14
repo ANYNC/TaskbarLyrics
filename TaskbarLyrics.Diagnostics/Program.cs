@@ -161,6 +161,7 @@ internal static class Program
         ILyricSource[] sources =
         [
             new QqMusicLyricSource(),
+            new QqMusicV2LyricSource(),
             new KugouLyricSource(),
             new NeteaseLyricSource(),
             new LrcLibLyricSource()

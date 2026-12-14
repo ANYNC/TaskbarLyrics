@@ -44,6 +44,15 @@ public sealed class LyricProviderTrustPolicy
 
     public IReadOnlyList<LyricProviderId> Order { get; }
 
-    public static LyricProviderTrustPolicy CreateDefault(IEnumerable<LyricProviderId> registeredProviders) =>
-        new(KnownLyricProviders.OnlineTrustOrder, registeredProviders);
+    public static LyricProviderTrustPolicy CreateDefault(IEnumerable<LyricProviderId> registeredProviders)
+    {
+        ArgumentNullException.ThrowIfNull(registeredProviders);
+        var registered = registeredProviders.ToArray();
+        var hasQqV2 = registered.Any(provider =>
+            string.Equals(provider.Value, KnownLyricProviders.QQMusicV2.Value, StringComparison.OrdinalIgnoreCase));
+        var order = hasQqV2
+            ? KnownLyricProviders.OnlineTrustOrder
+            : KnownLyricProviders.OnlineTrustOrder.Where(provider => provider != KnownLyricProviders.QQMusicV2);
+        return new LyricProviderTrustPolicy(order, registered);
+    }
 }

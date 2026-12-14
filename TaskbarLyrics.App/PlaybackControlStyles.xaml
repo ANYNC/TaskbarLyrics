@@ -54,6 +54,7 @@
                     </DataTrigger>
                     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.4"/></Trigger>
                     <Trigger Property="Tag" Value="pending"><Setter TargetName="ButtonSurface" Property="Opacity" Value="1"/></Trigger>
+                    <Trigger Property="Tag" Value="read-only"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.82"/></Trigger>
                 </ControlTemplate.Triggers>
             </ControlTemplate></Setter.Value></Setter>
         </Style>

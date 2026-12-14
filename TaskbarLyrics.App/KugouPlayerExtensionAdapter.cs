@@ -17,7 +17,7 @@ internal sealed class KugouPlayerExtensionAdapter : IPlayerExtensionAdapter
 
     public PlayerExtensionShortcut? FavoriteShortcut { get; } = new(
         "kugouFavoriteShortcut", DefaultFavoriteShortcut, "UI_KugouFavoriteRequirement",
-        settings => settings.KugouFavoriteShortcut, (settings, value) => settings.KugouFavoriteShortcut = value);
+        settings => settings.KugouFavoriteShortcut, (settings, value) => settings.KugouFavoriteShortcut = value, AddOnly: true);
 
     private sealed class OpenPlayer : IOpenPlayerCapability
     {
@@ -51,8 +51,7 @@ internal sealed class KugouPlayerExtensionAdapter : IPlayerExtensionAdapter
             return reading.Status;
         }
 
-        public async Task<FavoriteStatus?> ReadConfirmationAsync(PlayerExtensionContext context, FavoriteStatus expected,
-            CancellationToken cancellationToken)
+        public async Task<FavoriteStatus?> ReadConfirmationAsync(PlayerExtensionContext context, CancellationToken cancellationToken)
         {
             if (provider is null || context.NativeTrackId is not { } id || _commandAccount is not { } account) return null;
             var reading = await ReadIndexAsync(id, cancellationToken,
@@ -60,25 +59,23 @@ internal sealed class KugouPlayerExtensionAdapter : IPlayerExtensionAdapter
             cancellationToken.ThrowIfCancellationRequested();
             _hasCheckedConfirmation = true;
             if (reading.AccountId is { } actual && actual != account) return null;
-            if (reading.Status != expected) return reading.Status;
+            if (reading.Status != FavoriteStatus.Liked) return reading.Status;
 
-            var activeId = await provider.ReadCurrentKugouTrackIdAsync(context, cancellationToken);
-            if (activeId is null) return FavoriteStatus.Unknown;
-            return activeId == id ? reading.Status : null;
+            return await provider.IsCurrentKugouTrackAsync(context, cancellationToken) ? reading.Status : FavoriteStatus.Unknown;
         }
 
         public async Task<bool> ToggleAsync(PlayerExtensionContext context, FavoriteStatus expected,
             MediaHotkeyBinding? shortcut, CancellationToken cancellationToken)
         {
-            if (provider is null || context.NativeTrackId is not { } expectedTrackId || shortcut is not { } binding ||
+            if (provider is null || context.NativeTrackId is not { } expectedTrackId || shortcut is not { } binding || expected != FavoriteStatus.Liked ||
                 _observedAccount is not { } account) return false;
             var current = await ReadIndexAsync(expectedTrackId, cancellationToken, TimeSpan.Zero);
             if (current.Status == FavoriteStatus.Unknown || current.AccountId != account ||
-                await provider.ReadCurrentKugouTrackIdAsync(context, cancellationToken) != expectedTrackId) return false;
+                !await provider.IsCurrentKugouTrackAsync(context, cancellationToken)) return false;
             cancellationToken.ThrowIfCancellationRequested();
             _commandAccount = account;
             _hasCheckedConfirmation = false;
-            return current.Status == expected || PlayerFavoriteShortcutSender.TrySendFavoriteShortcut(binding);
+            return current.Status == FavoriteStatus.Liked || PlayerFavoriteShortcutSender.TrySendFavoriteShortcut(binding);
         }
 
         private Task<KugouFavoriteReading> ReadIndexAsync(uint id, CancellationToken cancellationToken, TimeSpan? maximumVerificationAge = null) =>

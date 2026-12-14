@@ -1566,6 +1566,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             NeteaseFavoriteShortcut = _settings.NeteaseFavoriteShortcut ?? NeteasePlayerExtension.DefaultFavoriteShortcut,
             NeteaseDefaultFavoriteShortcut = NeteasePlayerExtension.DefaultFavoriteShortcut,
             KugouFavoriteShortcut = _settings.KugouFavoriteShortcut ?? KugouPlayerExtensionAdapter.DefaultFavoriteShortcut,
+            QqMusicFavoriteShortcut = _settings.QqMusicFavoriteShortcut ?? QqMusicPlayerExtensionAdapter.DefaultFavoriteShortcut,
             ControlPanelTriggerLyrics = _settings.ControlPanelTriggerLyrics,
             EnableFloatingControlPanel = _settings.EnableFloatingControlPanel,
             ShowFloatingPlayerExtensions = _settings.ShowFloatingPlayerExtensions,
@@ -2706,6 +2707,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         target.NeteaseFavoriteShortcutEnabled = source.NeteaseFavoriteShortcutEnabled;
         target.NeteaseFavoriteShortcut = source.NeteaseFavoriteShortcut;
         target.KugouFavoriteShortcut = source.KugouFavoriteShortcut;
+        target.QqMusicFavoriteShortcut = source.QqMusicFavoriteShortcut;
         target.ControlPanelTriggerLyrics = source.ControlPanelTriggerLyrics;
         target.EnableFloatingControlPanel = source.EnableFloatingControlPanel;
         target.ShowFloatingPlayerExtensions = source.ShowFloatingPlayerExtensions;
@@ -2892,6 +2894,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         public bool NeteaseFavoriteShortcutEnabled { get; set; }
         public string NeteaseFavoriteShortcut { get; set; } = string.Empty;
         public string KugouFavoriteShortcut { get; set; } = string.Empty;
+        public string QqMusicFavoriteShortcut { get; set; } = string.Empty;
         public string NeteaseDefaultFavoriteShortcut { get; set; } = string.Empty;
         public bool ControlPanelTriggerLyrics { get; set; }
         public bool EnableFloatingControlPanel { get; set; }

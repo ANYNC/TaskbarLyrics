@@ -1,10 +1,8 @@
 using System.Globalization;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
-using SQLitePCL;
 
 namespace TaskbarLyrics.App;
 
@@ -12,7 +10,6 @@ internal readonly record struct KugouFavoriteReading(long? AccountId, FavoriteSt
 
 internal sealed class KugouFavoriteIndex(string profileDirectory, TimeProvider? timeProvider = null)
 {
-    private const int MaximumDatabaseBytes = 32 * 1024 * 1024;
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
     private const FileShare ReadSharing = FileShare.ReadWrite | FileShare.Delete;
     private readonly string _settingsPath = Path.Combine(profileDirectory, "KuGou.ini");
@@ -50,7 +47,7 @@ internal sealed class KugouFavoriteIndex(string profileDirectory, TimeProvider? 
 
                 account = ReadAccount(_settingsPath);
                 if (cached is not null && cached.AccountId != account) Volatile.Write(ref _snapshot, null);
-                if (account is { } userId && database.Length is >= 512 and <= MaximumDatabaseBytes)
+                if (account is { } userId && database.Length is >= 512 and <= PlayerPlaylistSnapshot.MaximumDatabaseBytes)
                 {
                     var index = ReadIndex(userId, (int)database.Length, cached, cancellationToken);
                     var accountAfterRead = ReadAccount(_settingsPath);
@@ -91,8 +88,11 @@ internal sealed class KugouFavoriteIndex(string profileDirectory, TimeProvider? 
             cancellationToken.ThrowIfCancellationRequested();
             if (stream.Length != length) return null;
             var fingerprint = SHA256.HashData(bytes);
-            return KugouPlaylistDatabase.TryDecode(bytes, cancellationToken)
-                ? ReadPlaylist(bytes, account, fingerprint, cancellationToken) : null;
+            if (!KugouPlaylistDatabase.TryDecode(bytes, cancellationToken)) return null;
+
+            var songs = PlayerPlaylistSnapshot.ReadDecoded(bytes,
+                connection => ReadPlaylist(connection, account, cancellationToken));
+            return songs is not null ? new(fingerprint, songs) : null;
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
@@ -142,57 +142,43 @@ internal sealed class KugouFavoriteIndex(string profileDirectory, TimeProvider? 
         return account;
     }
 
-    private static PlaylistIndex? ReadPlaylist(byte[] snapshot, long account, byte[] fingerprint, CancellationToken cancellationToken)
+    private static HashSet<uint>? ReadPlaylist(SqliteConnection connection, long account, CancellationToken cancellationToken)
     {
-        var pinned = GCHandle.Alloc(snapshot, GCHandleType.Pinned);
-        try
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT CloudListID FROM CloudListTable
+            WHERE UserID = $account AND CloudListType = 1 AND ServerListType = 1
+              AND CloudListName IN ('我喜欢', '我喜歡');
+            """;
+        command.Parameters.AddWithValue("$account", account);
+
+        long listId;
+        using (var reader = command.ExecuteReader())
         {
-            using var connection = new SqliteConnection("Data Source=:memory:;Pooling=False");
-            connection.Open();
-            var handle = connection.Handle!;
-            var result = raw.sqlite3_deserialize(handle, "main", pinned.AddrOfPinnedObject(), snapshot.Length, snapshot.Length,
-                raw.SQLITE_DESERIALIZE_READONLY);
-            SqliteException.ThrowExceptionForRC(result, handle);
-
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;";
-            command.ExecuteNonQuery();
-            command.CommandText = """
-                SELECT CloudListID FROM CloudListTable
-                WHERE UserID = $account AND CloudListType = 1 AND ServerListType = 1
-                  AND CloudListName IN ('我喜欢', '我喜歡');
-                """;
-            command.Parameters.AddWithValue("$account", account);
-
-            long listId;
-            using (var reader = command.ExecuteReader())
-            {
-                if (!reader.Read() || reader.GetValue(0) is not long id || id <= 0 || reader.Read())
-                    return null;
-                listId = id;
-            }
-
-            var tableName = "CloudList_" + listId.ToString(CultureInfo.InvariantCulture);
-            command.Parameters.Clear();
-            command.CommandText = "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=$table;";
-            command.Parameters.AddWithValue("$table", tableName);
-            if (command.ExecuteScalar() is null) return null;
-
-            command.Parameters.Clear();
-            command.CommandText = $"PRAGMA quick_check('{tableName}');";
-            if (!Equals(command.ExecuteScalar(), "ok")) return null;
-
-            command.CommandText = $"SELECT MixSongID FROM \"{tableName}\" WHERE MixSongID BETWEEN 1 AND 4294967295;";
-            using var songs = command.ExecuteReader();
-            var ids = new HashSet<uint>();
-            while (songs.Read())
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (songs.GetValue(0) is long id) ids.Add((uint)id);
-            }
-            return new(fingerprint, ids);
+            if (!reader.Read() || reader.GetValue(0) is not long id || id <= 0 || reader.Read())
+                return null;
+            listId = id;
         }
-        finally { pinned.Free(); }
+
+        var tableName = "CloudList_" + listId.ToString(CultureInfo.InvariantCulture);
+        command.Parameters.Clear();
+        command.CommandText = "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=$table;";
+        command.Parameters.AddWithValue("$table", tableName);
+        if (command.ExecuteScalar() is null) return null;
+
+        command.Parameters.Clear();
+        command.CommandText = $"PRAGMA quick_check('{tableName}');";
+        if (!Equals(command.ExecuteScalar(), "ok")) return null;
+
+        command.CommandText = $"SELECT MixSongID FROM \"{tableName}\" WHERE MixSongID BETWEEN 1 AND 4294967295;";
+        using var songs = command.ExecuteReader();
+        var ids = new HashSet<uint>();
+        while (songs.Read())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (songs.GetValue(0) is long id) ids.Add((uint)id);
+        }
+        return ids;
     }
 
     private sealed record PlaylistIndex(byte[] Fingerprint, HashSet<uint> SongIds);

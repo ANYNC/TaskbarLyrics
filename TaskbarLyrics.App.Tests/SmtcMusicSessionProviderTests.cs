@@ -15,6 +15,33 @@ public sealed class SmtcMusicSessionProviderTests
         Assert.False(provider.CanUseSource(source));
         Assert.Equal(string.Empty, SmtcMusicSessionProvider.NormalizeSource(source));
     }
+
+    [Theory]
+    [InlineData("firefox.exe")]
+    [InlineData("308046B0AF4A39CB")]
+    [InlineData("e7cf176e110c211b")]
+    public void FirefoxSessionsFollowTheBrowserCard(string source)
+    {
+        using var provider = new SmtcMusicSessionProvider();
+        Assert.Equal("Browser", SmtcMusicSessionProvider.NormalizeSource(source));
+        Assert.False(provider.CanUseSource(source));
+
+        provider.SetRecognitionOrder(["Browser"], ["Browser"]);
+        Assert.True(provider.CanUseSource(source));
+
+        provider.SetRecognitionOrder(["Browser"], []);
+        Assert.False(provider.CanUseSource(source));
+    }
+
+    [Fact]
+    public void UnrecognizedHexSessionIdRemainsEligibleAsAGenericSource()
+    {
+        const string source = "B6108214D87AC53F";
+        using var provider = new SmtcMusicSessionProvider();
+        Assert.Equal(source, SmtcMusicSessionProvider.NormalizeSource(source));
+        Assert.True(provider.CanUseSource(source));
+    }
+
     [Fact]
     public void ApplyLatestPlaybackStateWhenPauseArrivesAfterSnapshotCaptureUsesPausedState()
     {

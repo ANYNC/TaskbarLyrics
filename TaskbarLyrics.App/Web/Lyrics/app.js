@@ -69,7 +69,6 @@ let isPlaybackPlaying = false;
 let wordScanFreezeState = null;
 let wordScanResumeCatchUpState = null;
 let secondaryIsTranslation = false;
-let secondaryOpacity = 0.72;
 let lastLineProgress = Number.NaN;
 let lastCurrentLineIndex = -1;
 let lastTrackId = "";
@@ -87,6 +86,7 @@ function getActiveStandardTransitionDurationMs() {
 }
 const wordScanResumeCatchUpDurationMs = 180;
 const currentLineRestOpacity = 0.98;
+const secondaryLineRestOpacity = 0.72;
 const leavingLineOpacity = 0;
 const coverSwapDelayMs = 180;
 const coverSwitchMinVisibleMs = 420;
@@ -971,7 +971,7 @@ function setTranslationRowStyle(enabled) {
 function setIncomingTranslationPair(frame) {
   incomingTranslationLineEl.classList.toggle("translation-line", frame.showsTranslation);
   incomingTranslationLineEl.classList.toggle("next-line", !frame.showsTranslation);
-  incomingTranslationLineEl.style.opacity = frame.showsTranslation ? "" : getNextSecondaryOpacity(frame.progress).toFixed(3);
+  incomingTranslationLineEl.style.opacity = frame.showsTranslation ? "" : String(secondaryLineRestOpacity);
   setLineText(
     incomingTranslationOriginalLineEl,
     incomingTranslationOriginalTextEl,
@@ -997,19 +997,13 @@ function clearIncomingTranslationPair() {
   incomingTranslationLineEl.style.opacity = "";
 }
 
-function getNextSecondaryOpacity(progress) {
-  const target = 0.58 + ((1 - clamp01(progress)) * 0.16);
-  return secondaryOpacity + (target - secondaryOpacity) * 0.28;
-}
-
-function updateSecondaryOpacity(progress) {
+function updateSecondaryOpacity() {
   if (secondaryIsTranslation) {
     nextLineEl.style.opacity = "";
     return;
   }
 
-  secondaryOpacity = getNextSecondaryOpacity(progress);
-  nextLineEl.style.opacity = secondaryOpacity.toFixed(3);
+  nextLineEl.style.opacity = String(secondaryLineRestOpacity);
 }
 
 function easeOutCubic(t) {
@@ -1844,7 +1838,7 @@ function renderLyricsFrameContent(frame, allowWordScanSmoothing = true) {
   setCurrentLine(normalized.current);
   setWordScanProgress(normalized.wordScanProgress, allowWordScanSmoothing);
   setFrameSecondaryLine(normalized);
-  updateSecondaryOpacity(normalized.progress);
+  updateSecondaryOpacity();
   lastCurrentLineIndex = normalized.currentLineIndex >= 0
     ? normalized.currentLineIndex
     : -1;
@@ -1865,7 +1859,7 @@ function applyProgressPatch(frame) {
   const normalized = presentationApi.normalizeFrame(frame);
   setWordScanProgress(normalized.wordScanProgress);
   setFrameSecondaryLine(normalized);
-  updateSecondaryOpacity(normalized.progress);
+  updateSecondaryOpacity();
   lastCurrentLineIndex = normalized.currentLineIndex >= 0
     ? normalized.currentLineIndex
     : -1;
@@ -1995,7 +1989,7 @@ function cancelActiveTransition() {
   nextLineEl.style.removeProperty("transform");
   nextLineEl.style.removeProperty("--promotion-scale");
   setIncomingLine("");
-  incomingLineEl.style.opacity = secondaryOpacity.toFixed(3);
+  incomingLineEl.style.opacity = "";
   clearIncomingTranslationPair();
   void trackEl.offsetHeight;
   trackEl.classList.remove("no-anim");
@@ -2089,7 +2083,7 @@ function resetForTrackSwitch(
   } else {
     presentationCoordinator.setCurrentFrame(searchFrame);
     setSecondaryLine(" ");
-    updateSecondaryOpacity(0);
+    updateSecondaryOpacity();
     if (hasLyricFrame) {
       applyFrameAfterSearchTransition({
         current: safeCurrent,
@@ -2212,7 +2206,6 @@ function updateMetrics() {
 }
 
 function finalizeTransition(targetFrame) {
-  const incomingEndOpacity = Number.parseFloat(window.getComputedStyle(incomingLineEl).opacity || "0.72");
   trackSwitchSearchTransitionActive = false;
 
   // Freeze transitions while swapping layers to avoid visible "grow then shrink" rebound.
@@ -2239,14 +2232,11 @@ function finalizeTransition(targetFrame) {
   // Reset inline opacity channels while transitions are disabled; otherwise a brief flash can appear.
   currentLineEl.style.opacity = "";
   nextLineEl.style.opacity = "";
-  if (!targetFrame.showsTranslation) {
-    secondaryOpacity = Number.isFinite(incomingEndOpacity) ? incomingEndOpacity : 0.72;
-  }
   incomingLineEl.style.opacity = "";
   nextLineEl.style.fontSize = "";
   nextLineEl.style.removeProperty("transform");
   nextLineEl.style.removeProperty("--promotion-scale");
-  updateSecondaryOpacity(targetFrame.progress);
+  updateSecondaryOpacity();
   void trackEl.offsetHeight;
   trackEl.classList.remove("no-anim");
   presentationCoordinator.setCurrentFrame(targetFrame);
@@ -2302,7 +2292,7 @@ function finalizeTranslationPairTransition(targetFrame) {
   currentLineEl.style.opacity = "";
   nextLineEl.style.opacity = "";
   clearIncomingTranslationPair();
-  updateSecondaryOpacity(targetFrame.progress);
+  updateSecondaryOpacity();
   void trackEl.offsetHeight;
   trackEl.classList.remove("no-anim");
   presentationCoordinator.setCurrentFrame(targetFrame);
@@ -2406,7 +2396,7 @@ function startStandardTransition(targetFrame) {
   transitionWordScanProgress = targetFrame.wordScanProgress;
   const nextStyle = window.getComputedStyle(nextLineEl);
   const visibleNextOpacity = Number.parseFloat(nextStyle.opacity);
-  transitionBaseNextOpacity = Number.isFinite(visibleNextOpacity) ? clamp01(visibleNextOpacity) : secondaryOpacity;
+  transitionBaseNextOpacity = Number.isFinite(visibleNextOpacity) ? clamp01(visibleNextOpacity) : secondaryLineRestOpacity;
   const nextFontSize = Number.parseFloat(nextStyle.fontSize || "12");
   const currentFontSize = Number.parseFloat(window.getComputedStyle(currentLineEl).fontSize || "13");
   const promotionStartScale = !isSingleLine && currentFontSize > 0
@@ -2448,7 +2438,7 @@ function startStandardTransition(targetFrame) {
     nextLineEl.style.transform = "translateY(0px) scale(var(--promotion-scale))";
   }
   updateTransitionWordScanProgress(targetFrame.wordScanProgress, false);
-  incomingLineEl.style.opacity = targetFrame.showsTranslation ? "1" : secondaryOpacity.toFixed(3);
+  incomingLineEl.style.opacity = targetFrame.showsTranslation ? "1" : String(secondaryLineRestOpacity);
   void trackEl.offsetHeight;
   trackEl.classList.remove("no-anim");
 
@@ -2582,7 +2572,7 @@ setCurrentLine(displayedCurrent);
 setWordScanProgress(null);
 setSecondaryLine(displayedNext);
 setIncomingLine("");
-updateSecondaryOpacity(0);
+updateSecondaryOpacity();
 presentationCoordinator.setCurrentFrame(createPresentationFrame({
   current: displayedCurrent,
   next: displayedNext,

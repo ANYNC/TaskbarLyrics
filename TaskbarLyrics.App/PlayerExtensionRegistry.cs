@@ -19,11 +19,12 @@ internal interface IPlaybackOrderCapability
 
 internal interface IFavoriteCapability
 {
+    bool SupportsToggle => true;
     bool RequiresKnownStatus => false;
     bool TryPeek(PlayerExtensionContext context, out FavoriteStatus status);
     Task<FavoriteStatus> ReadAsync(PlayerExtensionContext context, CancellationToken cancellationToken);
     // A null result ends confirmation because the original command target has changed.
-    async Task<FavoriteStatus?> ReadConfirmationAsync(PlayerExtensionContext context, FavoriteStatus expected,
+    async Task<FavoriteStatus?> ReadConfirmationAsync(PlayerExtensionContext context,
         CancellationToken cancellationToken) => await ReadAsync(context, cancellationToken);
     Task<bool> ToggleAsync(PlayerExtensionContext context, FavoriteStatus expected, MediaHotkeyBinding? shortcut, CancellationToken cancellationToken);
 }
@@ -31,7 +32,8 @@ internal interface IFavoriteCapability
 internal sealed record PlayerExtensionSwitch(string Key, Func<AppSettings, bool> Read, Action<AppSettings, bool> Write);
 
 internal sealed record PlayerExtensionShortcut(
-    string Key, string DefaultValue, string HintKey, Func<AppSettings, string?> Read, Action<AppSettings, string> Write);
+    string Key, string DefaultValue, string HintKey, Func<AppSettings, string?> Read, Action<AppSettings, string> Write,
+    bool AddOnly = false);
 
 internal sealed record PlayerExtensionCapability<T>(
     Func<SmtcMusicSessionProvider?, T> Create, PlayerExtensionSwitch? Setting = null) where T : class;
@@ -46,7 +48,7 @@ internal interface IPlayerExtensionAdapter
     PlayerExtensionShortcut? FavoriteShortcut { get; }
 }
 
-internal sealed record PlayerExtensionShortcutProfile(string SettingKey, string DefaultValue, string HintKey);
+internal sealed record PlayerExtensionShortcutProfile(string SettingKey, string DefaultValue, string HintKey, bool AddOnly);
 internal sealed record PlayerExtensionCapabilityProfile(string Id, string? SettingKey, PlayerExtensionShortcutProfile? Shortcut = null);
 internal sealed record PlayerExtensionProfile(string SourceApp, string SettingsSourceId, IReadOnlyList<PlayerExtensionCapabilityProfile> Capabilities);
 
@@ -117,7 +119,8 @@ internal sealed class PlayerExtensionRegistry
                     shortcut.Write(settings, PlayerFavoriteShortcut.Format(binding));
             });
 
-        capabilities.Add(new(id, setting?.Key, shortcut is null ? null : new(shortcut.Key, shortcut.DefaultValue, shortcut.HintKey)));
+        capabilities.Add(new(id, setting?.Key, shortcut is null ? null :
+            new(shortcut.Key, shortcut.DefaultValue, shortcut.HintKey, shortcut.AddOnly)));
     }
 
     private static bool Changed(PlayerExtensionSwitch? setting, AppSettings before, AppSettings after) =>

@@ -79,19 +79,26 @@ public sealed partial class SmtcMusicSessionProvider
             manager.GetSessions().Any(candidate => ReferenceEquals(candidate, session)) ? session : null;
     }
 
-    /// <summary>Reads the live MixSongID from the currently selected KuGou session.</summary>
-    internal async Task<uint?> ReadCurrentKugouTrackIdAsync(PlayerExtensionContext context, CancellationToken cancellationToken)
+    internal async Task<bool> IsCurrentKugouTrackAsync(PlayerExtensionContext context, CancellationToken cancellationToken)
     {
+        if (context is not { Track.SourceApp: "Kugou", NativeTrackId: { } mixSongId }) return false;
         var session = await FindExtensionSessionAsync(context, cancellationToken);
-        if (session is null || !string.Equals(ResolveSource(session.SourceAppUserModelId), "Kugou", StringComparison.OrdinalIgnoreCase))
-            return null;
+        if (session is null) return false;
         var media = await session.TryGetMediaPropertiesAsync().AsTask(cancellationToken);
-        if (media is null) return null;
+        if (media is null) return false;
 
         var title = media.Title?.Trim() ?? "";
         var artist = media.Artist?.Trim() ?? "";
-        var sample = await _kugouPlaybackReader.ReadAsync(title, artist, cancellationToken);
-        return IsCurrentExtensionSession(context, session) ? sample?.MixSongId : null;
+        var isPlaying = session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+        var timeline = SmtcSessionReadBoundary.ReadTimeline(session.GetTimelineProperties, canSupplement: true);
+        var duration = timeline is not null && timeline.EndTime > timeline.StartTime &&
+            timeline.EndTime.TotalSeconds <= KugouTimelineSample.MaximumDurationSeconds ? timeline.EndTime : TimeSpan.Zero;
+        var (sample, _) = await ReadKugouTimelineAsync(title, artist, duration, isPlaying, cancellationToken);
+        if (sample?.MixSongId != mixSongId || !IsCurrentExtensionSession(context, session)) return false;
+
+        var confirmed = await session.TryGetMediaPropertiesAsync().AsTask(cancellationToken);
+        return confirmed is not null && string.Equals(title, confirmed.Title?.Trim() ?? "", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(artist, confirmed.Artist?.Trim() ?? "", StringComparison.OrdinalIgnoreCase) && IsCurrentExtensionSession(context, session);
     }
 
     internal bool IsCurrentExtensionSession(PlayerExtensionContext context, GlobalSystemMediaTransportControlsSession session) =>

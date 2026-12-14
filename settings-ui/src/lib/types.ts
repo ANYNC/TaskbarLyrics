@@ -176,6 +176,7 @@ export interface SettingsState {
   neteaseFavoriteShortcut?: string;
   neteaseDefaultFavoriteShortcut?: string;
   kugouFavoriteShortcut?: string;
+  qqMusicFavoriteShortcut?: string;
   controlPanelTriggerLyrics?: boolean;
   showFloatingBackground?: boolean;
   embeddedPanelBrightness?: number;
