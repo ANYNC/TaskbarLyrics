@@ -6,6 +6,17 @@ namespace TaskbarLyrics.App.Tests;
 
 public sealed class SmtcSessionReadBoundaryTests
 {
+    [Fact]
+    public void TimelineFailureCanBeSupplementedWithoutRelaxingTheSessionBoundaryForOtherPlayers()
+    {
+        static string ReadUnavailable() => throw Marshal.GetExceptionForHR(unchecked((int)0x80010108))!;
+
+        Assert.Null(SmtcSessionReadBoundary.ReadTimeline(ReadUnavailable, canSupplement: true));
+        Assert.Throws<COMException>(() => SmtcSessionReadBoundary.ReadTimeline(ReadUnavailable, canSupplement: false));
+        Assert.Throws<OperationCanceledException>(() => SmtcSessionReadBoundary.ReadTimeline<string>(
+            () => throw new OperationCanceledException(), canSupplement: true));
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("disconnected")]

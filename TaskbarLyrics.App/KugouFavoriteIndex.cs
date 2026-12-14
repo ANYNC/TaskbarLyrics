@@ -6,35 +6,122 @@ using Microsoft.Data.Sqlite;
 
 namespace TaskbarLyrics.App;
 
-internal sealed class KugouFavoriteIndex(string profileDirectory)
+internal readonly record struct KugouFavoriteReading(long? AccountId, FavoriteStatus Status);
+
+internal sealed class KugouFavoriteIndex(string profileDirectory, TimeProvider? timeProvider = null)
 {
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
+    private const FileShare ReadSharing = FileShare.ReadWrite | FileShare.Delete;
+    private readonly string _settingsPath = Path.Combine(profileDirectory, "KuGou.ini");
+    private readonly string _databasePath = Path.Combine(profileDirectory, "playlistV3.db");
+    private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+    private readonly Lock _readLock = new();
+    private Snapshot? _snapshot;
+
     internal static KugouFavoriteIndex CreateDefault() => new(
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KuGou8"));
 
-    internal FavoriteStatus Read(uint mixSongId, CancellationToken cancellationToken)
+    internal bool TryPeek(uint mixSongId, out KugouFavoriteReading reading)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (mixSongId == 0) return FavoriteStatus.Unknown;
+        var snapshot = Volatile.Read(ref _snapshot);
+        reading = mixSongId == 0 || snapshot is null ? default : snapshot.Lookup(mixSongId);
+        return reading.Status != FavoriteStatus.Unknown;
+    }
 
-        var settingsPath = Path.Combine(profileDirectory, "KuGou.ini");
-        var databasePath = Path.Combine(profileDirectory, "playlistV3.db");
+    internal KugouFavoriteReading Read(uint mixSongId, CancellationToken cancellationToken, TimeSpan? maximumVerificationAge = null)
+    {
+        lock (_readLock)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (mixSongId == 0) return default;
+
+            long? account = null;
+            try
+            {
+                var settings = FileVersion.Read(_settingsPath);
+                var database = FileVersion.Read(_databasePath);
+                var cached = _snapshot;
+                if (cached is not null && cached.Settings == settings && cached.Database == database &&
+                    _clock.GetElapsedTime(cached.VerifiedAt) < (maximumVerificationAge ?? RefreshInterval))
+                    return cached.Lookup(mixSongId);
+
+                account = ReadAccount(_settingsPath);
+                if (cached is not null && cached.AccountId != account) Volatile.Write(ref _snapshot, null);
+                if (account is { } userId && database.Length is >= 512 and <= PlayerPlaylistSnapshot.MaximumDatabaseBytes)
+                {
+                    var index = ReadIndex(userId, (int)database.Length, cached, cancellationToken);
+                    var accountAfterRead = ReadAccount(_settingsPath);
+                    if (accountAfterRead == userId && index is not null && settings == FileVersion.Read(_settingsPath) &&
+                        database == FileVersion.Read(_databasePath))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var snapshot = new Snapshot(userId, settings, database, index, _clock.GetTimestamp());
+                        Volatile.Write(ref _snapshot, snapshot);
+                        return snapshot.Lookup(mixSongId);
+                    }
+                    account = accountAfterRead;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or CryptographicException) { }
+
+            Volatile.Write(ref _snapshot, null);
+            return new(account, FavoriteStatus.Unknown);
+        }
+    }
+
+    private PlaylistIndex? ReadIndex(long account, int length, Snapshot? cached, CancellationToken cancellationToken)
+    {
+        using var stream = File.Open(_databasePath, FileMode.Open, FileAccess.Read, ReadSharing);
+        if (stream.Length != length) return null;
+        if (cached?.AccountId == account)
+        {
+            var fingerprint = ReadFingerprint(stream, length, cancellationToken);
+            if (stream.Length != length) return null;
+            if (fingerprint.AsSpan().SequenceEqual(cached.Index.Fingerprint)) return cached.Index;
+            stream.Position = 0;
+        }
+
+        var bytes = new byte[length];
         try
         {
-            var account = ReadAccount(settingsPath);
-            if (account is null) return FavoriteStatus.Unknown;
-            var status = KugouPlaylistDatabase.Read<FavoriteStatus>(databasePath,
-                connection => ReadMembership(connection, account.Value, mixSongId), cancellationToken);
-            return status is { } known && ReadAccount(settingsPath) == account ? known : FavoriteStatus.Unknown;
+            stream.ReadExactly(bytes);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (stream.Length != length) return null;
+            var fingerprint = SHA256.HashData(bytes);
+            if (!KugouPlaylistDatabase.TryDecode(bytes, cancellationToken)) return null;
+
+            var songs = PlayerPlaylistSnapshot.ReadDecoded(bytes,
+                connection => ReadPlaylist(connection, account, cancellationToken));
+            return songs is not null ? new(fingerprint, songs) : null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or CryptographicException)
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
+    private static byte[] ReadFingerprint(Stream stream, int length, CancellationToken cancellationToken)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Span<byte> buffer = stackalloc byte[8192];
+        try
         {
-            return FavoriteStatus.Unknown;
+            while (length > 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var chunk = buffer[..Math.Min(length, buffer.Length)];
+                stream.ReadExactly(chunk);
+                hash.AppendData(chunk);
+                length -= chunk.Length;
+            }
+            return hash.GetHashAndReset();
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(buffer);
         }
     }
 
     private static long? ReadAccount(string settingsPath)
     {
-        using var stream = File.Open(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var stream = File.Open(settingsPath, FileMode.Open, FileAccess.Read, ReadSharing);
         if (stream.Length > 1024 * 1024) return null;
         using var reader = new StreamReader(stream, Encoding.Unicode, detectEncodingFromByteOrderMarks: true);
         var isCollectSection = false;
@@ -55,7 +142,7 @@ internal sealed class KugouFavoriteIndex(string profileDirectory)
         return account;
     }
 
-    private static FavoriteStatus ReadMembership(SqliteConnection connection, long account, uint mixSongId)
+    private static HashSet<uint>? ReadPlaylist(SqliteConnection connection, long account, CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -69,7 +156,7 @@ internal sealed class KugouFavoriteIndex(string profileDirectory)
         using (var reader = command.ExecuteReader())
         {
             if (!reader.Read() || reader.GetValue(0) is not long id || id <= 0 || reader.Read())
-                return FavoriteStatus.Unknown;
+                return null;
             listId = id;
         }
 
@@ -77,14 +164,38 @@ internal sealed class KugouFavoriteIndex(string profileDirectory)
         command.Parameters.Clear();
         command.CommandText = "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=$table;";
         command.Parameters.AddWithValue("$table", tableName);
-        if (command.ExecuteScalar() is null) return FavoriteStatus.Unknown;
+        if (command.ExecuteScalar() is null) return null;
 
         command.Parameters.Clear();
         command.CommandText = $"PRAGMA quick_check('{tableName}');";
-        if (!Equals(command.ExecuteScalar(), "ok")) return FavoriteStatus.Unknown;
+        if (!Equals(command.ExecuteScalar(), "ok")) return null;
 
-        command.CommandText = $"SELECT EXISTS(SELECT 1 FROM \"{tableName}\" WHERE MixSongID = $mix);";
-        command.Parameters.AddWithValue("$mix", (long)mixSongId);
-        return command.ExecuteScalar() is 1L ? FavoriteStatus.Liked : FavoriteStatus.NotLiked;
+        command.CommandText = $"SELECT MixSongID FROM \"{tableName}\" WHERE MixSongID BETWEEN 1 AND 4294967295;";
+        using var songs = command.ExecuteReader();
+        var ids = new HashSet<uint>();
+        while (songs.Read())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (songs.GetValue(0) is long id) ids.Add((uint)id);
+        }
+        return ids;
+    }
+
+    private sealed record PlaylistIndex(byte[] Fingerprint, HashSet<uint> SongIds);
+
+    // The index owns its set and never mutates it after publication.
+    private sealed record Snapshot(long AccountId, FileVersion Settings, FileVersion Database, PlaylistIndex Index, long VerifiedAt)
+    {
+        internal KugouFavoriteReading Lookup(uint id) =>
+            new(AccountId, Index.SongIds.Contains(id) ? FavoriteStatus.Liked : FavoriteStatus.NotLiked);
+    }
+
+    private readonly record struct FileVersion(long Length, DateTime LastWriteUtc, DateTime CreationUtc)
+    {
+        internal static FileVersion Read(string path)
+        {
+            var file = new FileInfo(path);
+            return new(file.Length, file.LastWriteTimeUtc, file.CreationTimeUtc);
+        }
     }
 }

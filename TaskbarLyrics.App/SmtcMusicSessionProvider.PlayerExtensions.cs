@@ -18,8 +18,9 @@ public sealed partial class SmtcMusicSessionProvider
         return string.IsNullOrWhiteSpace(trimmed) ? "Unknown Artist" : trimmed;
     }
 
-    internal static string? ExtractTaggedSongId(IEnumerable<string>? genres, string prefix)
+    internal static string? ExtractNeteaseSongId(IEnumerable<string>? genres)
     {
+        const string prefix = "NCM-";
         var tagged = genres?.FirstOrDefault(value => value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
         if (tagged is null) return null;
         var id = tagged.AsSpan(prefix.Length).Trim();
@@ -90,7 +91,7 @@ public sealed partial class SmtcMusicSessionProvider
         var title = media.Title?.Trim() ?? "";
         var artist = media.Artist?.Trim() ?? "";
         var isPlaying = session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-        var timeline = session.GetTimelineProperties();
+        var timeline = SmtcSessionReadBoundary.ReadTimeline(session.GetTimelineProperties, canSupplement: true);
         var duration = timeline is not null && timeline.EndTime > timeline.StartTime &&
             timeline.EndTime.TotalSeconds <= KugouTimelineSample.MaximumDurationSeconds ? timeline.EndTime : TimeSpan.Zero;
         var (sample, _) = await ReadKugouTimelineAsync(title, artist, duration, isPlaying, cancellationToken);

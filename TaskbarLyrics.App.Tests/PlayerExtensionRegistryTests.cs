@@ -124,6 +124,39 @@ public sealed class PlayerExtensionRegistryTests
     }
 
     [Fact]
+    public async Task FavoriteCacheIsReadOnDemandAndConfirmationCanRejectAChangedTarget()
+    {
+        var factories = 0;
+        var favorite = new TestFavorite();
+        var registry = new PlayerExtensionRegistry([new TestAdapter(() => factories++, favorite)]);
+        var clock = new FavoriteClock();
+        using var controller = new PlayerExtensionController(registry, clock: clock);
+        var context = new PlayerExtensionContext(new TrackInfo("test", "Song", "Artist", "", "Fake", TimeSpan.Zero),
+            "session", 1, null, false, false, 42);
+        controller.Update(context);
+        Assert.Equal(0, factories);
+        Assert.Equal(0, favorite.Reads);
+
+        controller.SetVisible(true);
+        Assert.Equal(1, factories);
+        Assert.Equal(1, favorite.Reads);
+        Assert.Equal(FavoriteStatus.Liked, controller.State.Favorite);
+        var next = context with { NativeTrackId = 43 };
+        controller.Update(next);
+        Assert.Equal(2, favorite.Reads);
+        Assert.Equal(FavoriteStatus.NotLiked, controller.State.Favorite);
+
+        await controller.ToggleFavoriteAsync((_, _) => Task.CompletedTask);
+        Assert.True(controller.State.FavoritePending);
+        clock.Advance(TimeSpan.FromMilliseconds(250));
+        controller.Update(next);
+        Assert.Equal(1, favorite.ConfirmationReads);
+        Assert.Equal(FavoriteStatus.Unknown, controller.State.Favorite);
+        Assert.False(controller.State.CanToggleFavorite);
+        Assert.False(controller.State.FavoritePending);
+    }
+
+    [Fact]
     public void QqMusicProfileAdvertisesOpenPlayerAndConfigurableFavorite()
     {
         var registry = AppCompositionRoot.BuiltInPlayerExtensions;
@@ -157,7 +190,7 @@ public sealed class PlayerExtensionRegistryTests
         Assert.True(controller.State.MissingFavoriteShortcut);
     }
 
-    private sealed class TestAdapter(Action create) : IPlayerExtensionAdapter
+    private sealed class TestAdapter(Action create, IFavoriteCapability? favorite = null) : IPlayerExtensionAdapter
     {
         public string SourceApp => "Fake";
         public string SettingsSourceId => "fake";
@@ -167,12 +200,52 @@ public sealed class PlayerExtensionRegistryTests
             return new OpenPlayer();
         });
         public PlayerExtensionCapability<IPlaybackOrderCapability>? PlaybackOrder => null;
-        public PlayerExtensionCapability<IFavoriteCapability>? Favorite => null;
+        public PlayerExtensionCapability<IFavoriteCapability>? Favorite => favorite is null ? null : new(_ =>
+        {
+            create();
+            return favorite;
+        });
         public PlayerExtensionShortcut? FavoriteShortcut => null;
     }
 
     private sealed class OpenPlayer : IOpenPlayerCapability
     {
         public Task<bool> OpenAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+    }
+
+    private sealed class TestFavorite : IFavoriteCapability
+    {
+        internal int Reads { get; private set; }
+        internal int ConfirmationReads { get; private set; }
+        public bool RequiresKnownStatus => true;
+
+        public bool TryPeek(PlayerExtensionContext context, out FavoriteStatus status)
+        {
+            status = context.NativeTrackId == 42 ? FavoriteStatus.Liked : FavoriteStatus.NotLiked;
+            return true;
+        }
+
+        public async Task<FavoriteStatus> ReadAsync(PlayerExtensionContext context, CancellationToken cancellationToken)
+        {
+            Reads++;
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return FavoriteStatus.Unknown;
+        }
+
+        public Task<FavoriteStatus?> ReadConfirmationAsync(PlayerExtensionContext context, CancellationToken cancellationToken)
+        {
+            ConfirmationReads++;
+            return Task.FromResult<FavoriteStatus?>(null);
+        }
+
+        public Task<bool> ToggleAsync(PlayerExtensionContext context, FavoriteStatus expected, MediaHotkeyBinding? shortcut,
+            CancellationToken cancellationToken) => Task.FromResult(true);
+    }
+
+    private sealed class FavoriteClock : TimeProvider
+    {
+        private DateTimeOffset _utcNow = DateTimeOffset.UnixEpoch;
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+        internal void Advance(TimeSpan amount) => _utcNow += amount;
     }
 }

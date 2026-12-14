@@ -671,6 +671,9 @@
         </div>
         <div class="player-setting-actions"><button id="resetPlayerOffsetButton" class="btn ghost small" type="button">{{UI_RestoreRecommendedOffset}}</button></div>
       </section>
+      <section id="playerSkipLyricSearchSection" class="player-setting-section" hidden>
+        <div class="setting-row compact"><div class="setting-label"><strong>{{UI_SkipLyricSearch}}</strong><small id="playerSkipLyricSearchDescription">{{UI_SkipLyricSearchDescription}}</small></div><label class="switch"><input id="playerSkipLyricSearchToggle" type="checkbox" aria-label="{{UI_SkipLyricSearch}}" aria-describedby="playerSkipLyricSearchDescription"><span class="switch-track"></span></label></div>
+      </section>
       <section id="playerTrustSection" class="player-setting-section">
         <div class="player-offset-copy"><div><strong>{{UI_OnlineLyricSourceTrustOrder}}</strong><small>{{UI_DragHandlesOnTheLeftToSortTrustedSources}}</small></div></div>
         <div id="lyricProviderList" class="lyric-provider-list" aria-label="{{UI_OnlineLyricSourceTrustOrder}}"></div>

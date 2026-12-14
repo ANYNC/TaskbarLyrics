@@ -53,7 +53,8 @@ public sealed class NeteasePlayerExtensionTests
         var track = new TrackInfo("netease", "Solo Piano", "Unknown Artist", "", "Netease", TimeSpan.FromMinutes(2), "9988");
         Assert.True(NeteasePlayerExtensionAdapter.IsSameTrack("  Solo Piano ", "", ["ncm-9988"], track));
         Assert.False(NeteasePlayerExtensionAdapter.IsSameTrack("Solo Piano", "", ["NCM-1111"], track));
-        Assert.Equal("9988", SmtcMusicSessionProvider.ExtractTaggedSongId(["ncm-9988"], "NCM-"));
+        Assert.Equal("9988", SmtcMusicSessionProvider.ExtractNeteaseSongId(["ncm-9988"]));
+        Assert.Null(SmtcMusicSessionProvider.ExtractNeteaseSongId(["QQ-9988"]));
     }
 
     [Theory]

@@ -13,8 +13,10 @@ public sealed class KugouPlayerMemoryTimelineTests
     private const int RootConstructorOffset = 0x120;
     private const int SongConstructorOffset = 0x260;
     private const int SingletonOffset = 0x420;
+    private const int LyricRecordResetOffset = 0x620;
     private const int PlayerVtableRva = 0x2030;
     private const int SongVtableRva = 0x2060;
+    private const long AudioRecordVtable = 0x170000;
 
     private static readonly byte[] Singleton = Convert.FromHexString(
         "488B0500000000BB01000000483BC3770033C0F0480FB11D0000000075008D4B47E80000000048894424304885C0740D" +
@@ -27,6 +29,93 @@ public sealed class KugouPlayerMemoryTimelineTests
     private static readonly byte[] SongVtableSetup = Convert.FromHexString(
         "488D0500000000488906488D050000000048894608");
 
+    private static readonly byte[] LyricRecordVtableReset = Convert.FromHexString(
+        "488D0500000000488901488D050000000048894108488D050000000048894110488D050000000048894118" +
+        "4881C1D800000048C7410800000000FF150000000090488B8FD00000004885C9");
+
+    [Theory]
+    [InlineData(0x40, 0x160, 32204446u, "055A804B8A3CCC05240D08F8FF1F7DE8")]
+    [InlineData(0x40, 0x200, 40118502u, "1F97FA48A523AD3514367D1C82869B05")]
+    [InlineData(0, 0x480, 64473829u, "A6D04F0DD7EDB72941815938393B7E7E")]
+    [InlineData(0x190, 0x1B0, 64473829u, "A6D04F0DD7EDB72941815938393B7E7E")]
+    public void FindsTheTypedPlaybackRecordAcrossTheObservedWindows(int ownerSlot, int currentSlot, uint songId, string expectedHash)
+    {
+        var memory = CreatePlaybackMemory(currentSlot, songId, expectedHash, ownerSlot);
+
+        Assert.Equal(expectedHash, KugouPlayerMemoryTimeline.ReadPlaybackLyricHash(
+            ReadMemory(memory), 0x10000, 0x20000, songId, AudioRecordVtable).Hash);
+    }
+
+    [Theory]
+    [InlineData(32204446u, 40118502u, "055A804B8A3CCC05240D08F8FF1F7DE8", "HashNotFound")]
+    [InlineData(32204446u, 32204446u, "00000000000000000000000000000000", "HashNotFound")]
+    [InlineData(32204446u, 32204446u, "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", "HashNotFound")]
+    [InlineData(0u, 0u, "055A804B8A3CCC05240D08F8FF1F7DE8", "SongIdUnavailable")]
+    [InlineData(uint.MaxValue, uint.MaxValue, "055A804B8A3CCC05240D08F8FF1F7DE8", "SongIdUnavailable")]
+    public void RejectsAStaleTrackEmptyHashOrUninitializedSongId(uint songId, uint recordId, string hash, string status)
+    {
+        var memory = CreatePlaybackMemory(0x200, recordId, hash);
+
+        Assert.Equal((null, status), KugouPlayerMemoryTimeline.ReadPlaybackLyricHash(
+            ReadMemory(memory), 0x10000, 0x20000, songId, AudioRecordVtable));
+    }
+
+    [Fact]
+    public void RejectsAnUnrelatedRecordEvenWhenItsIdAndHashFieldsMatch()
+    {
+        var memory = CreatePlaybackMemory(0x480, 64473829, "A6D04F0DD7EDB72941815938393B7E7E", ownerSlot: 0);
+        BinaryPrimitives.WriteInt64LittleEndian(memory[0x50000], AudioRecordVtable + sizeof(long));
+
+        Assert.Null(KugouPlayerMemoryTimeline.ReadPlaybackLyricHash(
+            ReadMemory(memory), 0x10000, 0x20000, 64473829, AudioRecordVtable).Hash);
+    }
+
+    [Fact]
+    public void RejectsATrackChangeEvenWhenTheSongPointerIsReused()
+    {
+        var memory = CreatePlaybackMemory(0x200, 32204446, "055A804B8A3CCC05240D08F8FF1F7DE8");
+        memory[0x20000 + 0x128] = BitConverter.GetBytes(40118502L);
+
+        Assert.Equal((null, "HashVerificationFailed"), KugouPlayerMemoryTimeline.ReadPlaybackLyricHash(
+            ReadMemory(memory), 0x10000, 0x20000, 32204446, AudioRecordVtable));
+    }
+
+    private static Dictionary<long, byte[]> CreatePlaybackMemory(int currentSlot, uint songId, string hash, int ownerSlot = 0x40)
+    {
+        var current = new byte[0x7C];
+        BinaryPrimitives.WriteInt64LittleEndian(current, AudioRecordVtable);
+        Convert.FromHexString(hash).CopyTo(current, 0x53);
+        BinaryPrimitives.WriteUInt32LittleEndian(current.AsSpan(0x78), songId);
+        var stale = (byte[])current.Clone();
+        BinaryPrimitives.WriteUInt32LittleEndian(stale.AsSpan(0x78), 88953843);
+        var player = new byte[0x488];
+        var audio = new byte[0x208];
+        BinaryPrimitives.WriteInt64LittleEndian(player.AsSpan(0x30), 0x20000);
+        BinaryPrimitives.WriteInt64LittleEndian(player.AsSpan(0x48), 0x40000);
+        if (ownerSlot != 0) BinaryPrimitives.WriteInt64LittleEndian(player.AsSpan(ownerSlot), 0x30000);
+        var owner = ownerSlot == 0 ? player : audio;
+        BinaryPrimitives.WriteInt64LittleEndian(owner.AsSpan(currentSlot), 0x50000);
+        var memory = new Dictionary<long, byte[]>
+        {
+            [0x10000] = player,
+            [0x10000 + 0x30] = BitConverter.GetBytes(0x20000L),
+            [0x20000 + 0x128] = BitConverter.GetBytes((long)songId),
+            [0x30000] = audio,
+            [(ownerSlot == 0 ? 0x10000 : 0x30000) + currentSlot] = BitConverter.GetBytes(0x50000L),
+            [0x40000] = stale,
+            [0x50000] = current
+        };
+        if (ownerSlot != 0) memory[0x10000 + ownerSlot] = BitConverter.GetBytes(0x30000L);
+        return memory;
+    }
+
+    private static Func<long, byte[], bool> ReadMemory(Dictionary<long, byte[]> memory) => (address, buffer) =>
+    {
+        if (!memory.TryGetValue(address, out var value) || value.Length != buffer.Length) return false;
+        value.CopyTo(buffer, 0);
+        return true;
+    };
+
     [Theory]
     [InlineData(0x3020, 31)]
     [InlineData(0x3180, 45)]
@@ -37,6 +126,37 @@ public sealed class KugouPlayerMemoryTimelineTests
 
         Assert.Equal(new KugouPlayerModuleLayout(rootRva, PlayerVtableRva, SongVtableRva),
             KugouPlayerModuleLayout.Resolve(dll));
+    }
+
+    [Theory]
+    [InlineData(0x01234567, 0x5000, 0x2100)]
+    [InlineData(0x07654321, 0x6000, 0x2180)]
+    public void LocatesTheLyricRecordByItsInstructionsAcrossModuleFingerprints(int timestamp, int imageSize, int vtableRva)
+    {
+        var dll = CreateImage();
+        BinaryPrimitives.WriteInt32LittleEndian(dll.AsSpan(PeOffset + 8), timestamp);
+        BinaryPrimitives.WriteInt32LittleEndian(dll.AsSpan(PeOffset + 24 + 56), imageSize);
+        WriteSingleton(dll, SingletonOffset, 0x3020);
+        WriteLyricRecordReset(dll, LyricRecordResetOffset, vtableRva);
+
+        var layout = Assert.IsType<KugouPlayerModuleLayout>(KugouPlayerModuleLayout.Resolve(dll));
+        Assert.Equal(new PlayerModuleVersion(timestamp, imageSize), layout.Version);
+        Assert.Equal(vtableRva, layout.LyricRecordVtableRva);
+    }
+
+    [Theory]
+    [InlineData(0x2180)]
+    [InlineData(0x3020)]
+    public void UnverifiedLyricRecordLayoutLeavesTheTimelineLayoutAvailable(int vtableRva)
+    {
+        var dll = CreateImage();
+        WriteSingleton(dll, SingletonOffset, 0x3020);
+        WriteLyricRecordReset(dll, LyricRecordResetOffset, vtableRva);
+        if (vtableRva == 0x2180) WriteLyricRecordReset(dll, LyricRecordResetOffset + 0x80, 0x2100);
+
+        var layout = Assert.IsType<KugouPlayerModuleLayout>(KugouPlayerModuleLayout.Resolve(dll));
+        Assert.Equal(0x3020, layout.RootRva);
+        Assert.Null(layout.LyricRecordVtableRva);
     }
 
     [Fact]
@@ -88,14 +208,6 @@ public sealed class KugouPlayerMemoryTimelineTests
 
         Assert.Null(KugouPlayerModuleLayout.Resolve(dll));
         Assert.Null(KugouPlayerModuleLayout.Resolve(dll[..0x90]));
-    }
-
-    [Fact]
-    public void ReadsTheUnicodeCaptionUpToItsAlignedTerminator()
-    {
-        var caption = Encoding.Unicode.GetBytes("赵雷 - 成都\0unused");
-        Assert.Equal("赵雷 - 成都", KugouPlayerMemoryTimeline.DecodeCaption(caption));
-        Assert.Null(KugouPlayerMemoryTimeline.DecodeCaption(caption.AsSpan(0, 8)));
     }
 
     [Fact]
@@ -160,6 +272,15 @@ public sealed class KugouPlayerMemoryTimelineTests
         WriteRelativeAddress(image, offset + 24, rootRva);
         WriteRelativeAddress(image, offset + 52, TextRva + RootConstructorOffset);
         WriteRelativeAddress(image, offset + 82, rootRva);
+    }
+
+    private static void WriteLyricRecordReset(byte[] image, int offset, int vtableRva)
+    {
+        LyricRecordVtableReset.CopyTo(image, TextRaw + offset);
+        WriteRelativeAddress(image, offset + 3, vtableRva);
+        WriteRelativeAddress(image, offset + 13, vtableRva + 8);
+        WriteRelativeAddress(image, offset + 24, vtableRva + 16);
+        WriteRelativeAddress(image, offset + 35, vtableRva + 24);
     }
 
     private static void WriteSection(byte[] image, int offset, string name, int rva, int raw, int size, uint characteristics)

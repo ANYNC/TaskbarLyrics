@@ -1505,6 +1505,8 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
                 pair => pair.Key,
                 pair => pair.Value.LyricProviders,
                 StringComparer.OrdinalIgnoreCase),
+            PlayerSkipLyricSearch = _settings.PlayerSources.Where(pair => AppSettings.SupportsOfficialLyricLookup(pair.Key))
+                .ToDictionary(pair => pair.Key, pair => pair.Value.SkipLyricSearch, StringComparer.OrdinalIgnoreCase),
             DefaultPlayerLyricOffsets = _settings.PlayerSources.Keys.ToDictionary(
                 source => source,
                 AppSettings.GetDefaultPlayerLyricOffsetMilliseconds,
@@ -1750,12 +1752,21 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
 
         const string playerLyricOffsetPrefix = "playerLyricOffset:";
         const string playerLyricProvidersPrefix = "playerLyricProviders:";
+        const string playerSkipLyricSearchPrefix = "playerSkipLyricSearch:";
         const string customPlayerEnabledPrefix = "customPlayerEnabled:";
         if (key.StartsWith(customPlayerEnabledPrefix, StringComparison.Ordinal))
         {
             if (element.ValueKind is JsonValueKind.True or JsonValueKind.False)
             {
                 _settings.SetCustomPlayerSourceEnabled(key[customPlayerEnabledPrefix.Length..], element.GetBoolean());
+            }
+            return;
+        }
+        if (key.StartsWith(playerSkipLyricSearchPrefix, StringComparison.Ordinal))
+        {
+            if (element.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                _settings.SetPlayerSkipLyricSearch(key[playerSkipLyricSearchPrefix.Length..], element.GetBoolean());
             }
             return;
         }
@@ -2849,6 +2860,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         public bool EnableBrowser { get; set; }
         public Dictionary<string, int> PlayerLyricOffsets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, List<LyricProviderPreference>> PlayerLyricProviders { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, bool> PlayerSkipLyricSearch { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, int> DefaultPlayerLyricOffsets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public bool EnableLocalLyrics { get; set; }
         public List<string> LocalMusicFolders { get; set; } = new();

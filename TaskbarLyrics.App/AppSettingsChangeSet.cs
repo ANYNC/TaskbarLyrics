@@ -205,6 +205,7 @@ internal readonly record struct AppSettingsChangeSet(
         {
             if (!next.TryGetValue(source, out var nextSettings) ||
                 currentSettings?.LyricOffsetMilliseconds != nextSettings?.LyricOffsetMilliseconds ||
+                currentSettings?.SkipLyricSearch != nextSettings?.SkipLyricSearch ||
                 !PlayerSourceSettings.NormalizeLyricProviders(currentSettings?.LyricProviders, source)
                     .SequenceEqual(PlayerSourceSettings.NormalizeLyricProviders(nextSettings?.LyricProviders, source)))
             {

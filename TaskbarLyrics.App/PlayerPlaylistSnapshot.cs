@@ -8,7 +8,7 @@ namespace TaskbarLyrics.App;
 
 internal static class PlayerPlaylistSnapshot
 {
-    private const int MaximumDatabaseBytes = 32 * 1024 * 1024;
+    internal const int MaximumDatabaseBytes = 32 * 1024 * 1024;
     internal static ReadOnlySpan<byte> SqliteHeader => "SQLite format 3\0"u8;
 
     internal static T? Read<T>(string path, Func<byte[], CancellationToken, bool> decode,
@@ -26,22 +26,27 @@ internal static class PlayerPlaylistSnapshot
             if (file.Length != snapshot.Length || File.GetLastWriteTimeUtc(path) != modified ||
                 !decode(snapshot, cancellationToken)) return null;
 
-            var pinned = GCHandle.Alloc(snapshot, GCHandleType.Pinned);
-            try
-            {
-                using var connection = new SqliteConnection("Data Source=:memory:;Pooling=False");
-                connection.Open();
-                var handle = connection.Handle!;
-                var result = raw.sqlite3_deserialize(handle, "main", pinned.AddrOfPinnedObject(), snapshot.Length, snapshot.Length,
-                    raw.SQLITE_DESERIALIZE_READONLY);
-                SqliteException.ThrowExceptionForRC(result, handle);
-                using var command = connection.CreateCommand();
-                command.CommandText = "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;";
-                command.ExecuteNonQuery();
-                return query(connection);
-            }
-            finally { pinned.Free(); }
+            return ReadDecoded(snapshot, query);
         }
         finally { CryptographicOperations.ZeroMemory(snapshot); }
+    }
+
+    internal static T ReadDecoded<T>(byte[] snapshot, Func<SqliteConnection, T> query)
+    {
+        var pinned = GCHandle.Alloc(snapshot, GCHandleType.Pinned);
+        try
+        {
+            using var connection = new SqliteConnection("Data Source=:memory:;Pooling=False");
+            connection.Open();
+            var handle = connection.Handle!;
+            var result = raw.sqlite3_deserialize(handle, "main", pinned.AddrOfPinnedObject(), snapshot.Length, snapshot.Length,
+                raw.SQLITE_DESERIALIZE_READONLY);
+            SqliteException.ThrowExceptionForRC(result, handle);
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;";
+            command.ExecuteNonQuery();
+            return query(connection);
+        }
+        finally { pinned.Free(); }
     }
 }

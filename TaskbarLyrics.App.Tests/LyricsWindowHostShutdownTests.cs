@@ -213,7 +213,8 @@ public sealed class LyricsWindowHostShutdownTests
         }
 
         public MusicSessionServices CreateMusicSessionServices() => throw new NotSupportedException();
-        public LyricSyncService CreateLyricSyncService(AppSettings settings, TrackLyricOffsetStore offsets) => throw new NotSupportedException();
+        public LyricSyncService CreateLyricSyncService(AppSettings settings, TrackLyricOffsetStore offsets,
+            IMusicSessionProvider musicSessionProvider) => throw new NotSupportedException();
         public LyricDiagnosticRunner CreateLyricDiagnosticRunner() => throw new NotSupportedException();
         public LyricDiagnosticRunner CreateLyricDiagnosticRunner(AppSettings settings) => throw new NotSupportedException();
         public ValueTask<ResolvedLyricCacheStoreResult> RememberResolvedLyricsAsync(TrackInfo track, ResolvedLyrics lyrics,

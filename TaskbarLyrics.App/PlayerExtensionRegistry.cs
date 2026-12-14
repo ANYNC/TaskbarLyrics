@@ -23,8 +23,9 @@ internal interface IFavoriteCapability
     bool RequiresKnownStatus => false;
     bool TryPeek(PlayerExtensionContext context, out FavoriteStatus status);
     Task<FavoriteStatus> ReadAsync(PlayerExtensionContext context, CancellationToken cancellationToken);
-    Task<FavoriteStatus> ReadConfirmationAsync(PlayerExtensionContext context, CancellationToken cancellationToken) =>
-        ReadAsync(context, cancellationToken);
+    // A null result ends confirmation because the original command target has changed.
+    async Task<FavoriteStatus?> ReadConfirmationAsync(PlayerExtensionContext context,
+        CancellationToken cancellationToken) => await ReadAsync(context, cancellationToken);
     Task<bool> ToggleAsync(PlayerExtensionContext context, FavoriteStatus expected, MediaHotkeyBinding? shortcut, CancellationToken cancellationToken);
 }
 

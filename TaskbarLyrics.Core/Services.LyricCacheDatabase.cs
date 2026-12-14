@@ -6,17 +6,13 @@ using TaskbarLyrics.Core.Utilities;
 
 namespace TaskbarLyrics.Core.Services;
 
-internal enum LyricCacheKind
-{
-    Raw = 1,
-    Resolved = 3
-}
-
 internal sealed class LyricCacheDatabase(string directory) : IDisposable
 {
     internal const string FileName = "lyrics-cache-v2.db";
     private const int SchemaVersion = 1;
+    private const int RetiredRawKind = 1;
     private const int RetiredParsedKind = 2;
+    private const int ResolvedKind = 3;
     private const int MaxMemoryEntries = 32;
     private const long MaxEstimatedMemoryBytes = 16 * 1024 * 1024;
 
@@ -25,23 +21,23 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
     private readonly Dictionary<string, LinkedListNode<MemoryEntry>> _memory = new(StringComparer.Ordinal);
     private readonly LinkedList<MemoryEntry> _recency = [];
     private long _estimatedMemoryBytes;
-    private int _readyKinds;
-    private int _invalidKinds;
+    private bool _ready;
+    private bool _invalidLegacy;
     private SqliteConnection? _connection;
     private bool _disposed;
 
-    internal ValueTask PrepareAsync(LyricCacheKind kind, CancellationToken cancellationToken)
+    internal ValueTask PrepareAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if ((Volatile.Read(ref _readyKinds) & KindBit(kind)) != 0)
+        if (Volatile.Read(ref _ready))
         {
             return ValueTask.CompletedTask;
         }
 
-        return new ValueTask(Task.Run(() => Prepare(kind, cancellationToken), cancellationToken));
+        return new ValueTask(Task.Run(() => Prepare(cancellationToken), cancellationToken));
     }
 
-    private void Prepare(LyricCacheKind kind, CancellationToken cancellationToken)
+    private void Prepare(CancellationToken cancellationToken)
     {
         lock (_gate)
         {
@@ -53,17 +49,16 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                EnsureImported(Open(), kind, cancellationToken);
+                EnsureImported(Open(), cancellationToken);
             }
             catch (Exception exception) when (IsStorageFailure(exception))
             {
-                Log.Warn($"Failed to prepare {kind} lyric cache: {exception.Message}");
+                Log.Warn($"Failed to prepare resolved lyric cache: {exception.Message}");
             }
         }
     }
 
-    internal bool TryGet<T>(
-        LyricCacheKind kind, string key, out T? value, out LyricAcquisitionKind acquisition) where T : class
+    internal bool TryGet(string key, out ResolvedLyricCacheEntry? value, out LyricAcquisitionKind acquisition)
     {
         var cacheKey = key.ToUpperInvariant();
         lock (_gate)
@@ -75,12 +70,11 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
                 return false;
             }
 
-            if (kind == LyricCacheKind.Resolved && _memory.TryGetValue(cacheKey, out var cached) &&
-                cached.Value.Record is T cachedValue)
+            if (_memory.TryGetValue(cacheKey, out var cached))
             {
                 _recency.Remove(cached);
                 _recency.AddFirst(cached);
-                value = cachedValue;
+                value = cached.Value.Record;
                 acquisition = LyricAcquisitionKind.MemoryCache;
                 return true;
             }
@@ -88,7 +82,7 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
             try
             {
                 var connection = Open();
-                if (!EnsureImported(connection, kind))
+                if (!EnsureImported(connection))
                 {
                     return false;
                 }
@@ -99,7 +93,7 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
                     FROM cache_entry LEFT JOIN lyric_content ON lyric_content.id = cache_entry.content_id
                     WHERE cache_entry.kind = $kind AND cache_entry.cache_key = $key
                     """;
-                BindKey(command, kind, cacheKey);
+                BindKey(command, cacheKey);
                 using var reader = command.ExecuteReader();
                 if (!reader.Read())
                 {
@@ -108,23 +102,20 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
 
                 var metadata = reader.GetFieldValue<byte[]>(0);
                 var content = reader.IsDBNull(1) ? null : reader.GetFieldValue<byte[]>(1);
-                value = Deserialize<T>(metadata, content);
-                if (value is ResolvedLyricCacheEntry resolved)
-                {
-                    Remember(cacheKey, resolved, EstimateBytes(metadata, content));
-                }
+                value = Deserialize(metadata, content);
+                Remember(cacheKey, value, EstimateBytes(metadata, content));
                 acquisition = LyricAcquisitionKind.DiskCache;
                 return true;
             }
             catch (Exception exception) when (IsStorageFailure(exception))
             {
-                Log.Warn($"Failed to read {kind} lyric cache: {exception.Message}");
+                Log.Warn($"Failed to read resolved lyric cache: {exception.Message}");
                 return false;
             }
         }
     }
 
-    internal bool Store<T>(LyricCacheKind kind, string key, T value) where T : class
+    internal bool Store(string key, ResolvedLyricCacheEntry value)
     {
         var cacheKey = key.ToUpperInvariant();
         lock (_gate)
@@ -137,37 +128,31 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
             try
             {
                 var connection = Open();
-                if (!EnsureImported(connection, kind))
+                if (!EnsureImported(connection))
                 {
                     return false;
                 }
 
                 using var transaction = connection.BeginTransaction();
-                var estimatedBytes = Upsert(transaction, kind, cacheKey, value);
+                var estimatedBytes = Upsert(transaction, cacheKey, value);
                 transaction.Commit();
-                if (value is ResolvedLyricCacheEntry resolved)
-                {
-                    Remember(cacheKey, resolved, estimatedBytes);
-                }
+                Remember(cacheKey, value, estimatedBytes);
                 return true;
             }
             catch (Exception exception) when (IsStorageFailure(exception))
             {
-                Log.Warn($"Failed to write {kind} lyric cache: {exception.Message}");
+                Log.Warn($"Failed to write resolved lyric cache: {exception.Message}");
                 return false;
             }
         }
     }
 
-    internal void Remove(LyricCacheKind kind, string key)
+    internal void Remove(string key)
     {
         var cacheKey = key.ToUpperInvariant();
         lock (_gate)
         {
-            if (kind == LyricCacheKind.Resolved)
-            {
-                Forget(cacheKey);
-            }
+            Forget(cacheKey);
             if (_disposed)
             {
                 return;
@@ -176,19 +161,19 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
             try
             {
                 var connection = Open();
-                if (!EnsureImported(connection, kind))
+                if (!EnsureImported(connection))
                 {
                     return;
                 }
 
                 using var command = connection.CreateCommand();
                 command.CommandText = "DELETE FROM cache_entry WHERE kind = $kind AND cache_key = $key";
-                BindKey(command, kind, cacheKey);
+                BindKey(command, cacheKey);
                 command.ExecuteNonQuery();
             }
             catch (Exception exception) when (IsStorageFailure(exception))
             {
-                Log.Warn($"Failed to remove an invalid {kind} lyric cache entry: {exception.Message}");
+                Log.Warn($"Failed to remove an invalid resolved lyric cache entry: {exception.Message}");
             }
         }
     }
@@ -210,20 +195,15 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
                 command.Transaction = transaction;
                 command.CommandText = "DELETE FROM cache_entry; DELETE FROM lyric_content;";
                 command.ExecuteNonQuery();
-                foreach (var kind in Enum.GetValues<LyricCacheKind>())
-                {
-                    MarkImported(transaction, kind);
-                }
+                MarkImported(transaction, ResolvedKind);
+                MarkImported(transaction, RetiredRawKind);
 
                 transaction.Commit();
                 _memory.Clear();
                 _recency.Clear();
                 _estimatedMemoryBytes = 0;
-                _invalidKinds = 0;
-                foreach (var kind in Enum.GetValues<LyricCacheKind>())
-                {
-                    MarkReady(kind);
-                }
+                _invalidLegacy = false;
+                Volatile.Write(ref _ready, true);
                 _legacy.DeleteSources();
                 Compact(connection);
             }
@@ -275,7 +255,7 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
             command.Transaction = transaction;
             command.CommandText = "PRAGMA user_version";
             var version = (long)command.ExecuteScalar()!;
-            var removedParsedEntries = false;
+            var removedCandidateEntries = false;
             if (version == 0)
             {
                 command.CommandText = $$"""
@@ -308,9 +288,10 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
             else if (version == SchemaVersion)
             {
                 // Keep the compatible layout. The delete trigger retains documents still referenced by resolved rows.
-                command.CommandText = "DELETE FROM cache_entry WHERE kind = $kind";
-                command.Parameters.AddWithValue("$kind", RetiredParsedKind);
-                removedParsedEntries = command.ExecuteNonQuery() > 0;
+                command.CommandText = "DELETE FROM cache_entry WHERE kind IN ($raw, $parsed)";
+                command.Parameters.AddWithValue("$raw", RetiredRawKind);
+                command.Parameters.AddWithValue("$parsed", RetiredParsedKind);
+                removedCandidateEntries = command.ExecuteNonQuery() > 0;
             }
             else
             {
@@ -319,7 +300,7 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
 
             transaction.Commit();
             _connection = connection;
-            if (removedParsedEntries)
+            if (removedCandidateEntries)
             {
                 Compact(connection);
             }
@@ -332,12 +313,11 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
         }
     }
 
-    private bool EnsureImported(
-        SqliteConnection connection, LyricCacheKind kind, CancellationToken cancellationToken = default)
+    private bool EnsureImported(SqliteConnection connection, CancellationToken cancellationToken = default)
     {
-        if ((_readyKinds & KindBit(kind)) != 0)
+        if (_ready)
         {
-            return (_invalidKinds & KindBit(kind)) == 0;
+            return !_invalidLegacy;
         }
 
         try
@@ -346,52 +326,44 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
             using var command = connection.CreateCommand();
             command.Transaction = transaction;
             command.CommandText = "SELECT 1 FROM legacy_import WHERE kind = $kind";
-            command.Parameters.AddWithValue("$kind", (int)kind);
+            command.Parameters.AddWithValue("$kind", ResolvedKind);
             if (command.ExecuteScalar() is null)
             {
-                _legacy.Import(kind, (key, entry) =>
+                _legacy.ImportResolved((key, entry) =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    Upsert(transaction, kind, key.ToUpperInvariant(), entry);
+                    Upsert(transaction, key.ToUpperInvariant(), entry);
                 });
                 cancellationToken.ThrowIfCancellationRequested();
-                MarkImported(transaction, kind);
+                MarkImported(transaction, ResolvedKind);
             }
 
             transaction.Commit();
-            MarkReady(kind);
+            Volatile.Write(ref _ready, true);
             return true;
         }
         catch (JsonException exception)
         {
-            _invalidKinds |= KindBit(kind);
-            MarkReady(kind);
-            Log.Warn($"Could not migrate {kind} lyrics. The original JSON was retained: {exception.Message}");
+            _invalidLegacy = true;
+            Volatile.Write(ref _ready, true);
+            Log.Warn($"Could not migrate resolved lyrics. The original JSON was retained: {exception.Message}");
             return false;
         }
     }
 
-    private static int KindBit(LyricCacheKind kind) => 1 << (int)kind;
-
-    private void MarkReady(LyricCacheKind kind) => Volatile.Write(ref _readyKinds, _readyKinds | KindBit(kind));
-
-    private static void MarkImported(SqliteTransaction transaction, LyricCacheKind kind)
+    private static void MarkImported(SqliteTransaction transaction, int kind)
     {
         using var command = transaction.Connection!.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = "INSERT OR IGNORE INTO legacy_import(kind) VALUES ($kind)";
-        command.Parameters.AddWithValue("$kind", (int)kind);
+        command.Parameters.AddWithValue("$kind", kind);
         command.ExecuteNonQuery();
     }
 
-    private static long Upsert(SqliteTransaction transaction, LyricCacheKind kind, string key, object payload)
+    private static long Upsert(SqliteTransaction transaction, string key, ResolvedLyricCacheEntry entry)
     {
-        var (metadata, content) = payload switch
-        {
-            ResolvedLyricCacheEntry resolved => (JsonSerializer.SerializeToUtf8Bytes(resolved with { Content = null }), resolved.Content),
-            _ => (JsonSerializer.SerializeToUtf8Bytes(payload), null)
-        };
-        var contentBytes = content is null ? null : JsonSerializer.SerializeToUtf8Bytes(content);
+        var metadata = JsonSerializer.SerializeToUtf8Bytes(entry with { Content = null });
+        var contentBytes = entry.Content is null ? null : JsonSerializer.SerializeToUtf8Bytes(entry.Content);
         byte[]? contentId = null;
         if (contentBytes is not null)
         {
@@ -411,33 +383,28 @@ internal sealed class LyricCacheDatabase(string directory) : IDisposable
             VALUES ($kind, $key, $metadata, $content)
             ON CONFLICT(kind, cache_key) DO UPDATE SET metadata = excluded.metadata, content_id = excluded.content_id
             """;
-        BindKey(upsert, kind, key);
+        BindKey(upsert, key);
         upsert.Parameters.AddWithValue("$metadata", metadata);
         upsert.Parameters.Add("$content", SqliteType.Blob).Value = (object?)contentId ?? DBNull.Value;
         upsert.ExecuteNonQuery();
         return EstimateBytes(metadata, contentBytes);
     }
 
-    private static T Deserialize<T>(byte[] metadata, byte[]? contentBytes) where T : class
+    private static ResolvedLyricCacheEntry Deserialize(byte[] metadata, byte[]? contentBytes)
     {
-        var payload = JsonSerializer.Deserialize<T>(metadata) ?? throw new JsonException("Missing cache metadata.");
+        var entry = JsonSerializer.Deserialize<ResolvedLyricCacheEntry>(metadata) ?? throw new JsonException("Missing cache metadata.");
         if (contentBytes is null)
-        {
-            return payload;
-        }
-
-        var content = JsonSerializer.Deserialize<ParsedLyrics>(contentBytes) ?? throw new JsonException("Missing cached lyrics.");
-        if (payload is ResolvedLyricCacheEntry resolved && (resolved with { Content = content }) is T entry)
         {
             return entry;
         }
 
-        throw new JsonException("Unexpected lyric content reference.");
+        var content = JsonSerializer.Deserialize<ParsedLyrics>(contentBytes) ?? throw new JsonException("Missing cached lyrics.");
+        return entry with { Content = content };
     }
 
-    private static void BindKey(SqliteCommand command, LyricCacheKind kind, string key)
+    private static void BindKey(SqliteCommand command, string key)
     {
-        command.Parameters.AddWithValue("$kind", (int)kind);
+        command.Parameters.AddWithValue("$kind", ResolvedKind);
         command.Parameters.AddWithValue("$key", key);
     }
 

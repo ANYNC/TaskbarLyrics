@@ -1288,6 +1288,9 @@
       renderPlayerExtensions(adding ? null : source);
       $("#playerCardInfoSection").hidden = !adding && !sourceCatalog.find(item => item.id === activePlayerSourceId)?.custom;
       $("#playerAdvancedSettings").hidden = adding;
+      const skipLyricSearch = state?.playerSkipLyricSearch?.[source?.adapter];
+      $("#playerSkipLyricSearchSection").hidden = adding || typeof skipLyricSearch !== "boolean";
+      $("#playerSkipLyricSearchToggle").checked = skipLyricSearch === true;
       $("#playerRemoveActions").hidden = adding || !sourceCatalog.find(item => item.id === activePlayerSourceId)?.custom;
       $("#confirmAddPlayerSource").hidden = !adding;
       $("#savePlayerInfoButton").hidden = adding;
@@ -2496,6 +2499,7 @@
       state.playerLyricProviders = Object.fromEntries(allSources.map(source => [
         source.adapter, normalizeLyricProviders(nextState.playerLyricProviders?.[source.adapter], source.adapter)
       ]));
+      state.playerSkipLyricSearch = { ...nextState.playerSkipLyricSearch };
       state.customForegroundColor = nextState.foregroundColorMode === "Custom"
         ? foregroundColor
         : previousCustom ?? foregroundColor;
@@ -3744,6 +3748,16 @@
           }
         }
         renderSources(); renderPlayerSettings(); markSaved(); return;
+      }
+
+      if (event.target === $("#playerSkipLyricSearchToggle")) {
+        const source = sourceCatalog.find(item => item.id === activePlayerSourceId);
+        if (playerDrawerMode === "edit" && source && typeof state?.playerSkipLyricSearch?.[source.adapter] === "boolean") {
+          state.playerSkipLyricSearch[source.adapter] = event.target.checked;
+          bridge.post({ type: "update", key: `playerSkipLyricSearch:${source.adapter}`, value: event.target.checked });
+          markSaved();
+        }
+        return;
       }
 
       if (event.target === $("#playerOffsetInput")) { commitPlayerOffset(event.target.value); return; }

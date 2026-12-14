@@ -134,6 +134,7 @@ export interface SettingsState {
   playerLyricOffsets?: Record<string, number>;
   defaultPlayerLyricOffsets?: Record<string, number>;
   playerLyricProviders?: Record<string, LyricProviderPreference[]>;
+  playerSkipLyricSearch?: Record<string, boolean>;
   enableLocalLyrics?: boolean;
   localMusicFolders?: string[];
   useFloatingWindow?: boolean;

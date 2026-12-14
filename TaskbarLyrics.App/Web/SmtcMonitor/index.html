@@ -4,123 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{UI_SMTCTimelineMonitor}}</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --background: oklch(0.145 0 0); --foreground: oklch(0.985 0 0);
-      --card: oklch(0.205 0 0); --card-foreground: oklch(0.985 0 0);
-      --popover: oklch(0.205 0 0); --popover-foreground: oklch(0.985 0 0);
-      --primary: oklch(0.922 0 0); --primary-foreground: oklch(0.205 0 0);
-      --secondary: oklch(0.269 0 0); --secondary-foreground: oklch(0.985 0 0);
-      --muted: oklch(0.269 0 0); --muted-foreground: oklch(0.708 0 0);
-      --border: oklch(1 0 0 / 10%); --input: oklch(1 0 0 / 15%);
-      --ring: var(--primary); --surface-hover: oklch(0.31 0 0); --subtle: oklch(0.62 0 0);
-      --success: oklch(0.765 0.177 157deg); --warning: oklch(0.78 0.16 70); --danger: oklch(0.704 0.191 22.216);
-      --radius: 0.625rem; --radius-sm: calc(var(--radius) - 3px); --radius-lg: calc(var(--radius) + 2px);
-      --duration-fast: 120ms; --duration: 180ms;
-      --shadow: 0 18px 60px rgba(0,0,0,.5); --shadow-sm: 0 1px 2px rgba(0,0,0,.28);
-      font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-    }
-    @media (prefers-color-scheme: light) {
-      :root {
-        color-scheme: light;
-        --background: oklch(0.985 0 0); --foreground: oklch(0.145 0 0);
-        --card: oklch(1 0 0); --card-foreground: oklch(0.145 0 0);
-        --popover: oklch(1 0 0); --popover-foreground: oklch(0.145 0 0);
-        --primary: oklch(0.205 0 0); --primary-foreground: oklch(0.985 0 0);
-        --secondary: oklch(0.955 0 0); --secondary-foreground: oklch(0.205 0 0);
-        --muted: oklch(0.955 0 0); --muted-foreground: oklch(0.46 0 0);
-        --border: oklch(0 0 0 / 10%); --input: oklch(0 0 0 / 15%);
-        --surface-hover: oklch(0.91 0 0); --subtle: oklch(0.48 0 0);
-        --success: oklch(0.49 0.145 157deg); --warning: oklch(0.55 0.145 70); --danger: oklch(0.58 0.205 24);
-        --shadow: 0 18px 60px rgba(0,0,0,.16); --shadow-sm: 0 1px 3px rgba(0,0,0,.1);
-      }
-    }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; background: var(--background); color: var(--foreground); overflow: hidden; }
-    button { font: inherit; color: inherit; }
-    .window { width: 100vw; height: 100vh; display: grid; grid-template-rows: auto auto 1fr auto; overflow: hidden; background: var(--background); }
-
-    .titlebar { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 120px 0 16px; border-bottom: 1px solid var(--border); }
-    .titlebar h1 { min-width: 0; margin: 0; overflow: hidden; font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-    .titlebar .live { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; color: var(--subtle); font-size: 11px; }
-    .titlebar .live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px rgba(118,213,163,.1); animation: pulse 1.6s ease-in-out infinite; }
-    .titlebar .live.paused::before { background: var(--warning); animation: none; }
-    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
-    .caption-controls { position: fixed; top: 0; right: 0; z-index: 300; display: flex; height: 35px; }
-    .caption-button { width: 40px; height: 100%; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted-foreground); cursor: pointer; transition: background var(--duration-fast) ease, color var(--duration-fast) ease; }
-    .caption-button:hover { background: var(--surface-hover); color: var(--foreground); }
-    .caption-button.close:hover { background: var(--danger); color: #fff; }
-    .caption-button.pin.active { color: var(--primary); }
-    .caption-button.pin.active svg { fill: currentColor; }
-    .caption-button svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-
-    .status { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; padding: 12px 14px; }
-    .stat { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 10px 12px; box-shadow: var(--shadow-sm); }
-    .stat .k { color: var(--subtle); font-size: 10px; letter-spacing: .3px; text-transform: uppercase; margin-bottom: 4px; }
-    .stat .v { min-width: 0; font-size: 15px; font-weight: 700; color: var(--foreground); display: flex; align-items: center; gap: 6px; }
-    #sourceName { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .stat .v.big { font-size: 22px; font-variant-numeric: tabular-nums; }
-    .stat .sub { color: var(--muted-foreground); font-size: 11px; margin-top: 2px; }
-    .stat .sub.source-detail { min-width: 0; display: flex; align-items: center; gap: 6px; }
-    .stat .sub.source-detail > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 99px; font-size: 11px; font-weight: 600; }
-    .badge.compact { flex: 0 0 auto; height: 17px; padding: 0 6px; font-size: 10px; }
-    .badge.ok { background: color-mix(in oklch, var(--success) 22%, transparent); color: var(--success); }
-    .badge.warn { background: color-mix(in oklch, var(--warning) 22%, transparent); color: var(--warning); }
-    .badge.bad { background: color-mix(in oklch, var(--danger) 22%, transparent); color: var(--danger); }
-    .badge.muted { background: var(--secondary); color: var(--muted-foreground); }
-    .v.green { color: var(--success); } .v.amber { color: var(--warning); } .v.red { color: var(--danger); }
-    .info-tip { position: relative; display: inline-grid; width: 12px; height: 12px; place-items: center; margin-left: 3px; color: var(--subtle); cursor: help; vertical-align: -2px; opacity: .72; transition: color var(--duration-fast) ease, opacity var(--duration-fast) ease; }
-    .info-tip:hover, .info-tip:focus-visible { color: var(--foreground); opacity: 1; }
-    .info-tip svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; }
-    .info-tip::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); right: -6px; width: max-content; max-width: 260px; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--popover); color: var(--popover-foreground); font-size: 11px; font-weight: 400; line-height: 1.7; white-space: pre-line; box-shadow: var(--shadow); pointer-events: none; opacity: 0; transform: translateY(-4px); transition: opacity var(--duration-fast) ease, transform var(--duration-fast) ease; z-index: 200; }
-    .info-tip:hover::after, .info-tip:focus-visible::after { opacity: 1; transform: translateY(0); }
-
-    .details { min-height: 0; overflow: auto; padding: 0 14px 10px; }
-    .panel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); overflow: hidden; box-shadow: var(--shadow-sm); }
-    .mono { margin: 0; padding: 12px 14px; font-family: Consolas, "Cascadia Mono", monospace; font-size: 11.5px; line-height: 1.75; color: var(--muted-foreground); white-space: normal; }
-    .mono .k { color: var(--subtle); } .mono .v { color: var(--foreground); }
-    .mono .ok { color: var(--success); } .mono .warn { color: var(--warning); } .mono .bad { color: var(--danger); }
-    .diagnostic-row { min-width: 0; display: grid; grid-template-columns: 126px minmax(0, 1fr); }
-    .diagnostic-row > span { min-width: 0; }
-    .diagnostic-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .diagnostic-spacer { display: block; height: 1.75em; }
-    .truncated-value:focus-visible { border-radius: 2px; outline: 2px solid var(--ring); outline-offset: 2px; }
-    .hover-tooltip { position: fixed; z-index: 400; width: max-content; max-width: min(360px, calc(100vw - 24px)); padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--popover); color: var(--popover-foreground); font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; font-size: 11px; font-weight: 400; line-height: 1.7; overflow-wrap: anywhere; white-space: normal; box-shadow: var(--shadow); pointer-events: none; opacity: 0; transform: translateY(-4px); visibility: hidden; transition: opacity var(--duration-fast) ease, transform var(--duration-fast) ease, visibility 0s linear var(--duration-fast); }
-    .hover-tooltip[data-state="open"] { opacity: 1; transform: translateY(0); visibility: visible; transition: opacity var(--duration-fast) ease, transform var(--duration-fast) ease, visibility 0s; }
-    @media (prefers-reduced-motion: reduce) {
-      .titlebar .live::before, .hover-tooltip, .toast { animation: none; transition: none; }
-    }
-
-    .footer { display: flex; align-items: center; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--border); }
-    .footer .actions { display: flex; gap: 8px; flex: 0 0 auto; }
-    .btn { min-height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; border: 1px solid var(--primary); border-radius: var(--radius-sm); background: var(--primary); color: var(--primary-foreground); font-size: 12px; font-weight: 600; cursor: pointer; transition: transform var(--duration-fast) ease, background var(--duration-fast) ease, color var(--duration-fast) ease; }
-    .btn:hover { background: color-mix(in oklch, var(--primary) 85%, var(--background)); }
-    .btn:active { transform: scale(.98); }
-    .btn.secondary { border-color: var(--input); background: var(--secondary); color: var(--foreground); }
-    .btn.secondary:hover { background: var(--surface-hover); }
-    .btn svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; }
-
-    ::-webkit-scrollbar { width: 9px; height: 9px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 99px; background: var(--muted-foreground); background-clip: padding-box; }
-    [data-caption-drag] { user-select: none; -webkit-user-select: none; cursor: default; }
-
-    .window-resize-handles { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
-    .window-resize-handle { position: absolute; pointer-events: auto; }
-    .window-resize-handle.edge-top { top: 0; left: 12px; right: 12px; height: 6px; cursor: ns-resize; }
-    .window-resize-handle.edge-right { top: 12px; right: 0; bottom: 12px; width: 6px; cursor: ew-resize; }
-    .window-resize-handle.edge-bottom { right: 12px; bottom: 0; left: 12px; height: 6px; cursor: ns-resize; }
-    .window-resize-handle.edge-left { top: 12px; bottom: 12px; left: 0; width: 6px; cursor: ew-resize; }
-    .window-resize-handle.corner-top-left { top: 0; left: 0; width: 12px; height: 12px; cursor: nwse-resize; }
-    .window-resize-handle.corner-top-right { top: 0; right: 0; width: 12px; height: 12px; cursor: nesw-resize; }
-    .window-resize-handle.corner-bottom-right { right: 0; bottom: 0; width: 12px; height: 12px; cursor: nwse-resize; }
-    .window-resize-handle.corner-bottom-left { bottom: 0; left: 0; width: 12px; height: 12px; cursor: nesw-resize; }
-
-    .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 14px); padding: 9px 13px; border: 1px solid var(--input); border-radius: var(--radius-sm); background: var(--popover); color: var(--popover-foreground); font-size: 11px; opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) ease, transform var(--duration-fast) ease; box-shadow: var(--shadow); }
-    .toast.show { opacity: 1; transform: translate(-50%, 0); }
-  </style>
+  <link rel="stylesheet" href="monitor.css">
 </head>
 <body>
   <div class="window-resize-handles" aria-hidden="true">
@@ -133,46 +17,210 @@
     <div class="window-resize-handle corner-bottom-right" data-window-resize="bottomRight"></div>
     <div class="window-resize-handle corner-bottom-left" data-window-resize="bottomLeft"></div>
   </div>
+
   <div class="window">
     <header class="titlebar" data-caption-drag>
       <h1>{{UI_SMTCTimelineMonitor}}</h1>
       <span class="live" id="live">{{UI_Live80ms}}</span>
       <div class="caption-controls">
-        <button class="caption-button pin" type="button" data-window-action="pin" aria-label="{{UI_KeepWindowOnTop}}" aria-pressed="false" title="{{UI_OnTop}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
-        <button class="caption-button" type="button" data-window-action="minimize" aria-label="{{UI_Minimize}}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8"/></svg></button>
-        <button class="caption-button close" type="button" data-window-action="close" aria-label="{{UI_Close}}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+        <button class="caption-button pin" type="button" data-window-action="pin" aria-label="{{UI_KeepWindowOnTop}}" aria-pressed="false" title="{{UI_OnTop}}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+        </button>
+        <button class="caption-button" type="button" data-window-action="minimize" aria-label="{{UI_Minimize}}">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8"/></svg>
+        </button>
+        <button class="caption-button close" type="button" data-window-action="close" aria-label="{{UI_Close}}">
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg>
+        </button>
       </div>
     </header>
 
-    <section class="status">
-      <div class="stat">
-        <div class="k">{{UI_PlaybackStatus}}</div>
-        <div class="v" id="playStat"><span class="badge muted">{{UI_Waiting}}</span></div>
-        <div class="sub" id="playSub">{{UI_Strategy}}</div>
-      </div>
-      <div class="stat">
-        <div class="k">{{UI_CurrentPlaybackSource}}</div>
-        <div class="v"><span id="sourceName">—</span></div>
-        <div class="sub source-detail"><span id="sourceSub">{{UI_LyricSource_17}}</span><span class="badge compact muted" id="cacheBadge">{{UI_Waiting}}</span></div>
-      </div>
-      <div class="stat">
-        <div class="k">{{UI_ExtrapolationDrift}}<span class="info-tip" data-tip="结合外推漂移与上报间隔，可用于定位歌词不同步。&#10;外推漂移 = 外推位置 − 原始位置&#10;绿色 &lt; 0.2s：正常&#10;琥珀 0.2–0.5s：注意&#10;红色 &gt; 0.5s：歌词可能不同步" tabindex="0" aria-label="{{UI_ExtrapolationDriftStatusGuide}}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.5v3"/><circle cx="8" cy="5.4" r=".7" fill="currentColor" stroke="none"/></svg></span></div>
-        <div class="v big" id="driftVal">—</div>
-        <div class="sub" id="driftSub">{{UI_LastReport}}</div>
-      </div>
-    </section>
-
-    <main class="details">
-      <section class="panel">
-        <pre class="mono" id="log">{{UI_WaitingForSMTCDiagnostics}}</pre>
+    <main class="content">
+      <section class="track-header" aria-label="{{UI_MonitorProgress}}">
+        <div class="track-top">
+          <div class="track-title truncated-value" id="trackTitle">{{UI_WaitingForSMTCDiagnostics}}</div>
+          <span class="source-pill truncated-value" id="sourceName">—</span>
+        </div>
+        <div class="track-sub truncated-value" id="trackSub">—</div>
+        <div class="progress-row">
+          <div class="progress-track" id="progressBar" role="progressbar" aria-label="{{UI_MonitorProgress}}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+          <span class="clock" id="clock">--:-- / --:--</span>
+        </div>
       </section>
+
+      <section class="kpi-grid">
+        <article class="kpi-card">
+          <div class="kpi-label">{{UI_PlaybackStatus}}</div>
+          <div class="kpi-value" id="playStat"><span class="status-dot muted" aria-hidden="true"></span><span id="playText">{{UI_Waiting}}</span></div>
+          <div class="kpi-sub truncated-value" id="playSub">—</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-label">{{UI_MonitorLyricsStatus}}</div>
+          <div class="kpi-value truncated-value" id="matchPath">{{UI_Waiting}}</div>
+          <div class="kpi-sub kpi-sub-row">
+            <span class="truncated-value" id="lyricSourceSub">—</span>
+            <span class="badge compact muted" id="cacheBadge">{{UI_Waiting}}</span>
+          </div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-label">{{UI_MonitorTimelineStatus}}</div>
+          <div class="kpi-value truncated-value" id="timelineStat">—</div>
+          <div class="kpi-sub kpi-sub-row" id="timelineSubRow">
+            <span class="status-dot muted" id="timelineDot" aria-hidden="true"></span>
+            <span class="truncated-value" id="timelineSub">—</span>
+          </div>
+        </article>
+      </section>
+
+      <section class="param-card" id="lyricsCard" aria-labelledby="lyricsHeading">
+        <div class="card-head">
+          <h2 id="lyricsHeading">{{UI_MonitorLyrics}}</h2>
+          <button class="info-btn" type="button" data-tip-key="UI_MonitorTimingHint" aria-label="{{UI_MonitorLyrics}}">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.5v3"/><circle cx="8" cy="5.4" r=".7" fill="currentColor" stroke="none"/></svg>
+          </button>
+        </div>
+        <div class="param-grid">
+          <div class="param-row"><span class="k">{{UI_MonitorSource}}</span><span class="v truncated-value" data-field="lyricSource">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorAcquisition}}</span><span class="v truncated-value" data-field="lyricAcquisition">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorLyricMatchPath}}</span><span class="v truncated-value" data-field="lyricMatchPath">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorLyricResolutionTime}}</span><span class="v mono" data-field="lyricElapsed">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorFormatTiming}}</span><span class="v truncated-value" data-field="lyricFormatTiming">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorHasTranslation}}</span><span class="v" data-field="lyricTranslation">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorScore}}</span><span class="v mono" data-field="lyricScore">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorLookupTrigger}}</span><span class="v truncated-value" data-field="lyricTrigger">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorCount}}</span><span class="v mono" data-field="lyricLookupCount">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorPlaybackDuration}}</span><span class="v mono" data-field="lyricDuration">—</span></div>
+        </div>
+        <div class="fallback-banner" id="fallbackBanner" hidden>
+          <span class="k">{{UI_MonitorFallbackReason}}</span>
+          <span class="v warn truncated-value" data-field="fallbackReason">—</span>
+        </div>
+      </section>
+
+      <section class="param-card" id="timelineCard" aria-labelledby="timelineHeading">
+        <div class="card-head">
+          <h2 id="timelineHeading">{{UI_MonitorTimeline}}</h2>
+          <button class="info-btn" type="button" data-tip-key="UI_MonitorOffsetHint" aria-label="{{UI_MonitorTimeline}}">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.5v3"/><circle cx="8" cy="5.4" r=".7" fill="currentColor" stroke="none"/></svg>
+          </button>
+        </div>
+        <div class="param-grid">
+          <div class="param-row"><span class="k">{{UI_MonitorTimelineSource}}</span><span class="v truncated-value" data-field="timelineSource">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorStrategy}}</span><span class="v truncated-value" data-field="timelineStrategy">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorRaw}}</span><span class="v mono" data-field="rawPosition">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorAge}}</span><span class="v mono" data-field="lastUpdateAge">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorExtrapolated}}</span><span class="v mono" data-field="extrapolatedPosition">—</span></div>
+          <div class="param-row">
+            <span class="k">{{UI_MonitorDelta}}
+              <button class="info-btn inline" type="button" data-tip-key="UI_MonitorDeltaHint" aria-label="{{UI_MonitorDelta}}">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.5v3"/><circle cx="8" cy="5.4" r=".7" fill="currentColor" stroke="none"/></svg>
+              </button>
+            </span>
+            <span class="v mono" data-field="driftDelta">—</span>
+          </div>
+          <div class="param-row"><span class="k">{{UI_MonitorSelected}}</span><span class="v mono" data-field="selectedPosition">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorTotalOffset}}</span><span class="v mono truncated-value" data-field="totalOffset">—</span></div>
+          <div class="param-row emphasis"><span class="k">{{UI_MonitorLyricPosition}}</span><span class="v mono accent" data-field="lyricPosition">—</span></div>
+          <div class="param-row"><span class="k">{{UI_MonitorActiveLine}}</span><span class="v mono truncated-value" data-field="activeLine">—</span></div>
+        </div>
+      </section>
+
+      <details class="advanced-panel" id="advancedPanel">
+        <summary class="advanced-summary">
+          <span class="summary-left">
+            <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5l4.5 4.5L6 12.5"/></svg>
+            <span class="summary-title">{{UI_MonitorAdvanced}}</span>
+          </span>
+          <span class="summary-hint">{{UI_MonitorAdvancedSummaryHint}}</span>
+        </summary>
+
+        <div class="advanced-body" id="advancedBody">
+          <div class="adv-group">
+            <h3>{{UI_MonitorAdvSession}}</h3>
+            <div class="adv-list">
+              <div class="adv-row"><span class="k">SourceAppId</span><span class="v mono truncated-value" data-adv="SourceAppId">—</span></div>
+              <div class="adv-row"><span class="k">NormalizedSource</span><span class="v mono truncated-value" data-adv="NormalizedSource">—</span></div>
+              <div class="adv-row"><span class="k">ResolvedSource</span><span class="v mono truncated-value" data-adv="ResolvedSource">—</span></div>
+              <div class="adv-row"><span class="k">SessionRevision</span><span class="v mono" data-adv="SessionRevision">—</span></div>
+              <div class="adv-row"><span class="k">FallbackSnapshot</span><span class="v mono" data-adv="FallbackSnapshot">—</span></div>
+              <div class="adv-row"><span class="k">StabilityGate</span><span class="v mono" data-adv="StabilityGate">—</span></div>
+            </div>
+          </div>
+
+          <div class="adv-group">
+            <h3>{{UI_MonitorAdvIdentity}}</h3>
+            <div class="adv-list">
+              <div class="adv-row"><span class="k">IdSource</span><span class="v mono truncated-value" data-adv="IdSource">—</span></div>
+              <div class="adv-row"><span class="k">IdSlot</span><span class="v mono" data-adv="IdSlot">—</span></div>
+              <div class="adv-row"><span class="k">NativeTrackId</span><span class="v mono truncated-value" data-adv="NativeTrackId">—</span></div>
+              <div class="adv-row"><span class="k">LyricRequestId</span><span class="v mono truncated-value" data-adv="LyricRequestId">—</span></div>
+              <div class="adv-row"><span class="k">CandidateId</span><span class="v mono truncated-value" data-adv="CandidateId">—</span></div>
+              <div class="adv-row"><span class="k">OfficialLookup</span><span class="v mono truncated-value" data-adv="OfficialLookup">—</span></div>
+              <div class="adv-row" id="advFailureRow" hidden><span class="k">OfficialFailureDetail</span><span class="v mono warn truncated-value" data-adv="OfficialFailureDetail">—</span></div>
+            </div>
+          </div>
+
+          <div class="adv-group">
+            <h3>{{UI_MonitorAdvRequest}}</h3>
+            <div class="adv-list">
+              <div class="adv-row"><span class="k">RequestId</span><span class="v mono truncated-value" data-adv="RequestId">—</span></div>
+              <div class="adv-row"><span class="k">Provider</span><span class="v mono" data-adv="Provider">—</span></div>
+              <div class="adv-row"><span class="k">QueryVariant</span><span class="v mono truncated-value" data-adv="QueryVariant">—</span></div>
+              <div class="adv-row"><span class="k">ScoreThreshold</span><span class="v mono" data-adv="ScoreThreshold">—</span></div>
+              <div class="adv-row"><span class="k">TimingProvenance</span><span class="v mono" data-adv="TimingProvenance">—</span></div>
+              <div class="adv-row"><span class="k">NetworkRetryCount</span><span class="v mono" data-adv="NetworkRetryCount">—</span></div>
+              <div class="adv-row"><span class="k">DisplayMode</span><span class="v mono" data-adv="DisplayMode">—</span></div>
+            </div>
+          </div>
+
+          <div class="adv-group">
+            <h3>{{UI_MonitorAdvDuration}}</h3>
+            <div class="adv-list">
+              <div class="adv-row"><span class="k">FirstMatchDuration</span><span class="v mono" data-adv="FirstMatchDuration">—</span></div>
+              <div class="adv-row"><span class="k">CurrentDuration</span><span class="v mono" data-adv="CurrentDuration">—</span></div>
+              <div class="adv-row"><span class="k">DurationDelta</span><span class="v mono" data-adv="DurationDelta">—</span></div>
+              <div class="adv-row"><span class="k">DurationCorrection</span><span class="v mono" data-adv="DurationCorrection">—</span></div>
+            </div>
+          </div>
+
+          <div class="adv-group">
+            <h3>{{UI_MonitorAdvExtension}}</h3>
+            <div class="adv-list">
+              <div class="adv-row"><span class="k">ExtensionEnabled</span><span class="v mono" data-adv="ExtensionEnabled">—</span></div>
+              <div class="adv-row"><span class="k">Capabilities</span><span class="v mono truncated-value" data-adv="Capabilities">—</span></div>
+              <div class="adv-row"><span class="k">PlaybackOrder</span><span class="v mono" data-adv="PlaybackOrder">—</span></div>
+              <div class="adv-row"><span class="k">FavoriteStatus</span><span class="v mono truncated-value" data-adv="FavoriteStatus">—</span></div>
+              <div class="adv-row"><span class="k">ModuleName</span><span class="v mono" data-adv="ModuleName">—</span></div>
+              <div class="adv-row"><span class="k">ModuleStatus</span><span class="v mono" data-adv="ModuleStatus">—</span></div>
+              <div class="adv-row"><span class="k">ModuleFingerprint</span><span class="v mono truncated-value" data-adv="ModuleFingerprint">—</span></div>
+              <div class="adv-row"><span class="k">LyricHashLayout</span><span class="v mono" data-adv="LyricHashLayout">—</span></div>
+            </div>
+          </div>
+
+          <div class="adv-group">
+            <h3>{{UI_MonitorAdvTimestamps}}</h3>
+            <div class="adv-list">
+              <div class="adv-row"><span class="k">LastUpdatedLocal</span><span class="v mono" data-adv="LastUpdatedLocal">—</span></div>
+              <div class="adv-row"><span class="k">LyricResolvedLocal</span><span class="v mono" data-adv="LyricResolvedLocal">—</span></div>
+              <div class="adv-row"><span class="k">CapturedLocal</span><span class="v mono" data-adv="CapturedLocal">—</span></div>
+            </div>
+          </div>
+        </div>
+      </details>
     </main>
 
     <footer class="footer">
+      <span class="updated-at" id="updatedAt">—</span>
       <div class="actions">
-        <button class="btn secondary" type="button" id="pauseBtn"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10M11 3v10"/></svg><span id="pauseLabel">{{UI_Pause}}</span></button>
-        <button class="btn secondary" type="button" id="copyBtn">{{UI_Copy}}</button>
-        <button class="btn" type="button" data-window-action="close">{{UI_Close}}</button>
+        <button class="btn secondary" type="button" id="pauseBtn">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10M11 3v10"/></svg>
+          <span id="pauseLabel">{{UI_Pause}}</span>
+        </button>
+        <button class="btn" type="button" id="copyBtn">{{UI_MonitorCopy}}</button>
       </div>
     </footer>
   </div>
@@ -180,199 +228,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="hover-tooltip" id="hoverTooltip" role="tooltip"></div>
 
-  <script>window.taskbarLyricsI18n.translateDocument();
-
-    const $ = s => document.querySelector(s);
-    const bridge = {
-      post(type, payload = {}) {
-        window.chrome?.webview?.postMessage(JSON.stringify({ version: 1, type, payload }));
-      }
-    };
-    const TH_WARN = 200, TH_BAD = 500, STALE_MS = 2000;
-    let paused = false;
-
-    const pad = (n, w = 2) => String(n).padStart(w, "0");
-    function fmtMs(ms) { const sign = ms < 0 ? "-" : ""; const a = Math.abs(ms); const m = Math.floor(a / 60000); const s = Math.floor((a % 60000) / 1000); const f = Math.floor(a % 1000); return `${sign}${pad(m)}:${pad(s)}.${pad(f, 3)}`; }
-    function escapeHtml(value) { return String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]); }
-    function driftColor(ms) { if (ms > TH_BAD) return "red"; if (ms > TH_WARN) return "amber"; return "green"; }
-    function acquisitionMeta(kind) {
-      switch (kind) {
-        case "MemoryCache": return { label: window.taskbarLyricsI18n.t("UI_MemoryCacheHit"), cls: "ok" };
-        case "DiskCache": return { label: window.taskbarLyricsI18n.t("UI_DiskCacheHit"), cls: "ok" };
-        case "Remote": return { label: window.taskbarLyricsI18n.t("UI_OnlineFetch"), cls: "muted" };
-        case "LocalFile": return { label: window.taskbarLyricsI18n.t("UI_LocalFile"), cls: "ok" };
-        case "SongMapping": return { label: window.taskbarLyricsI18n.t("UI_RuleMapping"), cls: "muted" };
-        case "UserBinding": return { label: window.taskbarLyricsI18n.t("UI_SavedSelection"), cls: "ok" };
-        case "Searching": return { label: window.taskbarLyricsI18n.t("UI_Searching_18"), cls: "warn" };
-        case "NotFound": return { label: window.taskbarLyricsI18n.t("UI_NotFound"), cls: "bad" };
-        default: return { label: window.taskbarLyricsI18n.t("UI_Waiting"), cls: "muted" };
-      }
-    }
-
-    function setData(p) {
-      if (!p) { $("#log").textContent = window.taskbarLyricsI18n.t("UI_WaitingForSMTCDiagnostics"); return; }
-      const drift = p.driftMs ?? 0;
-      const age = p.lastUpdateAgeMs ?? 0;
-      const dCol = p.isPlaying ? driftColor(drift) : "green";
-
-      $("#playStat").innerHTML = `<span class="badge ${p.isPlaying ? 'ok' : 'warn'}">${p.isPlaying ? window.taskbarLyricsI18n.t("UI_Playing_19") : window.taskbarLyricsI18n.t("UI_Pause")}</span>`;
-      $("#playSub").textContent = window.taskbarLyricsI18n.format("UI_Strategy_20", p.strategy || '—', p.isFallback ? window.taskbarLyricsI18n.t("UI_FallbackSnapshot") : '');
-
-      const src = p.resolvedSource || p.normalizedSource || p.sourceAppUserModelId || '—';
-      const sourceName = $("#sourceName");
-      sourceName.textContent = src;
-      sourceName.dataset.fullValue = src;
-      sourceName.classList.add("truncated-value");
-      $("#sourceSub").textContent = window.taskbarLyricsI18n.format("UI_LyricSource_21", p.lyricSource || '—');
-      const acquisition = acquisitionMeta(p.lyricAcquisition);
-      const cacheBadge = $("#cacheBadge");
-      cacheBadge.textContent = acquisition.label;
-      cacheBadge.className = `badge compact ${acquisition.cls}`;
-
-      const dv = $("#driftVal"); dv.textContent = (drift / 1000).toFixed(3); dv.className = `v big ${dCol}`;
-      $("#driftSub").textContent = window.taskbarLyricsI18n.format("UI_LastReportSAgo", (age / 1000).toFixed(2));
-
-      const driftClass = dCol === "red" ? "bad" : dCol === "amber" ? "warn" : "ok";
-      const ageClass = p.isPlaying && age > STALE_MS ? "bad" : "v";
-      const rows = [
-        ["Title:", p.title || "—", "v"],
-        ["Artist:", p.artist || "—", "v"],
-        ["", "", ""],
-        ["SourceAppId:", p.sourceAppUserModelId || "—", "v"],
-        ["ResolvedSource:", p.resolvedSource || "—", "v"],
-        ["LyricSource:", p.lyricSource || "—", "v"],
-        ["LyricAcquisition:", acquisition.label, "v"],
-        ["LyricFetchTime:", p.lyricAcquisition === "Searching" || p.lyricAcquisition === "Unknown" ? "—" : `${p.lyricFetchElapsedMs ?? 0} ms`, "v"],
-        ["", "", ""],
-        ["RawPosition:", fmtMs(p.rawMs ?? 0), "v"],
-        ["LastUpdateAge:", fmtMs(age), ageClass],
-        ["Extrapolated:", fmtMs(p.extrapolatedMs ?? 0), "v"],
-        ["Extrapolated-Raw:", fmtMs(drift), driftClass],
-        ["SelectedPosition:", fmtMs(p.selectedMs ?? 0), "v"],
-        ["Strategy:", p.strategy || "—", "k"],
-      ];
-      $("#log").innerHTML = rows.map(([key, value, cls]) => key
-        ? `<span class="diagnostic-row"><span class="k">${escapeHtml(key.padEnd(20))}</span><span class="diagnostic-value truncated-value ${cls}" data-full-value="${escapeHtml(value)}">${escapeHtml(value)}</span></span>`
-        : '<span class="diagnostic-spacer" aria-hidden="true"></span>').join("\n");
-      (window.requestAnimationFrame || (callback => callback()))(() => {
-        document.querySelectorAll("[data-full-value]").forEach(element => {
-          element.tabIndex = element.scrollWidth > element.clientWidth ? 0 : -1;
-        });
-      });
-    }
-
-    const hoverTooltip = $("#hoverTooltip");
-    let tooltipTarget = null;
-    function hideHoverTooltip() {
-      tooltipTarget?.removeAttribute("aria-describedby");
-      tooltipTarget = null;
-      hoverTooltip.dataset.state = "closed";
-    }
-    function showHoverTooltip(target) {
-      if (!target?.dataset.fullValue || target.scrollWidth <= target.clientWidth) {
-        hideHoverTooltip();
-        return;
-      }
-
-      tooltipTarget = target;
-      hoverTooltip.textContent = target.dataset.fullValue;
-      hoverTooltip.dataset.state = "open";
-      target.setAttribute("aria-describedby", "hoverTooltip");
-
-      const margin = 12;
-      const gap = 8;
-      const targetRect = target.getBoundingClientRect();
-      const tooltipRect = hoverTooltip.getBoundingClientRect();
-      const left = Math.min(
-        window.innerWidth - tooltipRect.width - margin,
-        Math.max(margin, targetRect.left));
-      const below = targetRect.bottom + gap;
-      const top = below + tooltipRect.height <= window.innerHeight - margin
-        ? below
-        : Math.max(margin, targetRect.top - tooltipRect.height - gap);
-      hoverTooltip.style.left = `${left}px`;
-      hoverTooltip.style.top = `${top}px`;
-    }
-
-    document.addEventListener("pointerover", event => {
-      const target = event.target.closest?.("[data-full-value]");
-      if (target) showHoverTooltip(target);
-    });
-    document.addEventListener("pointerout", event => {
-      if (tooltipTarget && !event.relatedTarget?.closest?.("[data-full-value]")) hideHoverTooltip();
-    });
-    document.addEventListener("focusin", event => showHoverTooltip(event.target.closest?.("[data-full-value]")));
-    document.addEventListener("focusout", hideHoverTooltip);
-    document.addEventListener("keydown", event => { if (event.key === "Escape") hideHoverTooltip(); });
-    window.addEventListener("resize", hideHoverTooltip);
-    document.addEventListener("scroll", hideHoverTooltip, true);
-    window.addEventListener("blur", hideHoverTooltip);
-
-    function setPaused(v) {
-      paused = v;
-      $("#pauseLabel").textContent = v ? window.taskbarLyricsI18n.t("UI_Resume") : window.taskbarLyricsI18n.t("UI_Pause");
-      $("#pauseBtn").querySelector("svg").innerHTML = v ? '<path d="M4 3l9 5-9 5z"/>' : '<path d="M5 3v10M11 3v10"/>';
-      const live = $("#live"); live.textContent = v ? window.taskbarLyricsI18n.t("UI_Paused") : window.taskbarLyricsI18n.t("UI_Live80ms"); live.classList.toggle("paused", v);
-    }
-
-    function setTopmost(v) {
-      const btn = document.querySelector('.caption-button.pin');
-      btn.classList.toggle("active", v);
-      btn.setAttribute("aria-pressed", v ? "true" : "false");
-      btn.title = v ? window.taskbarLyricsI18n.t("UI_StopKeepingOnTop") : window.taskbarLyricsI18n.t("UI_KeepWindowOnTop");
-    }
-
-    let toastTimer;
-    function showToast(msg) { clearTimeout(toastTimer); const el = $("#toast"); el.textContent = msg; el.classList.add("show"); toastTimer = setTimeout(() => el.classList.remove("show"), 1600); }
-
-    $("#pauseBtn").addEventListener("click", () => { const next = !paused; setPaused(next); bridge.post(next ? "pause" : "resume"); });
-    $("#copyBtn").addEventListener("click", () => { bridge.post("copy", { text: $("#log").textContent }); });
-
-    document.addEventListener("pointerdown", e => {
-      if (e.button !== 0) return;
-      const handle = e.target.closest?.("[data-window-resize]");
-      if (!handle) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      bridge.post("windowResizeStart", { edge: handle.dataset.windowResize });
-    }, true);
-    document.addEventListener("pointerdown", e => { if (e.button !== 0) return; const d = e.target.closest("[data-caption-drag]"); if (!d || e.target.closest("button, input, select, textarea")) return; bridge.post("windowDrag"); });
-    document.addEventListener("click", e => {
-      const a = e.target.closest("[data-window-action]");
-      if (!a) return;
-      const t = a.dataset.windowAction;
-      if (t === "pin") bridge.post("toggleTopmost");
-      else if (t === "minimize") bridge.post("windowMinimize");
-      else if (t === "close") bridge.post("windowClose");
-    });
-
-    function receive(message) {
-      if (message?.version !== 1 || typeof message.type !== "string") return;
-      switch (message.type) {
-        case "setData":
-          if (message.payload === null || (message.payload && typeof message.payload === "object" && !Array.isArray(message.payload))) {
-            setData(message.payload);
-          }
-          break;
-        case "setPaused":
-          if (typeof message.payload === "boolean") setPaused(message.payload);
-          break;
-        case "setTopmost":
-          if (typeof message.payload === "boolean") setTopmost(message.payload);
-          break;
-        case "copyResult":
-          if (message.payload && typeof message.payload === "object" && typeof message.payload.success === "boolean") {
-            const failureMessage = typeof message.payload.message === "string" && message.payload.message
-              ? message.payload.message
-              : window.taskbarLyricsI18n.t("UI_CopyFailedPleaseRetry");
-            showToast(message.payload.success ? window.taskbarLyricsI18n.t("UI_CopiedToClipboard") : failureMessage);
-          }
-          break;
-      }
-    }
-
-    window.smtcMonitor = { setData, setPaused, setTopmost, receive };
-    bridge.post("ready");
-  </script>
+  <script src="monitor.js"></script>
 </body>
 </html>

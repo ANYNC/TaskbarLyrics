@@ -5,7 +5,7 @@ using static TaskbarLyrics.Core.Services.ResolvedLyricCacheRecords;
 namespace TaskbarLyrics.Core.Services;
 
 /// <summary>
-/// Owns the persistent raw and resolved collections and the resolved memory cache.
+/// Stores final lyric selections on disk and keeps recently used selections in memory.
 /// </summary>
 public sealed class SqliteLyricCache : IContextualResolvedLyricCache, IDisposable
 {
@@ -14,18 +14,15 @@ public sealed class SqliteLyricCache : IContextualResolvedLyricCache, IDisposabl
     public SqliteLyricCache(string directory)
     {
         _database = new LyricCacheDatabase(Path.GetFullPath(directory));
-        Pipeline = new LyricPipelineCache(
-            new RawStore(_database),
-            token => _database.PrepareAsync(LyricCacheKind.Raw, token));
     }
 
-    public ILyricPipelineCache Pipeline { get; }
+    public static ILyricPipelineCache Pipeline => NoOpLyricPipelineCache.Instance;
 
     public static SqliteLyricCache CreateDefault() => new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TaskbarLyrics", "database"));
 
     public ValueTask PrepareAsync(CancellationToken cancellationToken) =>
-        _database.PrepareAsync(LyricCacheKind.Resolved, cancellationToken);
+        _database.PrepareAsync(cancellationToken);
 
     public bool TryGet(TrackInfo track, out ResolvedLyrics? resolvedLyrics) =>
         TryGetCore(track, null, out resolvedLyrics);
@@ -37,7 +34,7 @@ public sealed class SqliteLyricCache : IContextualResolvedLyricCache, IDisposabl
     {
         lyrics = null;
         if (track is null || !TryCreateCacheKey(track.Title, track.Artist, context, out var key) ||
-            !_database.TryGet<ResolvedLyricCacheEntry>(LyricCacheKind.Resolved, key, out var entry, out var acquisition))
+            !_database.TryGet(key, out var entry, out var acquisition))
         {
             return false;
         }
@@ -47,7 +44,7 @@ public sealed class SqliteLyricCache : IContextualResolvedLyricCache, IDisposabl
             return true;
         }
 
-        _database.Remove(LyricCacheKind.Resolved, key);
+        _database.Remove(key);
         return false;
     }
 
@@ -71,7 +68,7 @@ public sealed class SqliteLyricCache : IContextualResolvedLyricCache, IDisposabl
             return validation;
         }
 
-        return _database.Store(LyricCacheKind.Resolved, key, entry)
+        return _database.Store(key, entry)
             ? new(true, null)
             : new(false, "缓存文件写入失败，请检查用户数据目录和磁盘空间。");
     }
@@ -79,16 +76,4 @@ public sealed class SqliteLyricCache : IContextualResolvedLyricCache, IDisposabl
     public void Clear() => _database.Clear();
 
     public void Dispose() => _database.Dispose();
-
-    private sealed class RawStore(LyricCacheDatabase database) : ILyricCacheStore<RawLyricCacheEnvelope>
-    {
-        public bool TryGet(string key, out RawLyricCacheEnvelope? payload, out LyricAcquisitionKind acquisition) =>
-            database.TryGet(LyricCacheKind.Raw, key, out payload, out acquisition);
-
-        public void Store(string key, RawLyricCacheEnvelope payload) => database.Store(LyricCacheKind.Raw, key, payload);
-
-        public void Remove(string key) => database.Remove(LyricCacheKind.Raw, key);
-
-        public void Clear() => database.Clear();
-    }
 }

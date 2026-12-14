@@ -6,4 +6,7 @@ public sealed record LyricSourceSelection(
     string? CacheContext)
 {
     public const string ManualCacheContext = "user-binding-v1";
+
+    // Null keeps the provider behavior for callers outside the managed player settings.
+    public bool? PreferOfficialDirect { get; init; }
 }

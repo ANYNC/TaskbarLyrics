@@ -46,6 +46,8 @@ internal sealed class PlayerExtensionController(
     internal PlayerExtensionViewState State { get; private set; } = new(
         null, false, false, false, false, false, false, false, false, false, false, null, false, false, FavoriteStatus.Unknown, false, null);
 
+    internal bool IsPanelVisible => _visible;
+
     internal event Action? Changed;
 
     internal void Configure(AppSettings settings)
@@ -86,6 +88,7 @@ internal sealed class PlayerExtensionController(
             UpdateCapabilities();
         }
 
+        if (_visible && (sessionChanged || trackChanged)) PeekFavorite();
         Refresh();
     }
 
@@ -97,7 +100,11 @@ internal sealed class PlayerExtensionController(
             CancelOrder();
             Cancel(ref _openCommand);
             if (_favoriteCapability?.SupportsToggle == false) ResetFavorite();
-            else if (!_favorite.IsPending) _nextFavoriteRead = default;
+            else if (!_favorite.IsPending)
+            {
+                Cancel(ref _favoriteRead);
+                _nextFavoriteRead = default;
+            }
         }
         else if (!_favorite.IsPending)
         {
@@ -202,6 +209,7 @@ internal sealed class PlayerExtensionController(
                 else
                 {
                     _favorite.Cancel();
+                    _nextFavoriteRead = default;
                     _favoriteFeedbackKey = "UI_PlayerFavoriteFailed";
                 }
                 Publish();
@@ -250,7 +258,11 @@ internal sealed class PlayerExtensionController(
             if (_orderFailed) Cancel(ref _orderCommand);
         }
 
-        if (_favorite.Expire(now)) _favoriteFeedbackKey = "UI_PlayerFavoriteUnconfirmed";
+        if (_favorite.Expire(now))
+        {
+            Cancel(ref _favoriteRead);
+            _favoriteFeedbackKey = "UI_PlayerFavoriteUnconfirmed";
+        }
         Publish();
         if ((!_visible && !_favorite.IsPending) || _favoriteRead is not null || _favorite.IsSending ||
             now < _nextFavoriteRead || _context is not { Track: not null } context || GetFavoriteCapability() is not { } capability) return;
@@ -265,10 +277,16 @@ internal sealed class PlayerExtensionController(
         _favoriteRead = read;
         try
         {
-            var status = await (_favorite.IsPending
-                ? capability.ReadConfirmationAsync(context, read.Token)
-                : capability.ReadAsync(context, read.Token));
-            if (ReferenceEquals(_favoriteRead, read)) ObserveFavorite(status);
+            var status = _favorite.IsPending
+                ? await capability.ReadConfirmationAsync(context, read.Token)
+                : await capability.ReadAsync(context, read.Token);
+            if (!ReferenceEquals(_favoriteRead, read)) return;
+            if (status is { } result) ObserveFavorite(result);
+            else
+            {
+                ResetFavorite();
+                Publish();
+            }
         }
         catch (OperationCanceledException) when (read.IsCancellationRequested) { }
         finally
@@ -312,7 +330,7 @@ internal sealed class PlayerExtensionController(
         if (_disposed) return;
         var hasSession = !string.IsNullOrEmpty(_context?.SessionSourceId);
         var missingShortcut = _showFavorite && _adapter?.FavoriteShortcut is not null && _shortcut is null;
-        var favorite = GetFavoriteCapability();
+        var favorite = _visible ? GetFavoriteCapability() : _showFavorite ? _favoriteCapability : null;
         var favoriteReady = _favorite.Displayed switch
         {
             FavoriteStatus.Unknown => favorite?.RequiresKnownStatus != true,
@@ -323,7 +341,7 @@ internal sealed class PlayerExtensionController(
             _adapter?.OpenApp is not null, _adapter?.PlaybackOrder is not null, _adapter?.Favorite is not null,
             _showOpen && _openCommand is null,
             _showOrder && hasSession && _context?.CanChangeOrder == true && _pendingOrder is null && _orderCommand is null,
-            favorite?.SupportsToggle == true && hasSession && !missingShortcut && !_favorite.IsPending && favoriteReady,
+            _visible && favorite?.SupportsToggle == true && hasSession && !missingShortcut && !_favorite.IsPending && favoriteReady,
             missingShortcut, _pendingOrder ?? _context?.Order, _pendingOrder is not null, _orderFailed,
             _favorite.Displayed, _favorite.IsPending, _favoriteFeedbackKey, favorite?.SupportsToggle == false);
 
