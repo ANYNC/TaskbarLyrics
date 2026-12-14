@@ -17,7 +17,7 @@ public sealed class SqliteLyricCacheTests : IDisposable
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"sqlite-lyric-cache-{Guid.NewGuid():N}");
 
     [Fact]
-    public async Task ImportsRawAndManualSelectionsWithoutImportingParsedRecords()
+    public async Task ImportsManualSelectionsWithoutImportingCandidateCaches()
     {
         Directory.CreateDirectory(_directory);
         var track = CreateTrack("song");
@@ -46,20 +46,10 @@ public sealed class SqliteLyricCacheTests : IDisposable
             Assert.Equal(1L, Count("legacy_import"));
 
             await cache.Pipeline.PrepareAsync(CancellationToken.None);
-            Assert.True(cache.Pipeline.TryGetRaw(raw.ProviderId, raw.CandidateId, out var loadedRaw, out var firstRead));
-            Assert.Equal(raw.OriginalLyrics, loadedRaw!.OriginalLyrics);
-            Assert.Equal(LyricAcquisitionKind.DiskCache, firstRead);
-            Assert.True(cache.Pipeline.TryGetRaw(raw.ProviderId, raw.CandidateId, out _, out var secondRead));
-            Assert.Equal(LyricAcquisitionKind.DiskCache, secondRead);
-            Assert.False(cache.Pipeline.TryGetParsed(loadedRaw, "parser", "1", "1", out _, out _));
-
-            var refreshed = CreateLyrics(raw.CandidateId, "refreshed separately").Content;
-            cache.Pipeline.StoreParsed(raw, refreshed, "parser", "1", "2");
-            Assert.False(cache.Pipeline.TryGetParsed(loadedRaw, "parser", "1", "2", out _, out _));
-            Assert.Equal(2L, Count("legacy_import"));
-            Assert.Equal(2L, Count("cache_entry"));
-            Assert.Equal(1L, Count("lyric_content"));
-            cache.Pipeline.Invalidate(raw.ProviderId, raw.CandidateId);
+            Assert.False(cache.Pipeline.TryGetRaw(raw.ProviderId, raw.CandidateId, out _, out _));
+            Assert.False(cache.Pipeline.TryGetParsed(raw, "parser", "1", "1", out _, out _));
+            Assert.Equal(1L, Count("legacy_import"));
+            Assert.Equal(1L, Count("cache_entry"));
             Assert.Equal(1L, Count("lyric_content"));
         }
 
@@ -73,15 +63,16 @@ public sealed class SqliteLyricCacheTests : IDisposable
     }
 
     [Fact]
-    public async Task OpeningAnExistingDatabasePrunesParsedRowsAndRetainsReferencedLyrics()
+    public async Task OpeningAnExistingDatabasePrunesCandidateRowsAndRetainsAutomaticAndManualSelections()
     {
         var track = CreateTrack("song");
-        var raw = CreateRaw("candidate", "cached original");
+        var automaticTrack = CreateTrack("automatic");
         const string selectedText = "selected lyric";
         using (var existing = new SqliteLyricCache(_directory))
         {
-            existing.Pipeline.StoreRaw(raw, DateTimeOffset.UtcNow);
-            Assert.True(existing.Store(track, CreateLyrics(raw.CandidateId, selectedText), ManualContext));
+            var lyrics = CreateLyrics("candidate", selectedText);
+            Assert.True(existing.Store(track, lyrics, ManualContext));
+            Assert.True(existing.Store(automaticTrack, lyrics));
         }
 
         var databasePath = Path.Combine(_directory, DatabaseFile);
@@ -97,7 +88,9 @@ public sealed class SqliteLyricCacheTests : IDisposable
             seed.CommandText = """
                 INSERT INTO lyric_content(id, payload) VALUES (zeroblob(32), zeroblob(1048576));
                 INSERT INTO cache_entry(kind, cache_key, metadata, content_id)
-                    SELECT 2, 'SHARED', X'7B7D', content_id FROM cache_entry WHERE kind = 3;
+                    VALUES (1, 'RAW', zeroblob(1048576), NULL);
+                INSERT INTO cache_entry(kind, cache_key, metadata, content_id)
+                    SELECT 2, 'SHARED', X'7B7D', content_id FROM cache_entry WHERE kind = 3 LIMIT 1;
                 INSERT INTO cache_entry(kind, cache_key, metadata, content_id)
                     VALUES (2, 'INTERMEDIATE', X'7B7D', zeroblob(32));
                 """;
@@ -113,8 +106,8 @@ public sealed class SqliteLyricCacheTests : IDisposable
         Assert.True(new FileInfo(databasePath).Length < oldDatabaseBytes);
         Assert.True(reopened.TryGet(track, ManualContext, out var remembered));
         Assert.Equal(selectedText, remembered!.Content.Lines[0].Text);
-        Assert.True(reopened.Pipeline.TryGetRaw(raw.ProviderId, raw.CandidateId, out var restored, out _));
-        Assert.Equal(raw.OriginalLyrics, restored!.OriginalLyrics);
+        Assert.True(reopened.TryGet(automaticTrack, out var automatic));
+        Assert.Equal(selectedText, automatic!.Content.Lines[0].Text);
     }
 
     [Fact]
@@ -251,19 +244,19 @@ public sealed class SqliteLyricCacheTests : IDisposable
     }
 
     [Fact]
-    public void RawLookupsLeaveResolvedEntriesInMemory()
+    public void CandidateWritesDoNotPersistOrChangeTheResolvedMemoryCache()
     {
         using var cache = new SqliteLyricCache(_directory);
         var track = CreateTrack("cached song");
         Assert.True(cache.Store(track, CreateLyrics("candidate", "line")));
 
-        for (var index = 0; index < 33; index++)
-        {
-            var raw = CreateRaw($"candidate {index}", "cached original");
-            cache.Pipeline.StoreRaw(raw, DateTimeOffset.UtcNow);
-            Assert.True(cache.Pipeline.TryGetRaw(raw.ProviderId, raw.CandidateId, out _, out var acquisition));
-            Assert.Equal(LyricAcquisitionKind.DiskCache, acquisition);
-        }
+        var raw = CreateRaw("candidate", "original");
+        cache.Pipeline.StoreRaw(raw, DateTimeOffset.UtcNow);
+        cache.Pipeline.StoreParsed(raw, CreateLyrics("candidate", "intermediate").Content, "parser", "1", "1");
+        Assert.False(cache.Pipeline.TryGetRaw(raw.ProviderId, raw.CandidateId, out _, out _));
+        Assert.False(cache.Pipeline.TryGetParsed(raw, "parser", "1", "1", out _, out _));
+        Assert.Equal(1L, Count("cache_entry"));
+        Assert.Equal(1L, Count("lyric_content"));
 
         Assert.True(cache.TryGet(track, out var remembered));
         Assert.Equal(LyricAcquisitionKind.MemoryCache, remembered!.Acquisition);

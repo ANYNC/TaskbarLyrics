@@ -8,10 +8,10 @@ namespace TaskbarLyrics.App;
 internal readonly record struct KugouPlayerModuleLayout(int RootRva, int PlayerVtableRva, int SongVtableRva)
 {
     internal const int SongPointerOffset = 0x30;
-    internal const int CaptionPointerOffset = 0xF8;
     internal const int DurationOffset = 0x118;
     internal const int PositionOffset = 0x120;
     internal const int MixSongIdOffset = 0x128;
+    private static readonly PlayerModuleVersion[] AllowedVersions = [];
 
     // The singleton loads, compares-and-exchanges, and stores the same RIP-relative pointer.
     private static ReadOnlySpan<short> Singleton =>
@@ -48,7 +48,8 @@ internal readonly record struct KugouPlayerModuleLayout(int RootRva, int PlayerV
         {
             using var reader = new PEReader(new MemoryStream(image, writable: false));
             var headers = reader.PEHeaders;
-            if (headers.CoffHeader.Machine != Machine.Amd64 || headers.PEHeader?.Magic != PEMagic.PE32Plus)
+            if (headers.CoffHeader.Machine != Machine.Amd64 || headers.PEHeader is not { Magic: PEMagic.PE32Plus } pe ||
+                !new PlayerModuleVersion(headers.CoffHeader.TimeDateStamp, pe.SizeOfImage).IsAllowed(AllowedVersions))
                 return null;
 
             return Resolve(image, headers.SectionHeaders, cancellationToken);

@@ -3,7 +3,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace TaskbarLyrics.App;
 
-internal static class KugouPlayerMemoryInterop
+internal static class PlayerProcessMemory
 {
     private const uint ProcessVmRead = 0x0010;
 
@@ -20,13 +20,6 @@ internal static class KugouPlayerMemoryInterop
     internal static bool TryRead(SafeProcessHandle process, long address, byte[] buffer) =>
         IsPointer(address) && ReadProcessMemory(process, (nint)address, buffer, buffer.Length, out var read) &&
         read == buffer.Length;
-
-    internal static int ReadAvailable(SafeProcessHandle process, long address, byte[] buffer)
-    {
-        if (!IsPointer(address)) return 0;
-        _ = ReadProcessMemory(process, (nint)address, buffer, buffer.Length, out var read);
-        return (int)read;
-    }
 
     private static bool IsPointer(long address) => address is >= 0x10000 and < 0x800000000000;
 }

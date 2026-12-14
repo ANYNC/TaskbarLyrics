@@ -18,8 +18,9 @@ public sealed partial class SmtcMusicSessionProvider
         return string.IsNullOrWhiteSpace(trimmed) ? "Unknown Artist" : trimmed;
     }
 
-    internal static string? ExtractTaggedSongId(IEnumerable<string>? genres, string prefix)
+    internal static string? ExtractNeteaseSongId(IEnumerable<string>? genres)
     {
+        const string prefix = "NCM-";
         var tagged = genres?.FirstOrDefault(value => value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
         if (tagged is null) return null;
         var id = tagged.AsSpan(prefix.Length).Trim();

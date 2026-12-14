@@ -1,0 +1,132 @@
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using Microsoft.Win32.SafeHandles;
+
+namespace TaskbarLyrics.App;
+
+internal sealed class QqMusicCurrentSongReader(TimeProvider? timeProvider = null)
+{
+    private static readonly TimeSpan DiscoveryInterval = TimeSpan.FromSeconds(1);
+    private const int MaximumModuleBytes = 32 * 1024 * 1024;
+
+    private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+    private readonly object _gate = new();
+    private readonly byte[] _header = new byte[512];
+    private readonly byte[] _id = new byte[sizeof(long)];
+    private readonly byte[] _low = new byte[sizeof(uint)];
+    private PlayerTarget? _target;
+    private ModuleImage? _image;
+    private long? _lastDiscovery;
+
+    // The favorite capability calls this on its background worker.
+    internal long? Read(bool canUseRestoredId, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!Environment.Is64BitProcess) return null;
+
+            if (_target is not { } target || !TryOpenTarget(target, out var process))
+            {
+                var now = _clock.GetTimestamp();
+                if (_lastDiscovery is { } previous && _clock.GetElapsedTime(previous, now) < DiscoveryInterval)
+                    return null;
+
+                _lastDiscovery = now;
+                _target = Discover(cancellationToken);
+                if (_target is not { } discovered || !TryOpenTarget(discovered, out process)) return null;
+                target = discovered;
+            }
+
+            using (process)
+            {
+                var songId = ReadSongId(process, target, canUseRestoredId);
+                return songId.HasValue && ReadSongId(process, target, canUseRestoredId) == songId ? songId : null;
+            }
+        }
+    }
+
+    private PlayerTarget? Discover(CancellationToken cancellationToken)
+    {
+        var processes = Process.GetProcessesByName("QQMusic");
+        try
+        {
+            using var current = Process.GetCurrentProcess();
+            var sessionId = current.SessionId;
+            var candidates = processes.Where(process => process.SessionId == sessionId).Take(2).ToArray();
+            if (candidates.Length != 1) return null;
+
+            cancellationToken.ThrowIfCancellationRequested();
+            var player = candidates[0];
+            var module = player.Modules.Cast<ProcessModule>().FirstOrDefault(candidate =>
+                candidate.ModuleName.Equals("QQMusic.dll", StringComparison.OrdinalIgnoreCase));
+            if (module is null || ReadLayout(module.FileName, cancellationToken) is not { } layout ||
+                module.ModuleMemorySize != layout.Version.ImageSize) return null;
+
+            return new(player.Id, module.BaseAddress.ToInt64(), layout);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or
+                                   InvalidOperationException or BadImageFormatException)
+        {
+            return null;
+        }
+        finally
+        {
+            foreach (var process in processes) process.Dispose();
+        }
+    }
+
+    private QqMusicModuleLayout? ReadLayout(string path, CancellationToken cancellationToken)
+    {
+        var file = new FileInfo(path);
+        if (!file.Exists || file.Length is <= 0 or > MaximumModuleBytes) return null;
+        var length = file.Length;
+        var modified = file.LastWriteTimeUtc;
+        if (_image is { } cached && cached.Path == path && cached.Length == length && cached.ModifiedUtc == modified)
+            return cached.Layout;
+
+        using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (stream.Length != length) return null;
+        var layout = QqMusicModuleLayout.Resolve(stream, cancellationToken);
+        if (stream.Length != length || File.GetLastWriteTimeUtc(path) != modified) return null;
+        _image = new(path, length, modified, layout);
+        return layout;
+    }
+
+    private bool TryOpenTarget(PlayerTarget target, out SafeProcessHandle process)
+    {
+        process = PlayerProcessMemory.OpenRead(target.ProcessId);
+        if (!process.IsInvalid && PlayerProcessMemory.TryRead(process, target.BaseAddress, _header) &&
+            target.Layout.MatchesLoadedHeader(_header)) return true;
+
+        process.Dispose();
+        return false;
+    }
+
+    private long? ReadSongId(SafeProcessHandle process, PlayerTarget target, bool canUseRestoredId)
+    {
+        if (!PlayerProcessMemory.TryRead(process, target.BaseAddress + target.Layout.PlayingIdRva, _id)) return null;
+        var playingId = BinaryPrimitives.ReadInt64LittleEndian(_id);
+        long restoredId = 0;
+        if (playingId == 0 && canUseRestoredId)
+        {
+            if (!PlayerProcessMemory.TryRead(process, target.BaseAddress + target.Layout.RestoredIdRva, _id)) return null;
+            restoredId = BinaryPrimitives.ReadInt64LittleEndian(_id);
+        }
+
+        return PlayerProcessMemory.TryRead(process, target.BaseAddress + target.Layout.LowIdRva, _low)
+            ? SelectSongId(playingId, restoredId, BinaryPrimitives.ReadUInt32LittleEndian(_low), canUseRestoredId)
+            : null;
+    }
+
+    internal static long? SelectSongId(long playingId, long restoredId, uint lowId, bool canUseRestoredId)
+    {
+        var candidate = playingId == 0 && canUseRestoredId ? restoredId : playingId;
+        return candidate > 0 && lowId != 0 && unchecked((uint)candidate) == lowId ? candidate : null;
+    }
+
+    private readonly record struct PlayerTarget(int ProcessId, long BaseAddress, QqMusicModuleLayout Layout);
+    private sealed record ModuleImage(string Path, long Length, DateTime ModifiedUtc, QqMusicModuleLayout? Layout);
+}

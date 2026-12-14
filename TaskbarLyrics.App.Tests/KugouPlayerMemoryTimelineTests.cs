@@ -91,14 +91,6 @@ public sealed class KugouPlayerMemoryTimelineTests
     }
 
     [Fact]
-    public void ReadsTheUnicodeCaptionUpToItsAlignedTerminator()
-    {
-        var caption = Encoding.Unicode.GetBytes("赵雷 - 成都\0unused");
-        Assert.Equal("赵雷 - 成都", KugouPlayerMemoryTimeline.DecodeCaption(caption));
-        Assert.Null(KugouPlayerMemoryTimeline.DecodeCaption(caption.AsSpan(0, 8)));
-    }
-
-    [Fact]
     public void ConvertsTicksAndMillisecondsFromTheSameSample()
     {
         var sample = Assert.IsType<KugouTimelineSample>(

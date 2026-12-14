@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using TaskbarLyrics.Core.Models;
 
@@ -7,44 +8,69 @@ namespace TaskbarLyrics.App;
 
 internal readonly record struct QqMusicFavoriteObservation(long Account, long SongId, FavoriteStatus Status);
 
-internal sealed class QqMusicPlaylistIndex(string databasePath)
+internal sealed class QqMusicPlaylistIndex(string databasePath, TimeProvider? timeProvider = null)
 {
     private static readonly char[] ArtistSeparators = ['/', ',', '，', '、'];
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
     private readonly object _gate = new();
-    private (FileStamp Stamp, TrackInfo Track, QqMusicFavoriteObservation Observation)? _lastRead;
+    private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
+    private CachedPlaylist? _cached;
 
     internal static QqMusicPlaylistIndex CreateDefault() => new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tencent", "QQMusic", "qmlist64.db"));
 
-    internal QqMusicFavoriteObservation? Read(TrackInfo track, CancellationToken cancellationToken)
+    internal QqMusicFavoriteObservation? TryPeek(TrackInfo track) => Volatile.Read(ref _cached)?.Lookup(track);
+
+    internal QqMusicFavoriteObservation? ReadForNativeTrack(TrackInfo track, long? verifiedNativeId,
+        TimeSpan? maximumVerificationAge, CancellationToken cancellationToken) =>
+        verifiedNativeId is > 0 ? Read(track, cancellationToken, maximumVerificationAge, verifiedNativeId) : null;
+
+    internal QqMusicFavoriteObservation? Read(TrackInfo track, CancellationToken cancellationToken, TimeSpan? maximumVerificationAge = null,
+        long? verifiedNativeId = null)
     {
         lock (_gate)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                if (ReadCommittedStamp() is not { } stamp) return null;
-                if (_lastRead is { } prior && prior.Stamp == stamp && prior.Track == track) return prior.Observation;
+                if (ReadCommittedStamp() is not { } stamp) return ForgetPlaylist();
+                var prior = _cached;
+                var reusable = prior is not null && prior.Stamp == stamp &&
+                    _clock.GetElapsedTime(prior.VerifiedAt) < (maximumVerificationAge ?? RefreshInterval) ? prior : null;
+                if (reusable?.Lookup(track, verifiedNativeId) is { } hit) return hit;
 
-                var result = PlayerPlaylistSnapshot.Read<QqMusicFavoriteObservation>(databasePath, QqMusicPlaylistDatabase.TryDecode,
-                    connection => ReadFavorite(connection, track, cancellationToken), cancellationToken);
-                if (result is not { } observation || ReadCommittedStamp() != stamp) return null;
+                var result = PlayerPlaylistSnapshot.Read<(FavoriteIds Favorites, QqMusicFavoriteObservation? Observation)>(
+                    databasePath, QqMusicPlaylistDatabase.TryDecode, connection =>
+                    {
+                        var favorites = reusable?.Favorites ?? ReadFavoriteIds(connection, cancellationToken);
+                        return favorites is null ? null : (favorites, favorites.LookupNative(verifiedNativeId) ??
+                            ReadFavorite(connection, track, verifiedNativeId, favorites, cancellationToken));
+                    }, cancellationToken);
+                if (result is not { } read || ReadCommittedStamp() != stamp) return ForgetPlaylist();
 
-                _lastRead = (stamp, track, observation);
-                return observation;
+                cancellationToken.ThrowIfCancellationRequested();
+                Volatile.Write(ref _cached, new CachedPlaylist(stamp, reusable?.VerifiedAt ?? _clock.GetTimestamp(),
+                    read.Favorites, track, verifiedNativeId, read.Observation));
+                return read.Observation;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
             {
-                return null;
+                return ForgetPlaylist();
             }
         }
+    }
+
+    private QqMusicFavoriteObservation? ForgetPlaylist()
+    {
+        Volatile.Write(ref _cached, null);
+        return null;
     }
 
     private FileStamp? ReadCommittedStamp()
     {
         var file = new FileInfo(databasePath);
         if (!file.Exists || HasPendingPages(databasePath + "-journal") || HasPendingPages(databasePath + "-wal")) return null;
-        return new(file.LastWriteTimeUtc, file.Length);
+        return new(file.LastWriteTimeUtc, file.CreationTimeUtc, file.Length);
     }
 
     private static bool HasPendingPages(string path)
@@ -53,8 +79,7 @@ internal sealed class QqMusicPlaylistIndex(string databasePath)
         return file.Exists && file.Length != 0;
     }
 
-    private static QqMusicFavoriteObservation? ReadFavorite(SqliteConnection connection, TrackInfo track,
-        CancellationToken cancellationToken)
+    private static FavoriteIds? ReadFavoriteIds(SqliteConnection connection, CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -75,16 +100,38 @@ internal sealed class QqMusicPlaylistIndex(string databasePath)
             favorites = parsed;
         }
 
-        var hasSongId = !string.IsNullOrWhiteSpace(track.SongId);
+        var webIds = new HashSet<long>();
+        var mappedLocalIds = new HashSet<long>();
+        if (favorites.Count > 0)
+        {
+            command.CommandText = """
+                SELECT dwSigID, nWebID FROM SongInfo
+                WHERE bySongType = 1 AND typeof(nWebID) = 'integer' AND nWebID > 0
+                  AND dwSigID IN (SELECT value FROM json_each($favorites))
+                """;
+            command.Parameters.AddWithValue("$favorites", JsonSerializer.Serialize(favorites));
+            using var rows = command.ExecuteReader();
+            while (rows.Read())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                mappedLocalIds.Add(rows.GetInt64(0));
+                webIds.Add(rows.GetInt64(1));
+            }
+        }
+        return new(account, favorites, webIds, mappedLocalIds.Count == favorites.Count);
+    }
+
+    private static QqMusicFavoriteObservation? ReadFavorite(SqliteConnection connection, TrackInfo track,
+        long? verifiedNativeId, FavoriteIds favorites, CancellationToken cancellationToken)
+    {
+        using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT dwSigID, nWebID, wcsAuthor, wcsAlbum, nDuration FROM SongInfo
             WHERE bySongType = 1 AND nWebID > 0 AND
             """;
-        if (hasSongId)
+        if (verifiedNativeId is { } songId)
         {
-            if (!long.TryParse(track.SongId, NumberStyles.None, CultureInfo.InvariantCulture, out var songId) || songId <= 0)
-                return null;
-
+            if (songId <= 0) return null;
             command.CommandText += " nWebID = $songId";
             command.Parameters.AddWithValue("$songId", songId);
         }
@@ -101,15 +148,15 @@ internal sealed class QqMusicPlaylistIndex(string databasePath)
         while (songs.Read())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!hasSongId && !MatchesMetadata(track, songs)) continue;
+            if (verifiedNativeId is null && !MatchesMetadata(track, songs)) continue;
             if (songs.GetValue(0) is not long localId || localId <= 0 || songs.GetValue(1) is not long webId)
                 return null;
             if (resolvedId is { } prior && prior != webId) return null;
             resolvedId = webId;
-            liked |= favorites.Contains(localId);
+            liked |= favorites.LocalIds.Contains(localId);
         }
 
-        return resolvedId is { } id ? new(account, id, liked ? FavoriteStatus.Liked : FavoriteStatus.NotLiked) : null;
+        return resolvedId is { } id ? new(favorites.Account, id, liked ? FavoriteStatus.Liked : FavoriteStatus.NotLiked) : null;
     }
 
     private static HashSet<long>? ParseFavoriteIds(ReadOnlySpan<char> items, CancellationToken cancellationToken)
@@ -144,5 +191,24 @@ internal sealed class QqMusicPlaylistIndex(string databasePath)
     private static string[] NormalizeArtists(string? artist) =>
         artist?.Split(ArtistSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
 
-    private readonly record struct FileStamp(DateTime LastWriteTime, long Length);
+    private sealed record FavoriteIds(long Account, HashSet<long> LocalIds, HashSet<long> WebIds, bool HasCompleteWebIds)
+    {
+        internal QqMusicFavoriteObservation? LookupNative(long? nativeId)
+        {
+            if (nativeId is not { } id || id <= 0) return null;
+            if (WebIds.Contains(id)) return new(Account, id, FavoriteStatus.Liked);
+            return HasCompleteWebIds ? new(Account, id, FavoriteStatus.NotLiked) : null;
+        }
+    }
+
+    // Published sets are immutable after construction.
+    private sealed record CachedPlaylist(FileStamp Stamp, long VerifiedAt, FavoriteIds Favorites,
+        TrackInfo LastTrack, long? LastNativeId, QqMusicFavoriteObservation? LastObservation)
+    {
+        internal QqMusicFavoriteObservation? Lookup(TrackInfo track, long? verifiedNativeId = null) =>
+            Favorites.LookupNative(verifiedNativeId) ??
+            (LastTrack == track && LastNativeId == verifiedNativeId ? LastObservation : null);
+    }
+
+    private readonly record struct FileStamp(DateTime LastWriteTime, DateTime CreationTime, long Length);
 }

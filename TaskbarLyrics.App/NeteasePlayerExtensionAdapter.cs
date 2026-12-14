@@ -37,7 +37,7 @@ internal sealed class NeteasePlayerExtensionAdapter : IPlayerExtensionAdapter
             !string.Equals(SmtcMusicSessionProvider.NormalizeMediaArtist(artist), track.Artist, StringComparison.OrdinalIgnoreCase))
             return false;
 
-        var actualId = SmtcMusicSessionProvider.ExtractTaggedSongId(genres, "NCM-");
+        var actualId = SmtcMusicSessionProvider.ExtractNeteaseSongId(genres);
         return string.IsNullOrEmpty(track.SongId) || string.IsNullOrEmpty(actualId) ||
             string.Equals(actualId, track.SongId, StringComparison.Ordinal);
     }

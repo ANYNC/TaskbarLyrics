@@ -7,19 +7,6 @@ namespace TaskbarLyrics.Core.Services;
 
 internal sealed class LegacyLyricCacheImport(string directory)
 {
-    internal void Import(LyricCacheKind kind, Action<string, object> import)
-    {
-        switch (kind)
-        {
-            case LyricCacheKind.Raw:
-                ReadDictionary<RawLyricCacheEnvelope>(LyricPipelineCache.RawFileName, import);
-                break;
-            case LyricCacheKind.Resolved:
-                ReadResolved(import);
-                break;
-        }
-    }
-
     private FileStream? Open(string name)
     {
         try
@@ -37,28 +24,7 @@ internal sealed class LegacyLyricCacheImport(string directory)
         }
     }
 
-    private void ReadDictionary<T>(string name, Action<string, T> import) where T : class
-    {
-        using var stream = Open(name);
-        if (stream is null)
-        {
-            return;
-        }
-
-        var reader = new JsonRecordReader(stream);
-        reader.Expect(JsonTokenType.StartObject);
-        while (reader.ReadProperty() is { } key)
-        {
-            if (reader.ReadValue<T>() is { } value)
-            {
-                import(key, value);
-            }
-        }
-
-        reader.Expect(JsonTokenType.None);
-    }
-
-    private void ReadResolved(Action<string, ResolvedLyricCacheEntry> import)
+    internal void ImportResolved(Action<string, ResolvedLyricCacheEntry> import)
     {
         using var stream = Open(JsonResolvedLyricCache.DefaultFileName);
         if (stream is null)

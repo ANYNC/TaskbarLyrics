@@ -179,7 +179,6 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
     private string[] _recognitionOrder = DefaultRecognitionOrder;
     private HashSet<string> _enabledSources = new(DefaultEnabledSources, StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _configuredCustomSources = new(StringComparer.OrdinalIgnoreCase);
-    private string _lastQqMetadataDiagnosticsKey = string.Empty;
     private readonly CoverRefreshCache _coverCache = new();
     private int _coverReadSequence;
     private string _lastCoverThumbnailDiagnosticsKey = string.Empty;
@@ -501,17 +500,8 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
             artist = media?.Artist?.Trim() ?? string.Empty;
             album = media?.AlbumTitle?.Trim() ?? string.Empty;
 
-            if (media?.Genres != null)
-            {
-                if (sourceApp.Equals("Netease", StringComparison.OrdinalIgnoreCase))
-                {
-                    songId = ExtractTaggedSongId(media.Genres, "NCM-");
-                }
-                else if (sourceApp.Equals("QQMusic", StringComparison.OrdinalIgnoreCase))
-                {
-                    songId = ExtractTaggedSongId(media.Genres, "QQ-");
-                }
-            }
+            if (sourceApp.Equals("Netease", StringComparison.OrdinalIgnoreCase))
+                songId = ExtractNeteaseSongId(media?.Genres);
 
             (coverImageBytes, isCoverLoading) = GetCoverBytes(
                 sourceApp,
@@ -520,18 +510,6 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
                 album,
                 songId,
                 media?.Thumbnail);
-
-            // 从 Genres 流派元数据列表中解析播放器写入的 SongId (例如网易云 NCM-, QQ音乐 QQ-)
-            if (media?.Genres != null && sourceApp.Equals("QQMusic", StringComparison.OrdinalIgnoreCase))
-            {
-                var genresText = string.Join(" | ", media.Genres);
-                var diagnosticsKey = $"{title}|{artist}|{album}|{songId}|{genresText}";
-                if (!string.Equals(_lastQqMetadataDiagnosticsKey, diagnosticsKey, StringComparison.Ordinal))
-                {
-                    _lastQqMetadataDiagnosticsKey = diagnosticsKey;
-                    Log.Debug($"SMTC QQMusic metadata: Album='{album}', SongId='{songId ?? string.Empty}', Genres='{genresText}'");
-                }
-            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -624,7 +602,7 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
     private async Task<(KugouTimelineSample? Sample, bool FromMemory)> ReadKugouTimelineAsync(string title, string artist,
         TimeSpan nativeDuration, bool isPlaying, CancellationToken cancellationToken)
     {
-        var memory = await _kugouPlayerMemoryTimeline.ReadAsync(title, artist, cancellationToken);
+        var memory = await _kugouPlayerMemoryTimeline.ReadAsync(cancellationToken);
         if (memory is { MixSongId: not null }) return (memory, true);
 
         var file = await _kugouTimelineReader.ReadAsync(title, artist, nativeDuration, isPlaying, cancellationToken);
