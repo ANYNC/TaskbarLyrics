@@ -151,7 +151,7 @@ public partial class MainWindow : Window, IDisposable
         _musicSessionProvider = musicServices.SessionProvider;
         _mediaPlaybackController = musicServices.PlaybackController;
         _playerRecognitionController = musicServices.PlayerRecognitionController;
-        _lyricSyncService = _compositionRoot.CreateLyricSyncService(new AppSettings(), _trackLyricOffsetStore);
+        _lyricSyncService = _compositionRoot.CreateLyricSyncService(new AppSettings(), _trackLyricOffsetStore, _musicSessionProvider);
 
         _timer = new DispatcherTimer(DispatcherPriority.Background)
         {
@@ -443,7 +443,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void RebuildLyricSyncService(AppSettings settings)
     {
-        var nextService = _compositionRoot.CreateLyricSyncService(settings, _trackLyricOffsetStore);
+        var nextService = _compositionRoot.CreateLyricSyncService(settings, _trackLyricOffsetStore, _musicSessionProvider);
         var currentService = _lyricSyncService;
         _lyricSyncService = nextService;
         currentService.Dispose();

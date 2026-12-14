@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using Microsoft.Win32.SafeHandles;
 using TaskbarLyrics.Core.Utilities;
 
 namespace TaskbarLyrics.App;
@@ -20,6 +21,9 @@ internal sealed class KugouPlayerMemoryTimeline(TimeProvider? clock = null) : ID
     private readonly byte[] _song = new byte[KugouPlayerModuleLayout.MixSongIdOffset + sizeof(uint)];
     private readonly byte[] _verifiedSong = new byte[KugouPlayerModuleLayout.MixSongIdOffset -
                                                      KugouPlayerModuleLayout.DurationOffset + sizeof(uint)];
+    private readonly byte[] _hashRecord = new byte[LyricHashSongIdOffset - LyricHashOffset + sizeof(uint)];
+    private const int LyricHashOffset = 0x53;
+    private const int LyricHashSongIdOffset = 0x78;
     private PlayerTarget? _target;
     private ModuleImage? _image;
     private long? _lastDiscovery;
@@ -33,6 +37,35 @@ internal sealed class KugouPlayerMemoryTimeline(TimeProvider? clock = null) : ID
                 cancellationToken.ThrowIfCancellationRequested();
                 if (_disposed || !Environment.Is64BitProcess) return null;
                 return Read(cancellationToken);
+            }
+        }, cancellationToken);
+
+    internal Task<string?> ReadLyricHashAsync(CancellationToken cancellationToken) =>
+        Task.Run(() =>
+        {
+            lock (_gate)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (_disposed || _target is not { Layout.HasLyricHashLayout: true } target) return null;
+
+                using var process = PlayerProcessMemory.OpenRead(target.ProcessId);
+                if (!TryReadCurrentSong(process, target, out var player, out var song)) return null;
+
+                var songId = BinaryPrimitives.ReadUInt32LittleEndian(_song.AsSpan(KugouPlayerModuleLayout.MixSongIdOffset));
+                if (songId == 0 ||
+                    !TryReadPointer(process, song + 0x80, out var songInfo) ||
+                    !TryReadPointer(process, songInfo + 0xD0, out var fileInfo) ||
+                    !TryReadPointer(process, fileInfo + 0x68, out var currentTrack) ||
+                    !PlayerProcessMemory.TryRead(process, currentTrack + LyricHashOffset, _hashRecord) ||
+                    BinaryPrimitives.ReadUInt32LittleEndian(_hashRecord.AsSpan(LyricHashSongIdOffset - LyricHashOffset)) != songId ||
+                    !TryReadPointer(process, player + KugouPlayerModuleLayout.SongPointerOffset, out var confirmedSong) ||
+                    confirmedSong != song)
+                {
+                    return null;
+                }
+
+                var hash = _hashRecord.AsSpan(0, 16);
+                return hash.ContainsAnyExcept((byte)0) ? Convert.ToHexString(hash) : null;
             }
         }, cancellationToken);
 
@@ -122,16 +155,7 @@ internal sealed class KugouPlayerMemoryTimeline(TimeProvider? clock = null) : ID
     private KugouTimelineSample? ReadSample(PlayerTarget target)
     {
         using var process = PlayerProcessMemory.OpenRead(target.ProcessId);
-        if (process.IsInvalid ||
-            !PlayerProcessMemory.TryRead(process, target.ModuleBase + target.Layout.RootRva, _slot)) return null;
-
-        var playerAddress = ReadInt64(_slot, 0);
-        if (!PlayerProcessMemory.TryRead(process, playerAddress, _player) ||
-            ReadInt64(_player, 0) != target.ModuleBase + target.Layout.PlayerVtableRva) return null;
-
-        var songAddress = ReadInt64(_player, KugouPlayerModuleLayout.SongPointerOffset);
-        if (!PlayerProcessMemory.TryRead(process, songAddress, _song) ||
-            ReadInt64(_song, 0) != target.ModuleBase + target.Layout.SongVtableRva) return null;
+        if (!TryReadCurrentSong(process, target, out var playerAddress, out var songAddress)) return null;
 
         // Recheck the current object and identity fields. The position is free to advance.
         if (!PlayerProcessMemory.TryRead(process, songAddress + KugouPlayerModuleLayout.DurationOffset, _verifiedSong) ||
@@ -145,6 +169,25 @@ internal sealed class KugouPlayerMemoryTimeline(TimeProvider? clock = null) : ID
             BinaryPrimitives.ReadInt32LittleEndian(_song.AsSpan(KugouPlayerModuleLayout.DurationOffset)),
             ReadInt64(_song, KugouPlayerModuleLayout.PositionOffset),
             BinaryPrimitives.ReadUInt32LittleEndian(_song.AsSpan(KugouPlayerModuleLayout.MixSongIdOffset)));
+    }
+
+    private bool TryReadCurrentSong(SafeProcessHandle process, PlayerTarget target, out long player, out long song)
+    {
+        player = song = 0;
+        if (process.IsInvalid || !TryReadPointer(process, target.ModuleBase + target.Layout.RootRva, out player) ||
+            !PlayerProcessMemory.TryRead(process, player, _player) ||
+            ReadInt64(_player, 0) != target.ModuleBase + target.Layout.PlayerVtableRva) return false;
+
+        song = ReadInt64(_player, KugouPlayerModuleLayout.SongPointerOffset);
+        return PlayerProcessMemory.TryRead(process, song, _song) &&
+            ReadInt64(_song, 0) == target.ModuleBase + target.Layout.SongVtableRva;
+    }
+
+    private bool TryReadPointer(SafeProcessHandle process, long address, out long pointer)
+    {
+        var read = PlayerProcessMemory.TryRead(process, address, _slot);
+        pointer = read ? ReadInt64(_slot, 0) : 0;
+        return read && pointer != 0;
     }
 
     private bool MatchesField(int offset, int length) =>

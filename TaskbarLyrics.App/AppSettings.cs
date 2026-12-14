@@ -533,6 +533,7 @@ public sealed class AppSettings
                 normalized[source] = new PlayerSourceSettings
                 {
                     LyricOffsetMilliseconds = ClampPlayerLyricOffset(sourceSettings.LyricOffsetMilliseconds),
+                    SkipLyricSearch = sourceSettings.SkipLyricSearch,
                     LyricProviders = PlayerSourceSettings.NormalizeLyricProviders(sourceSettings.LyricProviders, source)
                 };
             }
@@ -799,6 +800,18 @@ public sealed class AppSettings
         return true;
     }
 
+    internal static bool SupportsOfficialLyricLookup(string? source) => source is "QQMusic" or "Netease" or "Kugou";
+
+    internal bool SetPlayerSkipLyricSearch(string? sourceApp, bool skip)
+    {
+        var source = ResolvePlayerSourceName(sourceApp);
+        if (source is null || !SupportsOfficialLyricLookup(source)) return false;
+
+        NormalizePlayerSources();
+        PlayerSources[source].SkipLyricSearch = skip;
+        return true;
+    }
+
     public int GetLyricMatchScoreThreshold() =>
         LyricMatchingPolicy.NormalizeMinimumAcceptedMatchScore(LyricMatchScoreThreshold);
 
@@ -839,7 +852,12 @@ public sealed class AppSettings
                 : $"minScore={threshold.ToString(CultureInfo.InvariantCulture)},prefScore={preferredThreshold.ToString(CultureInfo.InvariantCulture)}";
             context = context is null ? thresholdScope : $"{context}|{thresholdScope}";
         }
-        return new LyricSourceSelection(enabledOrder, context);
+        return new LyricSourceSelection(enabledOrder, context)
+        {
+            PreferOfficialDirect = source is not null && SupportsOfficialLyricLookup(source)
+                ? PlayerSources is null || !PlayerSources.TryGetValue(source, out var settings) || settings?.SkipLyricSearch != false
+                : null
+        };
     }
 
     public static int GetDefaultPlayerLyricOffsetMilliseconds(string? sourceApp)
@@ -941,6 +959,7 @@ public sealed class AppSettings
 public sealed class PlayerSourceSettings
 {
     public int LyricOffsetMilliseconds { get; set; }
+    public bool SkipLyricSearch { get; set; } = true;
 
     // An absent list is filled with the owning player's defaults during normalization.
     public List<LyricProviderPreference> LyricProviders { get; set; } = [];
@@ -984,6 +1003,7 @@ public sealed class PlayerSourceSettings
         return new PlayerSourceSettings
         {
             LyricOffsetMilliseconds = LyricOffsetMilliseconds,
+            SkipLyricSearch = SkipLyricSearch,
             LyricProviders = NormalizeLyricProviders(LyricProviders)
         };
     }

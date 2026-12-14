@@ -8,6 +8,27 @@ namespace TaskbarLyrics.App.Tests;
 
 public sealed class AppSettingsLyricProviderTests
 {
+    [Fact]
+    public void OfficialLookupDefaultsOnAndTheDisabledChoiceSurvivesSerialization()
+    {
+        var settings = JsonSerializer.Deserialize<AppSettings>("""{"PlayerSources":{"QQMusic":{"LyricOffsetMilliseconds":120}}}""")!;
+        settings.NormalizePlayerSources();
+        var before = settings.Clone();
+        Assert.True(settings.GetLyricSourceSelection("QQMusic").PreferOfficialDirect);
+        Assert.True(settings.GetLyricSourceSelection("Netease").PreferOfficialDirect);
+        Assert.True(settings.GetLyricSourceSelection("Kugou").PreferOfficialDirect);
+        Assert.Null(settings.GetLyricSourceSelection("Spotify").PreferOfficialDirect);
+        Assert.False(settings.SetPlayerSkipLyricSearch("Spotify", false));
+        Assert.True(settings.SetPlayerSkipLyricSearch("QQMusic", false));
+        Assert.True(AppSettingsChangeSet.Create(before, settings).LyricSyncServiceChanged);
+
+        var loaded = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(settings.Clone()))!;
+        loaded.NormalizePlayerSources();
+        Assert.False(loaded.GetLyricSourceSelection("QQMusic").PreferOfficialDirect);
+        Assert.Equal(120, loaded.GetPlayerLyricOffsetMilliseconds("QQMusic"));
+        Assert.True(loaded.GetLyricSourceSelection("Netease").PreferOfficialDirect);
+    }
+
     [Theory]
     [InlineData("QQMusic", "QQMusic,QQMusicV2,Kugou,Netease,LRCLIB")]
     [InlineData("Netease", "Netease,QQMusic,QQMusicV2,Kugou,LRCLIB")]

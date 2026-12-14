@@ -13,6 +13,8 @@ internal readonly record struct KugouPlayerModuleLayout(int RootRva, int PlayerV
     internal const int MixSongIdOffset = 0x128;
     private static readonly PlayerModuleVersion[] AllowedVersions = [];
 
+    internal bool HasLyricHashLayout { get; init; }
+
     // The singleton loads, compares-and-exchanges, and stores the same RIP-relative pointer.
     private static ReadOnlySpan<short> Singleton =>
     [
@@ -52,7 +54,12 @@ internal readonly record struct KugouPlayerModuleLayout(int RootRva, int PlayerV
                 !new PlayerModuleVersion(headers.CoffHeader.TimeDateStamp, pe.SizeOfImage).IsAllowed(AllowedVersions))
                 return null;
 
-            return Resolve(image, headers.SectionHeaders, cancellationToken);
+            var layout = Resolve(image, headers.SectionHeaders, cancellationToken);
+            return layout is { } found ? found with
+            {
+                // The nested hash fields in 20.1.71.28046 use fixed offsets.
+                HasLyricHashLayout = headers.CoffHeader.TimeDateStamp == 0x6B113F64 && pe.SizeOfImage == 0x02625000
+            } : null;
         }
         catch (BadImageFormatException)
         {

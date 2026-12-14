@@ -471,6 +471,32 @@ public sealed class LyricSyncServiceTests
         Assert.Equal(2, coordinator.ResolveCallCount);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(242)]
+    public async Task GetDisplayFrameAsyncKeepsOfficialLyricsWhenDurationIsCorrected(int initialSeconds)
+    {
+        var coordinator = new SequenceCoordinator(
+            LyricResolutionResult.FromLyrics(CreateResolved("official", "Official lyric")) with { MatchedByOfficialTrackId = true },
+            LyricResolutionResult.FromLyrics(CreateResolved("keyword", "Keyword lyric")));
+        using var service = new LyricSyncService(coordinator, metadataStabilizationDelay: TimeSpan.Zero);
+        var initialTrack = CreateTrack(duration: TimeSpan.FromSeconds(initialSeconds)) with { SourceApp = "QQMusic" };
+
+        var first = await service.GetDisplayFrameAsync(new PlaybackSnapshot(true, TimeSpan.Zero, initialTrack));
+        var corrected = await service.GetDisplayFrameAsync(new PlaybackSnapshot(
+            true, TimeSpan.Zero, initialTrack with { Duration = TimeSpan.FromSeconds(389) }));
+
+        Assert.Equal("Official lyric", first.CurrentLine);
+        Assert.Equal(first, corrected);
+        Assert.Equal(1, coordinator.ResolveCallCount);
+        Assert.Equal(LyricAcquisitionKind.Remote, service.CurrentLyricAcquisition);
+        var nextTrack = initialTrack with { Title = "Next song" };
+        await service.GetDisplayFrameAsync(new PlaybackSnapshot(true, TimeSpan.Zero, nextTrack));
+        await service.GetDisplayFrameAsync(new PlaybackSnapshot(
+            true, TimeSpan.Zero, nextTrack with { Duration = TimeSpan.FromSeconds(389) }));
+        Assert.Equal(3, coordinator.ResolveCallCount);
+    }
+
     [Fact]
     public async Task GetDisplayFrameAsyncWhenPreviousSearchCompletesLateKeepsNewerTrackLyrics()
     {

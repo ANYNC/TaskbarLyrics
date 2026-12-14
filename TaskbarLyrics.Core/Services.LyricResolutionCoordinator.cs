@@ -5,7 +5,7 @@ using TaskbarLyrics.Core.Utilities;
 
 namespace TaskbarLyrics.Core.Services;
 
-public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
+public sealed partial class LyricResolutionCoordinator : ILyricResolutionCoordinator
 {
     private const string NormalizationVersion = "2";
 
@@ -47,7 +47,8 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
         IResolvedLyricCache? resolvedLyricCache = null,
         Func<TrackInfo, LyricSourceSelection>? sourceSelectionResolver = null,
         int minimumAcceptedMatchScore = LyricMatchingPolicy.MinimumAcceptedMatchScore,
-        int immediateAcceptanceScore = LyricMatchingPolicy.ImmediateAcceptanceScore)
+        int immediateAcceptanceScore = LyricMatchingPolicy.ImmediateAcceptanceScore,
+        Func<TrackInfo, CancellationToken, Task<string?>>? officialSongIdReader = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(decoders);
@@ -84,6 +85,7 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
         _completeAllSourcesForTrace = completeAllSourcesForTrace;
         _trustPolicy = trustPolicy ?? LyricProviderTrustPolicy.CreateDefault(sourceArray.Select(source => source.ProviderId));
         _sourceSelectionResolver = sourceSelectionResolver;
+        _officialSongIdReader = officialSongIdReader;
         (_minimumAcceptedMatchScore, _immediateAcceptanceScore) = LyricMatchingPolicy.NormalizeScoreThresholds(
             minimumAcceptedMatchScore,
             immediateAcceptanceScore);
@@ -120,6 +122,10 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
         {
             var token = linkedCancellation.Token;
             var selection = _sourceSelectionResolver?.Invoke(track) ?? new LyricSourceSelection(_trustPolicy.Order, null);
+            if (selection.PreferOfficialDirect is not null)
+            {
+                selection = selection with { CacheContext = $"{selection.CacheContext}|keyword-v1" };
+            }
             token.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(track.Title) ||
                 string.Equals(track.Title, "Unknown Title", StringComparison.OrdinalIgnoreCase))
@@ -133,7 +139,10 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
                 await _resolvedLyricCache.PrepareAsync(token);
             }
 
-            if (TryGetCachedLyrics(track, selection, out var cachedLyrics, out var cacheContext))
+            var directFirst = selection.PreferOfficialDirect == true && _officialSongIdReader is not null &&
+                !_completeAllSourcesForTrace;
+            if (TryGetCachedLyrics(track, selection, out var cachedLyrics, out var cacheContext,
+                includeAutomatic: !directFirst))
             {
                 cachedLyrics = await RefreshCachedQqLyricsAsync(track, cachedLyrics!, cacheContext, token);
                 LogSelection(requestId, cachedLyrics);
@@ -145,7 +154,8 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
             {
                 Title = mapping.Title,
                 Artist = mapping.Artist,
-                Album = string.IsNullOrWhiteSpace(mapping.Album) ? track.Album : mapping.Album
+                Album = string.IsNullOrWhiteSpace(mapping.Album) ? track.Album : mapping.Album,
+                SongId = selection.PreferOfficialDirect is null ? track.SongId : null
             };
             var searchPlan = LyricSearchPlanner.CreatePlan(TrackIdentity.FromTrackInfo(mappedTrack));
             Trace(sink => sink.RequestPrepared(new LyricResolutionRequestTrace(
@@ -184,6 +194,26 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
                 return LyricResolutionResult.FromLyrics(local);
             }
 
+            if (directFirst)
+            {
+                if (mappedTrack.Title == track.Title && mappedTrack.Artist == track.Artist && mappedTrack.Album == track.Album)
+                {
+                    var official = await TryResolveOfficialAsync(track, searchPlan, selection, requestId, token);
+                    if (official is not null)
+                    {
+                        LogSelection(requestId, official);
+                        return LyricResolutionResult.FromLyrics(official) with { MatchedByOfficialTrackId = true };
+                    }
+                }
+
+                if (TryGetCachedLyrics(track, selection, out cachedLyrics, out cacheContext, includeManual: false))
+                {
+                    cachedLyrics = await RefreshCachedQqLyricsAsync(track, cachedLyrics!, cacheContext, token);
+                    LogSelection(requestId, cachedLyrics);
+                    return LyricResolutionResult.FromLyrics(cachedLyrics);
+                }
+            }
+
             if (selection.Order.Count > 0)
             {
                 await _cache.PrepareAsync(token);
@@ -213,7 +243,9 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
         TrackInfo track,
         LyricSourceSelection selection,
         out ResolvedLyrics? resolvedLyrics,
-        out string? cacheContext)
+        out string? cacheContext,
+        bool includeAutomatic = true,
+        bool includeManual = true)
     {
         resolvedLyrics = null;
         cacheContext = selection.CacheContext;
@@ -224,12 +256,17 @@ public sealed class LyricResolutionCoordinator : ILyricResolutionCoordinator
 
         try
         {
-            if (_resolvedLyricCache is IContextualResolvedLyricCache manualCache &&
+            if (includeManual && _resolvedLyricCache is IContextualResolvedLyricCache manualCache &&
                 manualCache.TryGet(track, LyricSourceSelection.ManualCacheContext, out resolvedLyrics) &&
                 resolvedLyrics is not null)
             {
                 cacheContext = LyricSourceSelection.ManualCacheContext;
                 return true;
+            }
+
+            if (!includeAutomatic)
+            {
+                return false;
             }
 
             var found = selection.CacheContext is null

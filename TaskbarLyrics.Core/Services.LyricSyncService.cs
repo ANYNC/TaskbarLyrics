@@ -296,6 +296,7 @@ public sealed class LyricSyncService : IDisposable
                 ReferenceEquals(_searchCts, cts) &&
                 _currentTrackId == trackId)
             {
+                _durationCorrectionConsumed |= result.MatchedByOfficialTrackId;
                 _currentDocument = document;
                 _currentDocumentHasTranslation = document.Lines.Any(
                     line => !string.IsNullOrWhiteSpace(line.Translation));

@@ -291,6 +291,7 @@ export function PlayerSettingsSheet({
     if (!source) return normalizeLyricProviders(undefined);
     return normalizeLyricProviders(settings?.playerLyricProviders?.[source.adapter], source.adapter);
   }, [mode, newPlayerProviders, settings?.playerLyricProviders, source]);
+  const skipLyricSearch = source ? settings?.playerSkipLyricSearch?.[source.adapter] : undefined;
 
   const commitProviders = useCallback(
     (nextProviders: LyricProviderPreference[]) => {
@@ -771,6 +772,30 @@ export function PlayerSettingsSheet({
                     <span>{t("UI_RestoreRecommendedOffset")}</span>
                   </Button>
                 </div>
+              </section>
+            ) : null}
+
+            {mode === "edit" && source && typeof skipLyricSearch === "boolean" ? (
+              <section className="flex items-center justify-between gap-2 rounded-[var(--radius)] border border-border bg-background p-3.5">
+                <div className="flex flex-col gap-0.5">
+                  <strong className="text-[13px] font-semibold">{t("UI_SkipLyricSearch")}</strong>
+                  <span id="skip-lyric-search-description" className="text-[11px] leading-[1.45] text-muted-foreground">
+                    {t("UI_SkipLyricSearchDescription")}
+                  </span>
+                </div>
+                <Switch
+                  aria-label={t("UI_SkipLyricSearch")}
+                  aria-describedby="skip-lyric-search-description"
+                  checked={skipLyricSearch}
+                  onCheckedChange={(checked) => {
+                    updateLocalSettings((prev) => ({
+                      ...prev,
+                      playerSkipLyricSearch: { ...prev.playerSkipLyricSearch, [source.adapter]: checked },
+                    }));
+                    markApplying();
+                    postHostMessage({ type: "update", key: `playerSkipLyricSearch:${source.adapter}`, value: checked });
+                  }}
+                />
               </section>
             ) : null}
 

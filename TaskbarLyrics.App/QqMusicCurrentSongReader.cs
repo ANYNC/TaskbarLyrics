@@ -3,11 +3,13 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using Microsoft.Win32.SafeHandles;
+using Windows.Media.Control;
 
 namespace TaskbarLyrics.App;
 
 internal sealed class QqMusicCurrentSongReader(TimeProvider? timeProvider = null)
 {
+    internal static QqMusicCurrentSongReader Shared { get; } = new();
     private static readonly TimeSpan DiscoveryInterval = TimeSpan.FromSeconds(1);
     private const int MaximumModuleBytes = 32 * 1024 * 1024;
 
@@ -20,7 +22,12 @@ internal sealed class QqMusicCurrentSongReader(TimeProvider? timeProvider = null
     private ModuleImage? _image;
     private long? _lastDiscovery;
 
-    // The favorite capability calls this on its background worker.
+    internal static bool CanUseRestoredId(GlobalSystemMediaTransportControlsSession session) =>
+        session.GetPlaybackInfo()?.PlaybackStatus is GlobalSystemMediaTransportControlsSessionPlaybackStatus.Opened or
+            GlobalSystemMediaTransportControlsSessionPlaybackStatus.Stopped or
+            GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused;
+
+    // Call on a background worker because discovery reads the module image.
     internal long? Read(bool canUseRestoredId, CancellationToken cancellationToken)
     {
         lock (_gate)

@@ -18,7 +18,8 @@ internal interface IAppCompositionRoot : IDisposable
 
     LyricSyncService CreateLyricSyncService(
         AppSettings settings,
-        TrackLyricOffsetStore trackLyricOffsetStore);
+        TrackLyricOffsetStore trackLyricOffsetStore,
+        IMusicSessionProvider musicSessionProvider);
 
     LyricDiagnosticRunner CreateLyricDiagnosticRunner();
     LyricDiagnosticRunner CreateLyricDiagnosticRunner(AppSettings settings);
@@ -75,9 +76,11 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
 
     public LyricSyncService CreateLyricSyncService(
         AppSettings settings,
-        TrackLyricOffsetStore trackLyricOffsetStore)
+        TrackLyricOffsetStore trackLyricOffsetStore,
+        IMusicSessionProvider musicSessionProvider)
     {
-        var coordinator = CreateLyricResolutionCoordinator(settings, _lyricCache.Pipeline, _resolvedLyricCache);
+        var coordinator = CreateLyricResolutionCoordinator(settings, SqliteLyricCache.Pipeline, _resolvedLyricCache,
+            musicSessionProvider is SmtcMusicSessionProvider smtc ? smtc.ReadOfficialLyricSongIdAsync : null);
         return new LyricSyncService(
             coordinator,
             sourceApp => TimeSpan.FromMilliseconds(settings.GetPlayerLyricOffsetMilliseconds(sourceApp)),
@@ -88,7 +91,8 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
     internal static LyricResolutionCoordinator CreateLyricResolutionCoordinator(
         AppSettings settings,
         ILyricPipelineCache cache,
-        IResolvedLyricCache? resolvedLyricCache = null)
+        IResolvedLyricCache? resolvedLyricCache = null,
+        Func<TrackInfo, CancellationToken, Task<string?>>? officialSongIdReader = null)
     {
         var minimumMatchScore = settings.GetLyricMatchScoreThreshold();
         var immediateAcceptanceScore = settings.GetLyricMatchPreferredScoreThreshold();
@@ -104,7 +108,8 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
             resolvedLyricCache: resolvedLyricCache,
             sourceSelectionResolver: track => settings.GetLyricSourceSelection(track.SourceApp),
             minimumAcceptedMatchScore: minimumMatchScore,
-            immediateAcceptanceScore: immediateAcceptanceScore);
+            immediateAcceptanceScore: immediateAcceptanceScore,
+            officialSongIdReader: officialSongIdReader);
     }
 
     public LyricDiagnosticRunner CreateLyricDiagnosticRunner() =>

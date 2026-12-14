@@ -7,6 +7,108 @@ namespace TaskbarLyrics.Core.Tests;
 
 public sealed class ResolvedLyricCacheCoordinatorTests
 {
+    [Fact]
+    public async Task OfficialLyricsWinBeforeKeywordSearchAndCacheSeparatelyByNativeId()
+    {
+        using var fixture = CacheFile.Create();
+        using var cache = new JsonResolvedLyricCache(fixture.Path);
+        var track = CreateTrack() with { SourceApp = "QQMusic" };
+        var official = CreateOfficialSource(KnownLyricProviders.QQMusicV2);
+        var other = CreateLyricSource(KnownLyricProviders.Netease);
+        var nativeId = "232271227";
+        var preferDirect = true;
+        LyricProviderId[] order = [other.ProviderId, official.ProviderId];
+        using var coordinator = new LyricResolutionCoordinator([other, official], [], [new PlainTextParser()], new EmptyPipelineCache(),
+            trustPolicy: new LyricProviderTrustPolicy(order, order),
+            resolvedLyricCache: cache,
+            sourceSelectionResolver: _ => new LyricSourceSelection(order, null) { PreferOfficialDirect = preferDirect },
+            officialSongIdReader: (_, _) => Task.FromResult<string?>(nativeId));
+
+        var first = await coordinator.ResolveWithResultAsync(track);
+        Assert.Equal(nativeId, first.Lyrics?.CandidateId);
+        Assert.True(first.MatchedByOfficialTrackId);
+        var cached = await coordinator.ResolveWithResultAsync(track);
+        Assert.Equal(nativeId, cached.Lyrics?.CandidateId);
+        Assert.True(cached.MatchedByOfficialTrackId);
+        Assert.Equal(1, official.FetchCalls);
+        nativeId = "624649";
+        Assert.Equal(nativeId, (await coordinator.ResolveAsync(track))?.CandidateId);
+        Assert.Equal(2, official.FetchCalls);
+        Assert.Equal(0, other.SearchCalls);
+
+        preferDirect = false;
+        Assert.Equal("remote-candidate", (await coordinator.ResolveAsync(track))?.CandidateId);
+        Assert.Equal(1, other.SearchCalls);
+    }
+
+    public enum LookupCase { None, SourceDisabled, IdentifierUnavailable, NoUsableLyrics, IdentifierChanged, TimedOut, RequestFailed }
+
+    [Theory]
+    [InlineData(LookupCase.None, 0, 1)]
+    [InlineData(LookupCase.SourceDisabled, 0, 0)]
+    [InlineData(LookupCase.IdentifierUnavailable, 1, 1)]
+    [InlineData(LookupCase.NoUsableLyrics, 1, 2)]
+    [InlineData(LookupCase.IdentifierChanged, 2, 2)]
+    [InlineData(LookupCase.TimedOut, 1, 2)]
+    [InlineData(LookupCase.RequestFailed, 1, 2)]
+    public async Task OfficialLookupFallsBackToKeywordSearch(LookupCase reason, int expectedReads, int expectedSearches)
+    {
+        var track = CreateTrack() with { SourceApp = "Netease", SongId = "33327082" };
+        var official = CreateOfficialSource(KnownLyricProviders.Netease);
+        official.FetchHandler = async (candidate, token) =>
+        {
+            if (candidate.CandidateId == "keyword-candidate") return CreateLyricPayload(candidate);
+            if (reason == LookupCase.TimedOut) await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            if (reason == LookupCase.RequestFailed) throw new System.Net.Http.HttpRequestException();
+            return reason == LookupCase.NoUsableLyrics ? null : CreateLyricPayload(candidate);
+        };
+        var other = CreateLyricSource(KnownLyricProviders.LrcLib);
+        LyricProviderId[] providers = [official.ProviderId, other.ProviderId];
+        LyricProviderId[] enabled = reason == LookupCase.SourceDisabled ? [other.ProviderId] : [official.ProviderId];
+        var reads = 0;
+        using var coordinator = new LyricResolutionCoordinator([official, other], [], [new PlainTextParser()], new EmptyPipelineCache(),
+            trustPolicy: new LyricProviderTrustPolicy(providers, providers),
+            sourceSelectionResolver: _ => new LyricSourceSelection(enabled, null)
+                { PreferOfficialDirect = reason != LookupCase.None },
+            officialSongIdReader: (_, _) =>
+            {
+                reads++;
+                var id = reason switch
+                {
+                    LookupCase.IdentifierUnavailable => null,
+                    LookupCase.IdentifierChanged when reads == 2 => "624649",
+                    _ => track.SongId
+                };
+                return Task.FromResult(id);
+            });
+
+        var fallback = await coordinator.ResolveWithResultAsync(track);
+        Assert.Equal(reason == LookupCase.SourceDisabled ? "remote-candidate" : "keyword-candidate",
+            fallback.Lyrics?.CandidateId);
+        Assert.False(fallback.MatchedByOfficialTrackId);
+        Assert.Equal(expectedReads, reads);
+        Assert.Equal(expectedSearches, official.SearchCalls);
+    }
+
+    [Fact]
+    public async Task RememberedLyricsTakePrecedenceOverOfficialLookup()
+    {
+        using var fixture = CacheFile.Create();
+        using var cache = new JsonResolvedLyricCache(fixture.Path);
+        var track = CreateTrack() with { SourceApp = "QQMusic" };
+        Assert.True(cache.Store(track, CreateResolved("remembered", LyricAcquisitionKind.UserBinding),
+            LyricSourceSelection.ManualCacheContext));
+        var official = CreateOfficialSource(KnownLyricProviders.QQMusic);
+        using var coordinator = new LyricResolutionCoordinator([official], [], [new PlainTextParser()], new EmptyPipelineCache(),
+            trustPolicy: new LyricProviderTrustPolicy([official.ProviderId], [official.ProviderId]),
+            resolvedLyricCache: cache,
+            sourceSelectionResolver: _ => new LyricSourceSelection([official.ProviderId], null) { PreferOfficialDirect = true },
+            officialSongIdReader: (_, _) => throw new InvalidOperationException("Remembered lyrics must be read first."));
+
+        Assert.Equal("remembered", (await coordinator.ResolveAsync(track))?.Content.Lines[0].Text);
+        Assert.Equal(0, official.SearchCalls);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -234,6 +336,21 @@ public sealed class ResolvedLyricCacheCoordinatorTests
                 new Dictionary<string, string>(StringComparer.Ordinal)));
         return source;
     }
+
+    private static RecordingSource CreateOfficialSource(LyricProviderId providerId) => new(providerId)
+    {
+        SearchHandler = (plan, _) => Task.FromResult<IReadOnlyList<SourceTrackCandidate>>(
+        [
+            new(providerId, plan.OriginalTrack.SongId ?? "keyword-candidate", plan.OriginalTrack.Title,
+                plan.OriginalTrack.Artists, plan.OriginalTrack.Album, plan.OriginalTrack.Duration,
+                plan.Variants[0].Id, new Dictionary<string, string>())
+        ]),
+        FetchHandler = (candidate, _) => Task.FromResult<RawLyricPayload?>(CreateLyricPayload(candidate))
+    };
+
+    private static RawLyricPayload CreateLyricPayload(SourceTrackCandidate candidate) =>
+        new(candidate.ProviderId, candidate.CandidateId, LyricPayloadFormat.PlainText,
+            "candidate lyrics", null, false, false, new Dictionary<string, string>());
 
     private static SourceTrackCandidate CreateCandidate(
         LyricProviderId providerId,

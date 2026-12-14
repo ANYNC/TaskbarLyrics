@@ -45,9 +45,9 @@ public sealed class SqliteLyricCacheTests : IDisposable
             Assert.Equal(lyrics.Content.Lines[0].Text, stored.Content.Lines[0].Text);
             Assert.Equal(1L, Count("legacy_import"));
 
-            await cache.Pipeline.PrepareAsync(CancellationToken.None);
-            Assert.False(cache.Pipeline.TryGetRaw(raw.ProviderId, raw.CandidateId, out _, out _));
-            Assert.False(cache.Pipeline.TryGetParsed(raw, "parser", "1", "1", out _, out _));
+            await SqliteLyricCache.Pipeline.PrepareAsync(CancellationToken.None);
+            Assert.False(SqliteLyricCache.Pipeline.TryGetRaw(raw.ProviderId, raw.CandidateId, out _, out _));
+            Assert.False(SqliteLyricCache.Pipeline.TryGetParsed(raw, "parser", "1", "1", out _, out _));
             Assert.Equal(1L, Count("legacy_import"));
             Assert.Equal(1L, Count("cache_entry"));
             Assert.Equal(1L, Count("lyric_content"));
@@ -57,7 +57,7 @@ public sealed class SqliteLyricCacheTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_directory, ParsedFile)));
         Assert.True(File.Exists(resolvedPath));
         using var reopened = new SqliteLyricCache(_directory);
-        Assert.False(reopened.Pipeline.TryGetRaw(raw.ProviderId, raw.CandidateId, out _, out _));
+        Assert.False(SqliteLyricCache.Pipeline.TryGetRaw(raw.ProviderId, raw.CandidateId, out _, out _));
         Assert.True(reopened.TryGet(track, ManualContext, out var pinned));
         Assert.Equal(lyrics.Content.Lines[0].Text, pinned!.Content.Lines[0].Text);
     }
@@ -251,10 +251,10 @@ public sealed class SqliteLyricCacheTests : IDisposable
         Assert.True(cache.Store(track, CreateLyrics("candidate", "line")));
 
         var raw = CreateRaw("candidate", "original");
-        cache.Pipeline.StoreRaw(raw, DateTimeOffset.UtcNow);
-        cache.Pipeline.StoreParsed(raw, CreateLyrics("candidate", "intermediate").Content, "parser", "1", "1");
-        Assert.False(cache.Pipeline.TryGetRaw(raw.ProviderId, raw.CandidateId, out _, out _));
-        Assert.False(cache.Pipeline.TryGetParsed(raw, "parser", "1", "1", out _, out _));
+        SqliteLyricCache.Pipeline.StoreRaw(raw, DateTimeOffset.UtcNow);
+        SqliteLyricCache.Pipeline.StoreParsed(raw, CreateLyrics("candidate", "intermediate").Content, "parser", "1", "1");
+        Assert.False(SqliteLyricCache.Pipeline.TryGetRaw(raw.ProviderId, raw.CandidateId, out _, out _));
+        Assert.False(SqliteLyricCache.Pipeline.TryGetParsed(raw, "parser", "1", "1", out _, out _));
         Assert.Equal(1L, Count("cache_entry"));
         Assert.Equal(1L, Count("lyric_content"));
 

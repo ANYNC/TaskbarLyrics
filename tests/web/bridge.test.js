@@ -1040,7 +1040,8 @@ describe("settings WebView bridge", () => {
     document.querySelector('[data-player-settings="browser"]').click();
     const drawerBody = document.querySelector("#playerDrawerBody");
     expect([...drawerBody.children].filter(element => element.classList.contains("player-setting-section")).map(element => element.id))
-      .toEqual(["playerCompatibilitySection", "playerDiscoverySection", "playerRecognitionSection", "playerExtensionsSection", "playerCardInfoSection", "playerAdvancedSettings", "playerTrustSection"]);
+      .toEqual(["playerCompatibilitySection", "playerDiscoverySection", "playerRecognitionSection", "playerExtensionsSection", "playerCardInfoSection", "playerAdvancedSettings", "playerSkipLyricSearchSection", "playerTrustSection"]);
+    expect(document.querySelector("#playerSkipLyricSearchSection").hidden).toBe(true);
     const extensions = document.querySelector("#playerExtensionsSection");
     expect(extensions.hidden).toBe(true);
     expect(document.querySelector("#playerAdvancedSettings").parentElement).toBe(drawerBody);
@@ -1472,12 +1473,19 @@ describe("settings WebView bridge", () => {
         playerLyricOffsets: {},
         defaultPlayerLyricOffsets: {},
         playerLyricProviders: {},
+        playerSkipLyricSearch: { QQMusic: true, Netease: true, Kugou: true },
         mediaHotkeys: [],
         mediaHotkeyStatuses: {}
       }, fonts: [] }
     });
 
     document.querySelector('[data-player-settings="qqmusic"]').click();
+    const skipSearch = document.querySelector("#playerSkipLyricSearchToggle");
+    expect(document.querySelector("#playerSkipLyricSearchSection").hidden).toBe(false);
+    expect(skipSearch.checked).toBe(true);
+    skipSearch.checked = false;
+    skipSearch.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    expect(sent.at(-1).payload).toEqual({ key: "playerSkipLyricSearch:QQMusic", value: false });
     expect([...document.querySelectorAll('[data-lyric-provider-item]')].map(item => item.dataset.lyricProviderItem))
       .toEqual(["QQMusic", "QQMusicV2", "Kugou", "Netease", "LRCLIB"]);
     const handle = document.querySelector('[data-lyric-provider-drag="Kugou"]');
@@ -1505,6 +1513,7 @@ describe("settings WebView bridge", () => {
     expect(document.querySelector('[data-lyric-provider-toggle="QQMusicV2"]').checked).toBe(true);
 
     document.querySelector('[data-player-settings="spotify"]').click();
+    expect(document.querySelector("#playerSkipLyricSearchSection").hidden).toBe(true);
     expect([...document.querySelectorAll('[data-lyric-provider-item]')].map(item => item.dataset.lyricProviderItem))
       .toEqual(["QQMusic", "QQMusicV2", "Kugou", "Netease", "LRCLIB"]);
     expect(document.querySelector('[data-lyric-provider-toggle="QQMusic"]').checked).toBe(true);

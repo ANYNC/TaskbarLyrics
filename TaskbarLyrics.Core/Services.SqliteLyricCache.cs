@@ -16,7 +16,7 @@ public sealed class SqliteLyricCache : IContextualResolvedLyricCache, IDisposabl
         _database = new LyricCacheDatabase(Path.GetFullPath(directory));
     }
 
-    public ILyricPipelineCache Pipeline => NoOpLyricPipelineCache.Instance;
+    public static ILyricPipelineCache Pipeline => NoOpLyricPipelineCache.Instance;
 
     public static SqliteLyricCache CreateDefault() => new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TaskbarLyrics", "database"));

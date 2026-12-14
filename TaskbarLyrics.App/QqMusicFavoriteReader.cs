@@ -7,7 +7,6 @@ internal sealed class QqMusicFavoriteReader(SmtcMusicSessionProvider? provider) 
 {
     private static readonly TimeSpan ConfirmationVerificationAge = TimeSpan.FromSeconds(1);
     private readonly QqMusicPlaylistIndex _index = QqMusicPlaylistIndex.CreateDefault();
-    private readonly QqMusicCurrentSongReader _currentSong = new();
     private (long Revision, string Source, long Account, long SongId)? _lastObservation;
     private (long Account, long SongId)? _commandTrack;
     private bool _hasCheckedConfirmation;
@@ -79,25 +78,20 @@ internal sealed class QqMusicFavoriteReader(SmtcMusicSessionProvider? provider) 
     private async Task<QqMusicFavoriteObservation?> ObserveAsync(GlobalSystemMediaTransportControlsSession session,
         TrackInfo track, TimeSpan? maximumVerificationAge, CancellationToken cancellationToken)
     {
-        var canUseRestoredId = CanUseRestoredId(session);
+        var canUseRestoredId = QqMusicCurrentSongReader.CanUseRestoredId(session);
         var observation = await Task.Run(() =>
         {
-            var id = _currentSong.Read(canUseRestoredId, cancellationToken);
+            var id = QqMusicCurrentSongReader.Shared.Read(canUseRestoredId, cancellationToken);
             return _index.ReadForNativeTrack(track, id, maximumVerificationAge, cancellationToken);
         }, cancellationToken);
 
         if (observation is not { } match ||
             !await MatchesCurrentTrackAsync(session, track, cancellationToken)) return null;
 
-        var canConfirmRestoredId = CanUseRestoredId(session);
-        var confirmedId = await Task.Run(() => _currentSong.Read(canConfirmRestoredId, cancellationToken), cancellationToken);
+        var canConfirmRestoredId = QqMusicCurrentSongReader.CanUseRestoredId(session);
+        var confirmedId = await Task.Run(() => QqMusicCurrentSongReader.Shared.Read(canConfirmRestoredId, cancellationToken), cancellationToken);
         return confirmedId == match.SongId ? match : null;
     }
-
-    private static bool CanUseRestoredId(GlobalSystemMediaTransportControlsSession session) =>
-        session.GetPlaybackInfo()?.PlaybackStatus is GlobalSystemMediaTransportControlsSessionPlaybackStatus.Opened or
-            GlobalSystemMediaTransportControlsSessionPlaybackStatus.Stopped or
-            GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused;
 
     private static async Task<bool> MatchesCurrentTrackAsync(GlobalSystemMediaTransportControlsSession session, TrackInfo track,
         CancellationToken cancellationToken)

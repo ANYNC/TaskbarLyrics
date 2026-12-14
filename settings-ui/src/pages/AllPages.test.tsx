@@ -811,6 +811,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
             enableNetease: false,
             enableLocalLyrics: true,
             localMusicFolders: ["D:\\Music"],
+            playerSkipLyricSearch: { QQMusic: true, Netease: true, Kugou: true },
           },
         },
       });
@@ -831,6 +832,14 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(qqCard.querySelector("[data-player-extensions-badge]")).toBeNull();
     await user.click(within(qqCard).getAllByRole("button")[1]);
     const editSheet = screen.getByRole("dialog");
+    const skipSearch = within(editSheet).getByRole("switch", { name: "UI_SkipLyricSearch" });
+    expect(skipSearch).toBeChecked();
+    await user.click(skipSearch);
+    expect(skipSearch).not.toBeChecked();
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: { key: "playerSkipLyricSearch:QQMusic", value: false },
+    });
     expect(within(editSheet).queryByText("兼容性参考")).not.toBeInTheDocument();
     expect(within(editSheet).queryByRole("switch", { name: "UI_PlayerFavorite" })).not.toBeInTheDocument();
     expect(editSheet.querySelector('[data-size="sm"]')).not.toBeNull();
