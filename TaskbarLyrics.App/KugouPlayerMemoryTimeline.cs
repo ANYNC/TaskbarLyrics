@@ -21,13 +21,31 @@ internal sealed class KugouPlayerMemoryTimeline(TimeProvider? clock = null) : ID
     private readonly byte[] _song = new byte[KugouPlayerModuleLayout.MixSongIdOffset + sizeof(uint)];
     private readonly byte[] _verifiedSong = new byte[KugouPlayerModuleLayout.MixSongIdOffset -
                                                      KugouPlayerModuleLayout.DurationOffset + sizeof(uint)];
-    private readonly byte[] _hashRecord = new byte[LyricHashSongIdOffset - LyricHashOffset + sizeof(uint)];
+    private const int PlayerRecordWindowSize = 0x488;
+    private const int ReferencedRecordWindowSize = 0x208;
     private const int LyricHashOffset = 0x53;
     private const int LyricHashSongIdOffset = 0x78;
     private PlayerTarget? _target;
     private ModuleImage? _image;
     private long? _lastDiscovery;
+    private string _lastStatus = "NotProbed";
     private bool _disposed;
+
+    internal PlayerModuleDiagnostics GetDiagnostics()
+    {
+        lock (_gate)
+        {
+            var layout = _target?.Layout ?? _image?.Layout;
+            var fingerprint = layout is { Version: { ImageSize: > 0 } version }
+                ? $"0x{version.TimeStamp:X8}/0x{version.ImageSize:X}"
+                : null;
+            return new PlayerModuleDiagnostics(
+                PlayerModuleName,
+                _lastStatus,
+                fingerprint,
+                HasLyricHashLayout: layout?.HasLyricHashLayout);
+        }
+    }
 
     internal Task<KugouTimelineSample?> ReadAsync(CancellationToken cancellationToken) =>
         Task.Run(() =>
@@ -35,7 +53,12 @@ internal sealed class KugouPlayerMemoryTimeline(TimeProvider? clock = null) : ID
             lock (_gate)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (_disposed || !Environment.Is64BitProcess) return null;
+                if (_disposed) return null;
+                if (!Environment.Is64BitProcess)
+                {
+                    _lastStatus = "UnsupportedArch";
+                    return null;
+                }
                 return Read(cancellationToken);
             }
         }, cancellationToken);
@@ -52,22 +75,69 @@ internal sealed class KugouPlayerMemoryTimeline(TimeProvider? clock = null) : ID
                 if (!TryReadCurrentSong(process, target, out var player, out var song)) return null;
 
                 var songId = BinaryPrimitives.ReadUInt32LittleEndian(_song.AsSpan(KugouPlayerModuleLayout.MixSongIdOffset));
-                if (songId == 0 ||
-                    !TryReadPointer(process, song + 0x80, out var songInfo) ||
-                    !TryReadPointer(process, songInfo + 0xD0, out var fileInfo) ||
-                    !TryReadPointer(process, fileInfo + 0x68, out var currentTrack) ||
-                    !PlayerProcessMemory.TryRead(process, currentTrack + LyricHashOffset, _hashRecord) ||
-                    BinaryPrimitives.ReadUInt32LittleEndian(_hashRecord.AsSpan(LyricHashSongIdOffset - LyricHashOffset)) != songId ||
-                    !TryReadPointer(process, player + KugouPlayerModuleLayout.SongPointerOffset, out var confirmedSong) ||
-                    confirmedSong != song)
-                {
-                    return null;
-                }
-
-                var hash = _hashRecord.AsSpan(0, 16);
-                return hash.ContainsAnyExcept((byte)0) ? Convert.ToHexString(hash) : null;
+                return ReadPlaybackLyricHash((address, buffer) => PlayerProcessMemory.TryRead(process, address, buffer),
+                    player, song, songId, target.ModuleBase + KugouPlayerModuleLayout.LyricRecordVtableRva);
             }
         }, cancellationToken);
+
+    internal static string? ReadPlaybackLyricHash(Func<long, byte[], bool> read, long player, long song, uint songId, long recordVtable)
+    {
+        if (songId is 0 or uint.MaxValue) return null;
+
+        var slots = new byte[PlayerRecordWindowSize];
+        if (!read(player, slots)) return null;
+
+        var pointer = new byte[sizeof(long)];
+        var record = new byte[LyricHashSongIdOffset + sizeof(uint)];
+        var checkedRecords = new HashSet<long>();
+        var hash = ReadFromSlots(player, slots);
+        if (hash is null)
+        {
+            // The record can be held directly by the player or one of its referenced objects.
+            var checkedOwners = new HashSet<long> { player };
+            var referencedSlots = new byte[ReferencedRecordWindowSize];
+            for (var offset = 0; offset < slots.Length; offset += sizeof(long))
+            {
+                var owner = ReadInt64(slots, offset);
+                if (!IsRecordPointer(owner) || !checkedOwners.Add(owner) || !read(owner, referencedSlots)) continue;
+
+                hash = ReadFromSlots(owner, referencedSlots);
+                if (hash is null) continue;
+                if (ReadPointer(player + offset) != owner) return null;
+                break;
+            }
+        }
+
+        // The player can switch tracks in place, even if the song pointer stays the same.
+        if (hash is null || ReadPointer(player + KugouPlayerModuleLayout.SongPointerOffset) != song ||
+            !read(song + KugouPlayerModuleLayout.MixSongIdOffset, pointer) ||
+            BinaryPrimitives.ReadUInt32LittleEndian(pointer) != songId)
+            return null;
+
+        return hash;
+
+        string? ReadFromSlots(long owner, byte[] recordSlots)
+        {
+            for (var offset = 0; offset < recordSlots.Length; offset += sizeof(long))
+            {
+                var track = ReadInt64(recordSlots, offset);
+                if (!IsRecordPointer(track) || !checkedRecords.Add(track) ||
+                    !read(track, record) || ReadInt64(record, 0) != recordVtable ||
+                    BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(LyricHashSongIdOffset)) != songId)
+                    continue;
+
+                var candidate = record.AsSpan(LyricHashOffset, 16);
+                if (candidate.ContainsAnyExcept((byte)0) && candidate.ContainsAnyExcept(byte.MaxValue) &&
+                    ReadPointer(owner + offset) == track)
+                    return Convert.ToHexString(candidate);
+            }
+
+            return null;
+        }
+
+        static bool IsRecordPointer(long address) => address is >= 0x10000 and < 0x800000000000 && address % sizeof(long) == 0;
+        long ReadPointer(long address) => read(address, pointer) ? BinaryPrimitives.ReadInt64LittleEndian(pointer) : 0;
+    }
 
     internal void Reset()
     {
@@ -75,6 +145,7 @@ internal sealed class KugouPlayerMemoryTimeline(TimeProvider? clock = null) : ID
         {
             _target = null;
             _lastDiscovery = null;
+            _lastStatus = "NotProbed";
         }
     }
 
@@ -90,7 +161,16 @@ internal sealed class KugouPlayerMemoryTimeline(TimeProvider? clock = null) : ID
 
     private KugouTimelineSample? Read(CancellationToken cancellationToken)
     {
-        if (_target is { } target && ReadSample(target) is { } current) return current;
+        if (_target is { } target)
+        {
+            if (ReadSample(target) is { } current)
+            {
+                _lastStatus = "Ready";
+                return current;
+            }
+
+            _lastStatus = "ReadFailed";
+        }
 
         var now = _clock.GetTimestamp();
         if (_lastDiscovery is { } previous && _clock.GetElapsedTime(previous, now) < DiscoveryInterval) return null;
@@ -105,22 +185,33 @@ internal sealed class KugouPlayerMemoryTimeline(TimeProvider? clock = null) : ID
         var processes = KugouPlayerWindow.GetProcesses();
         PlayerTarget? matched = null;
         KugouTimelineSample? sample = null;
+        var sawProcess = false;
+        var sawModule = false;
+        var sawLayout = false;
         try
         {
             foreach (var process in processes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!KugouPlayerWindow.IsInSession(process, sessionId)) continue;
+                sawProcess = true;
 
                 try
                 {
                     var module = process.Modules.Cast<ProcessModule>().FirstOrDefault(candidate =>
                         candidate.ModuleName.Equals(PlayerModuleName, StringComparison.OrdinalIgnoreCase));
-                    if (module is null || ReadLayout(module.FileName, cancellationToken) is not { } layout) continue;
+                    if (module is null) continue;
+                    sawModule = true;
+                    if (ReadLayout(module.FileName, cancellationToken) is not { } layout) continue;
+                    sawLayout = true;
 
                     var target = new PlayerTarget(process.Id, module.BaseAddress.ToInt64(), layout);
                     if (ReadSample(target) is not { } candidate) continue;
-                    if (matched is not null) return null;
+                    if (matched is not null)
+                    {
+                        _lastStatus = "AmbiguousProcess";
+                        return null;
+                    }
                     matched = target;
                     sample = candidate;
                 }
@@ -129,7 +220,18 @@ internal sealed class KugouPlayerMemoryTimeline(TimeProvider? clock = null) : ID
                 }
             }
 
-            if (matched is { } targetMatch) _target = targetMatch;
+            if (matched is { } targetMatch)
+            {
+                _target = targetMatch;
+                _lastStatus = "Ready";
+            }
+            else
+            {
+                _lastStatus = !sawProcess ? "ProcessNotFound"
+                    : !sawModule ? "ModuleNotFound"
+                    : !sawLayout ? "LayoutMismatch"
+                    : "ReadFailed";
+            }
             return sample;
         }
         finally

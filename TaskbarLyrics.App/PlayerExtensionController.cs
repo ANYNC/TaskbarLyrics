@@ -46,6 +46,8 @@ internal sealed class PlayerExtensionController(
     internal PlayerExtensionViewState State { get; private set; } = new(
         null, false, false, false, false, false, false, false, false, false, false, null, false, false, FavoriteStatus.Unknown, false, null);
 
+    internal bool IsPanelVisible => _visible;
+
     internal event Action? Changed;
 
     internal void Configure(AppSettings settings)

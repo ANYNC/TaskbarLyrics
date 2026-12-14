@@ -48,7 +48,7 @@ public sealed partial class LyricResolutionCoordinator : ILyricResolutionCoordin
         Func<TrackInfo, LyricSourceSelection>? sourceSelectionResolver = null,
         int minimumAcceptedMatchScore = LyricMatchingPolicy.MinimumAcceptedMatchScore,
         int immediateAcceptanceScore = LyricMatchingPolicy.ImmediateAcceptanceScore,
-        Func<TrackInfo, CancellationToken, Task<string?>>? officialSongIdReader = null)
+        Func<TrackInfo, CancellationToken, Task<OfficialTrackIdentity?>>? officialSongIdReader = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(decoders);
@@ -146,7 +146,12 @@ public sealed partial class LyricResolutionCoordinator : ILyricResolutionCoordin
             {
                 cachedLyrics = await RefreshCachedQqLyricsAsync(track, cachedLyrics!, cacheContext, token);
                 LogSelection(requestId, cachedLyrics);
-                return LyricResolutionResult.FromLyrics(cachedLyrics);
+                return LyricResolutionResult.FromLyrics(cachedLyrics) with
+                {
+                    RequestId = requestId,
+                    Path = cacheContext == LyricSourceSelection.ManualCacheContext
+                        ? LyricMatchPath.RememberedSelection : LyricMatchPath.KeywordSearch
+                };
             }
 
             var mapping = _mappingResolver.Resolve(track);
@@ -169,7 +174,7 @@ public sealed partial class LyricResolutionCoordinator : ILyricResolutionCoordin
             {
                 var pureMusic = CreateMappedPureMusic(mappedTrack);
                 LogSelection(requestId, pureMusic);
-                return LyricResolutionResult.FromLyrics(pureMusic);
+                return LyricResolutionResult.FromLyrics(pureMusic) with { RequestId = requestId, Path = LyricMatchPath.SongMapping };
             }
 
             if (!string.IsNullOrWhiteSpace(mapping.PreferredProvider) &&
@@ -184,33 +189,48 @@ public sealed partial class LyricResolutionCoordinator : ILyricResolutionCoordin
                     token);
                 TryStoreAutomaticResolution(track, preferred.Lyrics, selection);
                 LogSelection(requestId, preferred.Lyrics);
-                return preferred;
+                return preferred with { RequestId = requestId, Path = LyricMatchPath.SongMapping };
             }
 
             var local = await ResolveLocalAsync(mappedTrack, token);
             if (local is not null)
             {
                 LogSelection(requestId, local);
-                return LyricResolutionResult.FromLyrics(local);
+                return LyricResolutionResult.FromLyrics(local) with { RequestId = requestId, Path = LyricMatchPath.LocalFile };
             }
 
+            OfficialTrackIdentity? identity = null;
+            var fallback = OfficialLyricFallbackReason.None;
             if (directFirst)
             {
                 if (mappedTrack.Title == track.Title && mappedTrack.Artist == track.Artist && mappedTrack.Album == track.Album)
                 {
-                    var official = await TryResolveOfficialAsync(track, searchPlan, selection, requestId, token);
+                    var (official, reason, attemptedIdentity) = await TryResolveOfficialAsync(track, searchPlan, selection, requestId, token);
+                    identity = attemptedIdentity;
                     if (official is not null)
                     {
                         LogSelection(requestId, official);
-                        return LyricResolutionResult.FromLyrics(official) with { MatchedByOfficialTrackId = true };
+                        return LyricResolutionResult.FromLyrics(official) with
+                        {
+                            Path = LyricMatchPath.OfficialDirect,
+                            OfficialIdentity = identity,
+                            RequestId = requestId
+                        };
                     }
+                    fallback = reason;
                 }
 
                 if (TryGetCachedLyrics(track, selection, out cachedLyrics, out cacheContext, includeManual: false))
                 {
                     cachedLyrics = await RefreshCachedQqLyricsAsync(track, cachedLyrics!, cacheContext, token);
                     LogSelection(requestId, cachedLyrics);
-                    return LyricResolutionResult.FromLyrics(cachedLyrics);
+                    return LyricResolutionResult.FromLyrics(cachedLyrics) with
+                    {
+                        RequestId = requestId,
+                        Path = LyricMatchPath.KeywordSearch,
+                        OfficialIdentity = identity,
+                        OfficialFallbackReason = fallback
+                    };
                 }
             }
 
@@ -221,7 +241,13 @@ public sealed partial class LyricResolutionCoordinator : ILyricResolutionCoordin
             var online = await ResolveOnlineAsync(mappedTrack, searchPlan, requestId, selection.Order, token);
             TryStoreAutomaticResolution(track, online.Lyrics, selection);
             LogSelection(requestId, online.Lyrics);
-            return online;
+            return online with
+            {
+                RequestId = requestId,
+                Path = selection.Order.Count > 0 ? LyricMatchPath.KeywordSearch : LyricMatchPath.None,
+                OfficialIdentity = identity,
+                OfficialFallbackReason = fallback
+            };
         }
         catch (OperationCanceledException) when (_lifetimeCancellation.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {

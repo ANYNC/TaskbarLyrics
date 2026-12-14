@@ -92,7 +92,7 @@ internal sealed class AppCompositionRoot : IAppCompositionRoot
         AppSettings settings,
         ILyricPipelineCache cache,
         IResolvedLyricCache? resolvedLyricCache = null,
-        Func<TrackInfo, CancellationToken, Task<string?>>? officialSongIdReader = null)
+        Func<TrackInfo, CancellationToken, Task<OfficialTrackIdentity?>>? officialSongIdReader = null)
     {
         var minimumMatchScore = settings.GetLyricMatchScoreThreshold();
         var immediateAcceptanceScore = settings.GetLyricMatchPreferredScoreThreshold();

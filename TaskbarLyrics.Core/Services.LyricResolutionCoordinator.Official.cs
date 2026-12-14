@@ -6,19 +6,20 @@ namespace TaskbarLyrics.Core.Services;
 public sealed partial class LyricResolutionCoordinator
 {
     private static readonly TimeSpan OfficialLookupTimeout = TimeSpan.FromMilliseconds(1500);
-    private readonly Func<TrackInfo, CancellationToken, Task<string?>>? _officialSongIdReader;
+    private readonly Func<TrackInfo, CancellationToken, Task<OfficialTrackIdentity?>>? _officialSongIdReader;
 
-    private async Task<ResolvedLyrics?> TryResolveOfficialAsync(
+    private async Task<(ResolvedLyrics? Lyrics, OfficialLyricFallbackReason Reason, OfficialTrackIdentity? Identity)> TryResolveOfficialAsync(
         TrackInfo track,
         LyricSearchPlan searchPlan,
         LyricSourceSelection selection,
         string requestId,
         CancellationToken cancellationToken)
     {
+        OfficialTrackIdentity? identity = null;
         if (_officialSongIdReader is not { } readSongId ||
             !LyricSourceRoutingPolicy.TryGetOfficialProvider(track.SourceApp, out var official))
         {
-            return null;
+            return (null, OfficialLyricFallbackReason.IdentifierUnavailable, identity);
         }
 
         var provider = selection.Order.FirstOrDefault(id =>
@@ -27,7 +28,7 @@ public sealed partial class LyricResolutionCoordinator
                 official, StringComparison.OrdinalIgnoreCase));
         if (provider.Value is null)
         {
-            return null;
+            return (null, OfficialLyricFallbackReason.SourceDisabled, identity);
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -35,11 +36,12 @@ public sealed partial class LyricResolutionCoordinator
         var token = timeout.Token;
         try
         {
-            var songId = await readSongId(track, token);
+            identity = await readSongId(track, token);
+            var songId = identity?.LyricId;
             token.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(songId))
             {
-                return null;
+                return (null, OfficialLyricFallbackReason.IdentifierUnavailable, identity);
             }
 
             var directSelection = new LyricSourceSelection(
@@ -54,34 +56,43 @@ public sealed partial class LyricResolutionCoordinator
                 lyrics = outcome.Lyrics;
                 if (lyrics is null)
                 {
-                    return null;
+                    return (null, outcome.State switch
+                    {
+                        LyricSourceTerminalState.TimedOut => OfficialLyricFallbackReason.TimedOut,
+                        LyricSourceTerminalState.Failed or LyricSourceTerminalState.Disabled => OfficialLyricFallbackReason.RequestFailed,
+                        _ => OfficialLyricFallbackReason.NoUsableLyrics
+                    }, identity);
                 }
             }
 
-            var confirmedId = await readSongId(track, token);
+            var confirmedId = (await readSongId(track, token))?.LyricId;
             token.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(confirmedId))
             {
-                return null;
+                return (null, OfficialLyricFallbackReason.IdentifierUnavailable, identity);
             }
             if (!string.Equals(songId, confirmedId, StringComparison.Ordinal))
             {
-                return null;
+                return (null, OfficialLyricFallbackReason.IdentifierChanged, identity);
             }
             if (!fromCache)
             {
                 TryStoreAutomaticResolution(track, lyrics, directSelection);
             }
-            return lyrics;
+            return (lyrics, OfficialLyricFallbackReason.None, identity);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            return (null, OfficialLyricFallbackReason.TimedOut, identity);
+        }
         catch (Exception exception)
         {
             Log.Diagnostic("LYRIC_PIPELINE", $"Request='{requestId}' OfficialLookup='{exception.GetType().Name}'.");
-            return null;
+            return (null, OfficialLyricFallbackReason.RequestFailed, identity);
         }
     }
 }

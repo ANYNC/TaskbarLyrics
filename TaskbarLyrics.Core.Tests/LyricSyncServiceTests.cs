@@ -24,6 +24,8 @@ public sealed class LyricSyncServiceTests
         await WaitForAcquisitionAsync(service, LyricAcquisitionKind.Remote);
         Assert.Equal("Recovered lyric", (await service.GetDisplayFrameAsync(snapshot)).CurrentLine);
         Assert.Equal(2, coordinator.ResolveCallCount);
+        Assert.Equal(1, service.GetDiagnostics().NetworkRetryCount);
+        Assert.Equal(1, service.GetDiagnostics().LookupCount);
         Assert.False(clock.HasPendingTimer);
     }
 
@@ -104,10 +106,7 @@ public sealed class LyricSyncServiceTests
                 break;
             case "reset":
                 service.Reset();
-                Assert.Equal(LyricAcquisitionKind.Unknown, service.CurrentLyricAcquisition);
-                Assert.Null(service.CurrentLyricSourceApp);
-                Assert.Equal(0, service.CurrentLyricFetchElapsedMilliseconds);
-                Assert.Null(service.CurrentLyricResolvedAtUtc);
+                Assert.Equal(default, service.GetDiagnostics());
                 break;
             case "manual-selection":
                 Assert.True(service.TryApplyResolvedLyrics(track, CreateResolved("manual", "Manual lyric")));
@@ -477,8 +476,12 @@ public sealed class LyricSyncServiceTests
     public async Task GetDisplayFrameAsyncKeepsOfficialLyricsWhenDurationIsCorrected(int initialSeconds)
     {
         var coordinator = new SequenceCoordinator(
-            LyricResolutionResult.FromLyrics(CreateResolved("official", "Official lyric")) with { MatchedByOfficialTrackId = true },
-            LyricResolutionResult.FromLyrics(CreateResolved("keyword", "Keyword lyric")));
+            LyricResolutionResult.FromLyrics(CreateResolved("official", "Official lyric")) with { Path = LyricMatchPath.OfficialDirect },
+            LyricResolutionResult.FromLyrics(CreateResolved("keyword", "Keyword lyric")) with
+            {
+                Path = LyricMatchPath.KeywordSearch,
+                OfficialFallbackReason = OfficialLyricFallbackReason.IdentifierUnavailable
+            });
         using var service = new LyricSyncService(coordinator, metadataStabilizationDelay: TimeSpan.Zero);
         var initialTrack = CreateTrack(duration: TimeSpan.FromSeconds(initialSeconds)) with { SourceApp = "QQMusic" };
 
@@ -490,11 +493,36 @@ public sealed class LyricSyncServiceTests
         Assert.Equal(first, corrected);
         Assert.Equal(1, coordinator.ResolveCallCount);
         Assert.Equal(LyricAcquisitionKind.Remote, service.CurrentLyricAcquisition);
+        var official = service.GetDiagnostics();
+        Assert.Equal(LyricMatchPath.OfficialDirect, official.MatchPath);
+        Assert.Equal(1, official.LookupCount);
+        Assert.Equal("official", official.Content?.CandidateId);
+        Assert.Equal(LyricTimingKind.LineTimed, official.Content?.Timing);
+        Assert.Equal(LyricTimingProvenance.ProviderSupplied, official.Content?.TimingProvenance);
+        Assert.False(official.Content?.IsPureMusic);
+        Assert.Null(official.Content?.IdentityScore);
+        Assert.Equal(0, official.ActiveLineIndex);
+        Assert.Equal(1, official.TotalLines);
+        Assert.Equal(TimeSpan.Zero, official.ActiveLineTimestamp);
+        Assert.Equal(LyricLookupTrigger.TrackChanged, official.Trigger);
+        Assert.Equal(TimeSpan.FromSeconds(initialSeconds), official.FirstMatchDuration);
+        Assert.Equal(TimeSpan.FromSeconds(389), official.CurrentDuration);
+
         var nextTrack = initialTrack with { Title = "Next song" };
         await service.GetDisplayFrameAsync(new PlaybackSnapshot(true, TimeSpan.Zero, nextTrack));
         await service.GetDisplayFrameAsync(new PlaybackSnapshot(
             true, TimeSpan.Zero, nextTrack with { Duration = TimeSpan.FromSeconds(389) }));
         Assert.Equal(3, coordinator.ResolveCallCount);
+        var keyword = service.GetDiagnostics();
+        Assert.Equal(LyricMatchPath.KeywordSearch, keyword.MatchPath);
+        Assert.Equal(2, keyword.LookupCount);
+        Assert.Equal(OfficialLyricFallbackReason.IdentifierUnavailable, keyword.OfficialFallbackReason);
+        Assert.Equal(initialSeconds == 0 ? LyricLookupTrigger.DurationReported : LyricLookupTrigger.DurationCorrected, keyword.Trigger);
+        Assert.Equal(TimeSpan.FromSeconds(initialSeconds), keyword.FirstMatchDuration);
+        Assert.NotNull(keyword.ResolutionElapsed);
+
+        service.Reset();
+        Assert.Equal(default, service.GetDiagnostics());
     }
 
     [Fact]

@@ -22,14 +22,16 @@ public sealed class ResolvedLyricCacheCoordinatorTests
             trustPolicy: new LyricProviderTrustPolicy(order, order),
             resolvedLyricCache: cache,
             sourceSelectionResolver: _ => new LyricSourceSelection(order, null) { PreferOfficialDirect = preferDirect },
-            officialSongIdReader: (_, _) => Task.FromResult<string?>(nativeId));
+            officialSongIdReader: (_, _) => Task.FromResult<OfficialTrackIdentity?>(new(nativeId, nativeId, "test")));
 
         var first = await coordinator.ResolveWithResultAsync(track);
         Assert.Equal(nativeId, first.Lyrics?.CandidateId);
-        Assert.True(first.MatchedByOfficialTrackId);
+        Assert.Equal(LyricMatchPath.OfficialDirect, first.Path);
         var cached = await coordinator.ResolveWithResultAsync(track);
         Assert.Equal(nativeId, cached.Lyrics?.CandidateId);
-        Assert.True(cached.MatchedByOfficialTrackId);
+        Assert.Equal(nativeId, cached.OfficialIdentity?.LyricId);
+        Assert.NotEqual(first.RequestId, cached.RequestId);
+        Assert.Equal(LyricMatchPath.OfficialDirect, cached.Path);
         Assert.Equal(1, official.FetchCalls);
         nativeId = "624649";
         Assert.Equal(nativeId, (await coordinator.ResolveAsync(track))?.CandidateId);
@@ -41,51 +43,50 @@ public sealed class ResolvedLyricCacheCoordinatorTests
         Assert.Equal(1, other.SearchCalls);
     }
 
-    public enum LookupCase { None, SourceDisabled, IdentifierUnavailable, NoUsableLyrics, IdentifierChanged, TimedOut, RequestFailed }
-
     [Theory]
-    [InlineData(LookupCase.None, 0, 1)]
-    [InlineData(LookupCase.SourceDisabled, 0, 0)]
-    [InlineData(LookupCase.IdentifierUnavailable, 1, 1)]
-    [InlineData(LookupCase.NoUsableLyrics, 1, 2)]
-    [InlineData(LookupCase.IdentifierChanged, 2, 2)]
-    [InlineData(LookupCase.TimedOut, 1, 2)]
-    [InlineData(LookupCase.RequestFailed, 1, 2)]
-    public async Task OfficialLookupFallsBackToKeywordSearch(LookupCase reason, int expectedReads, int expectedSearches)
+    [InlineData(OfficialLyricFallbackReason.None, 0, 1)]
+    [InlineData(OfficialLyricFallbackReason.SourceDisabled, 0, 0)]
+    [InlineData(OfficialLyricFallbackReason.IdentifierUnavailable, 1, 1)]
+    [InlineData(OfficialLyricFallbackReason.NoUsableLyrics, 1, 2)]
+    [InlineData(OfficialLyricFallbackReason.IdentifierChanged, 2, 2)]
+    [InlineData(OfficialLyricFallbackReason.TimedOut, 1, 2)]
+    [InlineData(OfficialLyricFallbackReason.RequestFailed, 1, 2)]
+    public async Task OfficialLookupFallsBackToKeywordSearch(OfficialLyricFallbackReason reason, int expectedReads, int expectedSearches)
     {
         var track = CreateTrack() with { SourceApp = "Netease", SongId = "33327082" };
         var official = CreateOfficialSource(KnownLyricProviders.Netease);
         official.FetchHandler = async (candidate, token) =>
         {
             if (candidate.CandidateId == "keyword-candidate") return CreateLyricPayload(candidate);
-            if (reason == LookupCase.TimedOut) await Task.Delay(Timeout.InfiniteTimeSpan, token);
-            if (reason == LookupCase.RequestFailed) throw new System.Net.Http.HttpRequestException();
-            return reason == LookupCase.NoUsableLyrics ? null : CreateLyricPayload(candidate);
+            if (reason == OfficialLyricFallbackReason.TimedOut) await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            if (reason == OfficialLyricFallbackReason.RequestFailed) throw new System.Net.Http.HttpRequestException();
+            return reason == OfficialLyricFallbackReason.NoUsableLyrics ? null : CreateLyricPayload(candidate);
         };
         var other = CreateLyricSource(KnownLyricProviders.LrcLib);
         LyricProviderId[] providers = [official.ProviderId, other.ProviderId];
-        LyricProviderId[] enabled = reason == LookupCase.SourceDisabled ? [other.ProviderId] : [official.ProviderId];
+        LyricProviderId[] enabled = reason == OfficialLyricFallbackReason.SourceDisabled ? [other.ProviderId] : [official.ProviderId];
         var reads = 0;
         using var coordinator = new LyricResolutionCoordinator([official, other], [], [new PlainTextParser()], new EmptyPipelineCache(),
             trustPolicy: new LyricProviderTrustPolicy(providers, providers),
             sourceSelectionResolver: _ => new LyricSourceSelection(enabled, null)
-                { PreferOfficialDirect = reason != LookupCase.None },
+                { PreferOfficialDirect = reason != OfficialLyricFallbackReason.None },
             officialSongIdReader: (_, _) =>
             {
                 reads++;
                 var id = reason switch
                 {
-                    LookupCase.IdentifierUnavailable => null,
-                    LookupCase.IdentifierChanged when reads == 2 => "624649",
+                    OfficialLyricFallbackReason.IdentifierUnavailable => null,
+                    OfficialLyricFallbackReason.IdentifierChanged when reads == 2 => "624649",
                     _ => track.SongId
                 };
-                return Task.FromResult(id);
+                return Task.FromResult(id is null ? null : new OfficialTrackIdentity(id, id, "test"));
             });
 
         var fallback = await coordinator.ResolveWithResultAsync(track);
-        Assert.Equal(reason == LookupCase.SourceDisabled ? "remote-candidate" : "keyword-candidate",
+        Assert.Equal(reason == OfficialLyricFallbackReason.SourceDisabled ? "remote-candidate" : "keyword-candidate",
             fallback.Lyrics?.CandidateId);
-        Assert.False(fallback.MatchedByOfficialTrackId);
+        Assert.Equal(LyricMatchPath.KeywordSearch, fallback.Path);
+        Assert.Equal(reason, fallback.OfficialFallbackReason);
         Assert.Equal(expectedReads, reads);
         Assert.Equal(expectedSearches, official.SearchCalls);
     }

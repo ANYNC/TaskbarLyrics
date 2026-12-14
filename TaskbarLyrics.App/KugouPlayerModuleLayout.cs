@@ -11,9 +11,11 @@ internal readonly record struct KugouPlayerModuleLayout(int RootRva, int PlayerV
     internal const int DurationOffset = 0x118;
     internal const int PositionOffset = 0x120;
     internal const int MixSongIdOffset = 0x128;
+    internal const int LyricRecordVtableRva = 0x1D2D7C0;
     private static readonly PlayerModuleVersion[] AllowedVersions = [];
 
     internal bool HasLyricHashLayout { get; init; }
+    internal PlayerModuleVersion Version { get; init; }
 
     // The singleton loads, compares-and-exchanges, and stores the same RIP-relative pointer.
     private static ReadOnlySpan<short> Singleton =>
@@ -50,15 +52,18 @@ internal readonly record struct KugouPlayerModuleLayout(int RootRva, int PlayerV
         {
             using var reader = new PEReader(new MemoryStream(image, writable: false));
             var headers = reader.PEHeaders;
-            if (headers.CoffHeader.Machine != Machine.Amd64 || headers.PEHeader is not { Magic: PEMagic.PE32Plus } pe ||
-                !new PlayerModuleVersion(headers.CoffHeader.TimeDateStamp, pe.SizeOfImage).IsAllowed(AllowedVersions))
+            if (headers.CoffHeader.Machine != Machine.Amd64 || headers.PEHeader is not { Magic: PEMagic.PE32Plus } pe)
+                return null;
+            var version = new PlayerModuleVersion(headers.CoffHeader.TimeDateStamp, pe.SizeOfImage);
+            if (!version.IsAllowed(AllowedVersions))
                 return null;
 
             var layout = Resolve(image, headers.SectionHeaders, cancellationToken);
             return layout is { } found ? found with
             {
-                // The nested hash fields in 20.1.71.28046 use fixed offsets.
-                HasLyricHashLayout = headers.CoffHeader.TimeDateStamp == 0x6B113F64 && pe.SizeOfImage == 0x02625000
+                // The audio record vtable and fields below were verified in 20.1.71.28046.
+                HasLyricHashLayout = headers.CoffHeader.TimeDateStamp == 0x6B113F64 && pe.SizeOfImage == 0x02625000,
+                Version = version
             } : null;
         }
         catch (BadImageFormatException)

@@ -173,7 +173,6 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
     private readonly ActiveSessionCache<GlobalSystemMediaTransportControlsSession> _activeSessionCache = new();
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private SmtcTimelineDiagnostics? _lastTimelineDiagnostics;
-    private string? _currentLyricSourceApp;
     private int _currentPlayerLyricOffsetMilliseconds;
     private int _currentTrackLyricOffsetMilliseconds;
     private string[] _recognitionOrder = DefaultRecognitionOrder;
@@ -258,16 +257,6 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
         return snapshot.IsPlaying == isPlaying
             ? snapshot
             : snapshot with { IsPlaying = isPlaying };
-    }
-
-    public void SetCurrentLyricSource(string? sourceApp)
-    {
-        _currentLyricSourceApp = sourceApp;
-    }
-
-    public string GetCurrentLyricSource()
-    {
-        return _currentLyricSourceApp ?? string.Empty;
     }
 
     public void SetCurrentLyricOffsets(int playerOffsetMilliseconds, int trackOffsetMilliseconds)
@@ -569,13 +558,19 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
             Title: title,
             Artist: artist,
             IsFallbackSnapshot: false);
-        var selection = (kugouFromMemory || needsKugouTimeline) && kugouSample?.Position is { } kugouPosition
-            ? (StrategyName: kugouFromMemory ? "KugouPlayerMemoryTimeline" : "KugouLocalFileTimeline", Position: kugouPosition)
+        var useKugouTimeline = (kugouFromMemory || needsKugouTimeline) && kugouSample?.Position is { };
+        var selection = useKugouTimeline
+            ? (StrategyName: kugouFromMemory ? "KugouPlayerMemoryTimeline" : "KugouLocalFileTimeline", Position: kugouSample!.Value.Position!.Value)
             : _timelineStrategyRegistry.Select(diagnostics);
+        var timelineSource = useKugouTimeline
+            ? (kugouFromMemory ? TimelineSourceKind.KugouMemory : TimelineSourceKind.KugouLocalFile)
+            : TimelineSourceKind.NativeSmtc;
         diagnostics = diagnostics with
         {
             SelectedPosition = selection.Position,
-            StrategyName = selection.StrategyName
+            StrategyName = selection.StrategyName,
+            TimelineSource = timelineSource,
+            SmtcTimelineMissing = needsKugouTimeline
         };
         PublishDiagnostics(diagnostics);
         return new PlaybackSnapshot(

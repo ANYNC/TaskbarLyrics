@@ -1,34 +1,60 @@
-using System.IO;
 using System.Globalization;
+using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
-using TaskbarLyrics.Core.Services;
+using TaskbarLyrics.Core.Models;
 using TaskbarLyrics.Core.Utilities;
 
 namespace TaskbarLyrics.App;
 
+internal readonly record struct MonitorPlaybackSnapshot(
+    LyricPlaybackDiagnostics Lyrics,
+    TrackInfo? Track,
+    long? SessionRevision,
+    uint? NativeTrackId,
+    PlayerExtensionViewState? ExtensionState,
+    bool ExtensionPanelVisible,
+    string StabilityGateState,
+    string DisplayMode,
+    bool SkipLyricSearch,
+    bool? PreferOfficialDirect,
+    int MatchScoreMinimum,
+    int MatchScorePreferred,
+    string AppVersion);
+
+internal sealed record SmtcMonitorPayloadPair(object Meta, object Tick);
+
 public partial class SmtcTimelineMonitorWindow : Wpf.Ui.Controls.FluentWindow
 {
+    private static readonly JsonSerializerOptions CompactJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
     private readonly SmtcMusicSessionProvider _provider;
-    private readonly LyricSyncService _lyricSyncService;
+    private readonly Func<MonitorPlaybackSnapshot> _getPlayback;
     private readonly DispatcherTimer _timer;
     private bool _isWebReady;
     private bool _isClosed;
+    private string? _lastMetaJson;
+    private bool _hadDiagnostics;
 
-    public SmtcTimelineMonitorWindow(
+    internal SmtcTimelineMonitorWindow(
         SmtcMusicSessionProvider provider,
-        LyricSyncService lyricSyncService)
+        Func<MonitorPlaybackSnapshot> getPlayback)
     {
         InitializeComponent();
         AppIconProvider.ApplyWindowIcon(this);
         _provider = provider;
-        _lyricSyncService = lyricSyncService;
+        _getPlayback = getPlayback;
         ApplyWindowTheme();
 
         WindowStartupLocation = WindowStartupLocation.Manual;
         var work = SystemParameters.WorkArea;
+        Height = Math.Min(Height, work.Height - 2);
+        Width = Math.Min(Width, work.Width - 2);
         Left = work.Left + 1;
         Top = Math.Max(work.Top, work.Bottom - Height - 1);
 
@@ -143,11 +169,125 @@ public partial class SmtcTimelineMonitorWindow : Wpf.Ui.Controls.FluentWindow
         await MonitorWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Text.CreateWebBootstrap());
         if (!_isClosed)
         {
+            _lastMetaJson = null;
             MonitorWebView.CoreWebView2.Reload();
         }
     }
 
-    private void PushDiagnostics()
+    internal static SmtcMonitorPayloadPair CreatePayloads(
+        SmtcTimelineDiagnostics diagnostics,
+        MonitorPlaybackSnapshot playback,
+        LyricOffsetDiagnostics offsets,
+        PlayerModuleDiagnostics? module,
+        string? officialFailureDetail)
+    {
+        var drift = diagnostics.ExtrapolatedPosition - diagnostics.RawPosition;
+        var lyric = playback.Lyrics;
+        var nativeId = lyric.OfficialIdentity?.NativeId ??
+            playback.NativeTrackId?.ToString(CultureInfo.InvariantCulture) ??
+            playback.Track?.SongId;
+        var identitySource = lyric.OfficialIdentity?.Source ??
+            (playback.NativeTrackId.HasValue && diagnostics.ResolvedSource == "Kugou" ? "Kugou.Timeline" :
+            playback.Track?.SongId is not null ? "SMTC" : null);
+
+        var extension = playback.ExtensionState;
+        var extensionCapabilities = BuildExtensionCapabilities(extension);
+        var favoriteStatus = FormatFavoriteStatus(extension, playback.ExtensionPanelVisible);
+        var playbackOrder = extension?.PlaybackOrderSupported == true
+            ? extension.Order?.ToString() ?? "Unknown"
+            : "Unsupported";
+        var officialLookupState = FormatOfficialLookupState(lyric, playback.PreferOfficialDirect);
+        var officialDetail = lyric.OfficialFallbackReason != OfficialLyricFallbackReason.None
+            ? officialFailureDetail
+            : null;
+        var durationDeltaMs = lyric.FirstMatchDuration is { } first && playback.Track is { Duration: var current } &&
+            first > TimeSpan.Zero && current > TimeSpan.Zero
+            ? (double?)(current - first).TotalMilliseconds
+            : null;
+
+        var meta = new
+        {
+            appVersion = playback.AppVersion,
+            title = diagnostics.Title,
+            artist = diagnostics.Artist,
+            album = playback.Track?.Album ?? string.Empty,
+            sourceAppUserModelId = diagnostics.SourceAppUserModelId,
+            normalizedSource = diagnostics.NormalizedSource,
+            resolvedSource = diagnostics.ResolvedSource,
+            sessionRevision = playback.SessionRevision,
+            displayMode = playback.DisplayMode,
+            skipLyricSearch = playback.SkipLyricSearch,
+            preferOfficialDirect = playback.PreferOfficialDirect,
+            matchScoreMinimum = playback.MatchScoreMinimum,
+            matchScorePreferred = playback.MatchScorePreferred,
+            lyricSource = lyric.Source,
+            lyricAcquisition = lyric.Acquisition.ToString(),
+            lyricMatchPath = lyric.MatchPath.ToString(),
+            lyricOfficialFallback = lyric.OfficialFallbackReason.ToString(),
+            lyricLookupTrigger = lyric.Trigger.ToString(),
+            lyricResolutionElapsedMs = lyric.ResolutionElapsed?.TotalMilliseconds,
+            lyricResolvedAtLocal = FormatLocalTime(lyric.ResolvedAtUtc),
+            lyricResolvedAtUtc = FormatIsoUtc(lyric.ResolvedAtUtc),
+            lyricLookupCount = lyric.LookupCount,
+            lyricRetryCount = lyric.NetworkRetryCount,
+            lyricRequestId = lyric.RequestId,
+            nativeTrackId = nativeId,
+            lyricIdentity = lyric.OfficialIdentity?.LyricId,
+            identitySource,
+            officialLookupState,
+            officialFailureDetail = officialDetail,
+            lyricCandidateId = lyric.Content?.CandidateId,
+            lyricQueryVariant = lyric.Content?.QueryVariant,
+            lyricFormat = lyric.Content?.Format.ToString(),
+            lyricTiming = lyric.Content?.Timing.ToString(),
+            lyricTimingProvenance = lyric.Content?.TimingProvenance.ToString(),
+            lyricIsPureMusic = lyric.Content?.IsPureMusic ?? false,
+            lyricTranslation = lyric.Content?.HasTranslation,
+            lyricScore = lyric.Content?.IdentityScore,
+            firstMatchDurationMs = lyric.FirstMatchDuration?.TotalMilliseconds,
+            durationDeltaMs,
+            playerOffsetMs = offsets.PlayerOffsetMilliseconds,
+            trackOffsetMs = offsets.TrackOffsetMilliseconds,
+            effectiveOffsetMs = offsets.EffectiveOffsetMilliseconds,
+            extensionEnabled = extension?.IsVisible ?? false,
+            extensionCapabilities,
+            playbackOrder,
+            favoriteStatus,
+            moduleName = module?.ModuleName,
+            moduleStatus = module?.Status,
+            moduleFingerprint = module?.Fingerprint,
+            moduleLyricHashLayout = module?.HasLyricHashLayout,
+            moduleIdSlot = module?.IdSlot
+        };
+
+        var tick = new
+        {
+            capturedAtLocal = FormatLocalTime(diagnostics.CapturedAtUtc),
+            capturedAtUtc = FormatIsoUtc(diagnostics.CapturedAtUtc),
+            lastUpdatedLocal = FormatLocalTime(diagnostics.LastUpdatedTimeUtc),
+            lastUpdatedUtc = FormatIsoUtc(diagnostics.LastUpdatedTimeUtc),
+            isPlaying = diagnostics.IsPlaying,
+            isFallback = diagnostics.IsFallbackSnapshot,
+            stabilityGateState = playback.StabilityGateState,
+            timelineSource = ResolveTimelineSource(diagnostics),
+            smtcTimelineMissing = diagnostics.SmtcTimelineMissing,
+            strategy = diagnostics.StrategyName,
+            rawMs = diagnostics.RawPosition.TotalMilliseconds,
+            extrapolatedMs = diagnostics.ExtrapolatedPosition.TotalMilliseconds,
+            driftMs = drift.TotalMilliseconds,
+            selectedMs = diagnostics.SelectedPosition.TotalMilliseconds,
+            lyricPositionMs = diagnostics.SelectedPosition.TotalMilliseconds + offsets.EffectiveOffsetMilliseconds,
+            lastUpdateAgeMs = diagnostics.LastUpdateAge.TotalMilliseconds,
+            durationMs = playback.Track?.Duration.TotalMilliseconds,
+            activeLineIndex = lyric.ActiveLineIndex,
+            totalLines = lyric.TotalLines,
+            activeLineTimestampMs = lyric.ActiveLineTimestamp?.TotalMilliseconds
+        };
+
+        return new SmtcMonitorPayloadPair(meta, tick);
+    }
+
+    private void PushDiagnostics(bool forceFull = false)
     {
         if (!_isWebReady || MonitorWebView.CoreWebView2 is null)
         {
@@ -157,35 +297,129 @@ public partial class SmtcTimelineMonitorWindow : Wpf.Ui.Controls.FluentWindow
         var diagnostics = _provider.GetLastTimelineDiagnostics();
         if (diagnostics is null)
         {
-            DispatchToWeb("setData", null, "SMTC timeline monitor update");
+            if (_hadDiagnostics || forceFull)
+            {
+                _hadDiagnostics = false;
+                _lastMetaJson = null;
+                DispatchToWeb("setData", null, "SMTC timeline monitor update");
+            }
             return;
         }
 
-        var drift = diagnostics.ExtrapolatedPosition - diagnostics.RawPosition;
-        var payload = new
-        {
-            capturedAtUtc = diagnostics.CapturedAtUtc.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture),
-            sourceAppUserModelId = diagnostics.SourceAppUserModelId,
-            normalizedSource = diagnostics.NormalizedSource,
-            resolvedSource = diagnostics.ResolvedSource,
-            lyricSource = _provider.GetCurrentLyricSource(),
-            lyricAcquisition = _lyricSyncService.CurrentLyricAcquisition,
-            lyricFetchElapsedMs = _lyricSyncService.CurrentLyricFetchElapsedMilliseconds,
-            lyricResolvedAtUtc = _lyricSyncService.CurrentLyricResolvedAtUtc?.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture),
-            isPlaying = diagnostics.IsPlaying,
-            isFallback = diagnostics.IsFallbackSnapshot,
-            rawMs = diagnostics.RawPosition.TotalMilliseconds,
-            lastUpdatedUtc = diagnostics.LastUpdatedTimeUtc.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture),
-            lastUpdateAgeMs = diagnostics.LastUpdateAge.TotalMilliseconds,
-            extrapolatedMs = diagnostics.ExtrapolatedPosition.TotalMilliseconds,
-            driftMs = drift.TotalMilliseconds,
-            selectedMs = diagnostics.SelectedPosition.TotalMilliseconds,
-            strategy = diagnostics.StrategyName,
-            title = diagnostics.Title,
-            artist = diagnostics.Artist
-        };
+        var playback = _getPlayback();
+        var offsets = _provider.GetCurrentLyricOffsets();
+        var module = _provider.GetModuleDiagnostics(diagnostics.ResolvedSource);
+        var payloads = CreatePayloads(
+            diagnostics,
+            playback,
+            offsets,
+            module,
+            _provider.LastOfficialFailureDetail);
 
-        DispatchToWeb("setData", payload, "SMTC timeline monitor update");
+        var metaJson = JsonSerializer.Serialize(payloads.Meta, CompactJsonOptions);
+        if (forceFull || !_hadDiagnostics || !string.Equals(metaJson, _lastMetaJson, StringComparison.Ordinal))
+        {
+            _lastMetaJson = metaJson;
+            _hadDiagnostics = true;
+            DispatchToWeb("setMeta", payloads.Meta, "SMTC timeline monitor metadata update");
+        }
+
+        DispatchToWeb("setTick", payloads.Tick, "SMTC timeline monitor tick update");
+    }
+
+    private static string ResolveTimelineSource(SmtcTimelineDiagnostics diagnostics)
+    {
+        if (diagnostics.TimelineSource != TimelineSourceKind.None)
+        {
+            return diagnostics.TimelineSource.ToString();
+        }
+
+        return diagnostics.StrategyName switch
+        {
+            "KugouPlayerMemoryTimeline" => nameof(TimelineSourceKind.KugouMemory),
+            "KugouLocalFileTimeline" => nameof(TimelineSourceKind.KugouLocalFile),
+            _ => diagnostics.IsFallbackSnapshot ? nameof(TimelineSourceKind.None) : nameof(TimelineSourceKind.NativeSmtc)
+        };
+    }
+
+    private static string FormatOfficialLookupState(LyricPlaybackDiagnostics lyric, bool? preferOfficialDirect)
+    {
+        if (lyric.MatchPath == LyricMatchPath.OfficialDirect)
+        {
+            return "Succeeded";
+        }
+
+        if (lyric.OfficialFallbackReason != OfficialLyricFallbackReason.None)
+        {
+            return $"Fallback({lyric.OfficialFallbackReason})";
+        }
+
+        if (preferOfficialDirect == false)
+        {
+            return "Disabled";
+        }
+
+        return preferOfficialDirect == true ? "NotTriggered" : "NotApplicable";
+    }
+
+    private static string BuildExtensionCapabilities(PlayerExtensionViewState? state)
+    {
+        if (state is null || state.SettingsSourceId is null)
+        {
+            return "None";
+        }
+
+        var items = new List<string>(3);
+        if (state.OpenAppSupported) items.Add(state.ShowOpenApp ? "Open(On)" : "Open(Off)");
+        if (state.PlaybackOrderSupported) items.Add(state.ShowPlaybackOrder ? "Order(On)" : "Order(Off)");
+        if (state.FavoriteSupported) items.Add(state.ShowFavorite ? "Favorite(On)" : "Favorite(Off)");
+        return items.Count == 0 ? "None" : string.Join(", ", items);
+    }
+
+    private static string FormatFavoriteStatus(PlayerExtensionViewState? state, bool panelVisible)
+    {
+        if (state is null || !state.FavoriteSupported)
+        {
+            return "Unsupported";
+        }
+
+        if (!state.ShowFavorite)
+        {
+            return "Disabled";
+        }
+
+        if (state.FavoritePending)
+        {
+            return "Pending";
+        }
+
+        if (!panelVisible && state.Favorite == FavoriteStatus.Unknown)
+        {
+            return "PanelClosed(OnDemand)";
+        }
+
+        var suffix = state.IsFavoriteReadOnly ? " (ReadOnly)" : string.Empty;
+        return state.Favorite + suffix;
+    }
+
+    private static string? FormatLocalTime(DateTimeOffset? value)
+    {
+        if (value is not { } timestamp || timestamp <= DateTimeOffset.UnixEpoch)
+        {
+            return null;
+        }
+
+        return timestamp.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
+    }
+
+    private static string? FormatIsoUtc(DateTimeOffset? value)
+    {
+        if (value is not { } timestamp || timestamp <= DateTimeOffset.UnixEpoch)
+        {
+            return null;
+        }
+
+        return timestamp.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
     }
 
     private void WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -218,7 +452,8 @@ public partial class SmtcTimelineMonitorWindow : Wpf.Ui.Controls.FluentWindow
         switch (message.Type)
         {
             case "ready":
-                PushDiagnostics();
+                _lastMetaJson = null;
+                PushDiagnostics(forceFull: true);
                 DispatchToWeb("setTopmost", Topmost, "SMTC timeline monitor topmost update");
                 break;
             case "copy":
@@ -235,6 +470,7 @@ public partial class SmtcTimelineMonitorWindow : Wpf.Ui.Controls.FluentWindow
             case "resume":
                 _timer.Start();
                 DispatchToWeb("setPaused", false, "SMTC timeline monitor resume update");
+                PushDiagnostics(forceFull: true);
                 break;
             case "windowDrag":
                 NativeWindowInteraction.BeginDrag(this);
@@ -343,5 +579,4 @@ public partial class SmtcTimelineMonitorWindow : Wpf.Ui.Controls.FluentWindow
     {
         NativeWindowTheme.Apply(this, MonitorWebView);
     }
-
 }

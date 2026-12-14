@@ -745,7 +745,26 @@ public partial class MainWindow : Window, IDisposable
         }
 
         Log.SetVerboseEnabled(true);
-        var monitorWindow = new SmtcTimelineMonitorWindow(smtcProvider, _lyricSyncService);
+        var appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? string.Empty;
+        var monitorWindow = new SmtcTimelineMonitorWindow(smtcProvider, () =>
+        {
+            var fallback = _currentSettings.GetLyricsFallback();
+            var selection = _currentSettings.GetLyricSourceSelection(_currentTrack?.SourceApp);
+            return new MonitorPlaybackSnapshot(
+                _lyricSyncService.GetDiagnostics(),
+                _currentTrack,
+                _playerExtensionContext?.SessionRevision,
+                _playerExtensionContext?.NativeTrackId,
+                _playerExtensions.State,
+                _playerExtensions.IsPanelVisible,
+                _playbackSnapshotStabilityGate.State.ToString(),
+                fallback.PrimaryMode,
+                LyricsFallbackPresentationPolicy.ShouldSkipLyricSearch(_currentSettings),
+                selection.PreferOfficialDirect,
+                _currentSettings.GetLyricMatchScoreThreshold(),
+                _currentSettings.GetLyricMatchPreferredScoreThreshold(),
+                appVersion);
+        });
         monitorWindow.Closed += OnSmtcTimelineMonitorClosed;
         _smtcTimelineMonitorWindow = monitorWindow;
         monitorWindow.Show();
@@ -886,12 +905,10 @@ public partial class MainWindow : Window, IDisposable
             {
                 if (skipLyricSearch)
                 {
-                    smtcProvider.SetCurrentLyricSource(null);
                     smtcProvider.SetCurrentLyricOffsets(0, 0);
                 }
                 else
                 {
-                    smtcProvider.SetCurrentLyricSource(_lyricSyncService.CurrentLyricSourceApp);
                     var playerOffset = _currentSettings.GetPlayerLyricOffsetMilliseconds(snapshot.Track?.SourceApp);
                     var trackOffset = _trackLyricOffsetStore.GetOffsetMilliseconds(
                         snapshot.Track,
@@ -2245,7 +2262,6 @@ public partial class MainWindow : Window, IDisposable
 
         if (_musicSessionProvider is SmtcMusicSessionProvider smtcProvider)
         {
-            smtcProvider.SetCurrentLyricSource(null);
             smtcProvider.SetCurrentLyricOffsets(0, 0);
         }
     }
