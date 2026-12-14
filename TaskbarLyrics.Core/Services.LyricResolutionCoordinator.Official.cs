@@ -45,7 +45,8 @@ public sealed partial class LyricResolutionCoordinator
             }
 
             var directSelection = new LyricSourceSelection(
-                [provider], $"{selection.CacheContext}|official-v1:{provider.Value}:{songId}");
+                [provider], FormattableString.Invariant(
+                    $"official-v2:{provider.Value}:{songId}|minScore={_minimumAcceptedMatchScore},prefScore={_immediateAcceptanceScore}"));
             var fromCache = TryGetCachedLyrics(track, directSelection, out var lyrics, out _, includeManual: false);
             if (!fromCache)
             {

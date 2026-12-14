@@ -7,40 +7,81 @@ namespace TaskbarLyrics.Core.Tests;
 
 public sealed class ResolvedLyricCacheCoordinatorTests
 {
-    [Fact]
-    public async Task OfficialLyricsWinBeforeKeywordSearchAndCacheSeparatelyByNativeId()
+    [Theory]
+    [InlineData("QQMusic", "232271227", "624649")]
+    [InlineData("Kugou", "1F97FA48A523AD3514367D1C82869B05", "055A804B8A3CCC05240D08F8FF1F7DE8")]
+    public async Task OfficialLyricsWinBeforeKeywordSearchAndCacheSeparatelyByNativeId(
+        string player, string firstId, string nextId)
     {
         using var fixture = CacheFile.Create();
         using var cache = new JsonResolvedLyricCache(fixture.Path);
-        var track = CreateTrack() with { SourceApp = "QQMusic" };
-        var official = CreateOfficialSource(KnownLyricProviders.QQMusicV2);
+        var track = CreateTrack() with { SourceApp = player };
+        var official = CreateOfficialSource(player == "Kugou" ? KnownLyricProviders.Kugou : KnownLyricProviders.QQMusicV2);
         var other = CreateLyricSource(KnownLyricProviders.Netease);
-        var nativeId = "232271227";
+        var nativeId = firstId;
         var preferDirect = true;
+        string? keywordCacheContext = null;
         LyricProviderId[] order = [other.ProviderId, official.ProviderId];
         using var coordinator = new LyricResolutionCoordinator([other, official], [], [new PlainTextParser()], new EmptyPipelineCache(),
             trustPolicy: new LyricProviderTrustPolicy(order, order),
             resolvedLyricCache: cache,
-            sourceSelectionResolver: _ => new LyricSourceSelection(order, null) { PreferOfficialDirect = preferDirect },
+            sourceSelectionResolver: _ => new LyricSourceSelection(order, keywordCacheContext) { PreferOfficialDirect = preferDirect },
             officialSongIdReader: (_, _) => Task.FromResult<OfficialTrackIdentity?>(new(nativeId, nativeId, "test")));
 
         var first = await coordinator.ResolveWithResultAsync(track);
         Assert.Equal(nativeId, first.Lyrics?.CandidateId);
         Assert.Equal(LyricMatchPath.OfficialDirect, first.Path);
+        keywordCacheContext = "changed-keyword-provider-order";
+        order = [official.ProviderId, other.ProviderId];
         var cached = await coordinator.ResolveWithResultAsync(track);
         Assert.Equal(nativeId, cached.Lyrics?.CandidateId);
         Assert.Equal(nativeId, cached.OfficialIdentity?.LyricId);
         Assert.NotEqual(first.RequestId, cached.RequestId);
         Assert.Equal(LyricMatchPath.OfficialDirect, cached.Path);
         Assert.Equal(1, official.FetchCalls);
-        nativeId = "624649";
+        nativeId = nextId;
         Assert.Equal(nativeId, (await coordinator.ResolveAsync(track))?.CandidateId);
         Assert.Equal(2, official.FetchCalls);
         Assert.Equal(0, other.SearchCalls);
 
         preferDirect = false;
+        order = [other.ProviderId, official.ProviderId];
         Assert.Equal("remote-candidate", (await coordinator.ResolveAsync(track))?.CandidateId);
         Assert.Equal(1, other.SearchCalls);
+    }
+
+    [Fact]
+    public async Task OfficialCacheSeparatesDifferentMatchingThresholds()
+    {
+        using var fixture = CacheFile.Create();
+        using var cache = new JsonResolvedLyricCache(fixture.Path);
+        var track = CreateTrack() with { SourceApp = "Kugou", SongId = null };
+        var hash = "1F97FA48A523AD3514367D1C82869B05";
+        var official = CreateOfficialSource(KnownLyricProviders.Kugou);
+        LyricProviderId[] order = [official.ProviderId];
+        using (var initial = CreateWithThresholds(80, 95))
+        {
+            Assert.Equal(LyricMatchPath.OfficialDirect, (await initial.ResolveWithResultAsync(track)).Path);
+        }
+        using (var newMinimum = CreateWithThresholds(85, 95))
+        {
+            Assert.Equal(LyricMatchPath.OfficialDirect, (await newMinimum.ResolveWithResultAsync(track)).Path);
+        }
+        using (var newPreferred = CreateWithThresholds(85, 96))
+        {
+            Assert.Equal(LyricMatchPath.OfficialDirect, (await newPreferred.ResolveWithResultAsync(track)).Path);
+            Assert.Equal(LyricMatchPath.OfficialDirect, (await newPreferred.ResolveWithResultAsync(track)).Path);
+        }
+        Assert.Equal(3, official.FetchCalls);
+
+        LyricResolutionCoordinator CreateWithThresholds(int minimum, int preferred) =>
+            new([official], [], [new PlainTextParser()], new EmptyPipelineCache(),
+                trustPolicy: new LyricProviderTrustPolicy(order, order),
+                resolvedLyricCache: cache,
+                sourceSelectionResolver: _ => new LyricSourceSelection(order, null) { PreferOfficialDirect = true },
+                minimumAcceptedMatchScore: minimum,
+                immediateAcceptanceScore: preferred,
+                officialSongIdReader: (_, _) => Task.FromResult<OfficialTrackIdentity?>(new(hash, null, "test")));
     }
 
     [Theory]

@@ -47,17 +47,13 @@ public sealed partial class SmtcMusicSessionProvider
         }
         else if (track.SourceApp == "Kugou")
         {
-            var songId = await _kugouPlayerMemoryTimeline.ReadLyricHashAsync(cancellationToken);
-            if (songId is null)
+            var (hash, status) = await _kugouPlayerMemoryTimeline.ReadLyricHashAsync(cancellationToken);
+            if (hash is null)
             {
-                var moduleDiag = _kugouPlayerMemoryTimeline.GetDiagnostics();
-                var detail = moduleDiag.HasLyricHashLayout == false
-                    ? "Kugou.HashLayoutUnsupported"
-                    : $"Kugou.{moduleDiag.Status}";
-                Volatile.Write(ref _lastOfficialFailureDetail, detail);
+                Volatile.Write(ref _lastOfficialFailureDetail, $"Kugou.{status}");
                 return null;
             }
-            identity = new(songId, null, "Kugou.Memory");
+            identity = new(hash, null, "Kugou.Memory");
         }
 
         var media = await session.TryGetMediaPropertiesAsync().AsTask(cancellationToken);
