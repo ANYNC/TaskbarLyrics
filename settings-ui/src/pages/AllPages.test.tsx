@@ -1377,4 +1377,48 @@ describe("shadcn/ui Settings Pages Integration", () => {
       },
     });
   });
+
+  it("uses 0.01% step and precision for horizontal and vertical taskbar anchors on DisplayAreaPage", async () => {
+    const sent = setupHostMock("displayArea");
+    const user = userEvent.setup();
+    render(<App />);
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "settingsState",
+        payload: {
+          settings: {
+            useFloatingWindow: false,
+            taskbarXAnchorPercent: 30.42,
+            taskbarYAnchorPercent: 50,
+          },
+          fonts: [],
+        },
+      });
+    });
+
+    const xInput = screen.getByRole("spinbutton", { name: "UI_XAnchorPositionValue" }) as HTMLInputElement;
+    const yInput = screen.getByRole("spinbutton", { name: "UI_YAnchorPositionValue" }) as HTMLInputElement;
+    expect(xInput).toHaveValue(30.42);
+    expect(yInput).toHaveValue(50);
+    expect(xInput).toHaveAttribute("step", "0.01");
+    expect(yInput).toHaveAttribute("step", "0.01");
+
+    await user.clear(xInput);
+    await user.type(xInput, "72.05{Enter}");
+    expect(xInput).toHaveValue(72.05);
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: { key: "taskbarXAnchorPercent", value: 72.05 },
+    });
+
+    await user.clear(yInput);
+    await user.type(yInput, "13.567{Enter}");
+    expect(yInput).toHaveValue(13.57);
+    expect(sent.at(-1)).toMatchObject({
+      type: "update",
+      payload: { key: "taskbarYAnchorPercent", value: 13.57 },
+    });
+  });
 });

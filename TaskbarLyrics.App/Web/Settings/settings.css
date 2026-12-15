@@ -727,6 +727,7 @@
     .compact-number-input input::-webkit-inner-spin-button,
     .compact-number-input input::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
     .pixel-input { --unit-input-padding: 29px; --unit-input-width: 86px; }
+    .decimal-percentage-input { --unit-input-width: 86px; }
     .degree-input { --unit-input-padding: 24px; --unit-input-width: 68px; }
     input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: transparent; cursor: pointer; }
     input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(to right, var(--primary) 0%, var(--primary) var(--slider-progress, 0%), var(--secondary) var(--slider-progress, 0%), var(--secondary) 100%); }

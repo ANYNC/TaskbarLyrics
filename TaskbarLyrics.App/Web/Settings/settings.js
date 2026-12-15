@@ -2243,7 +2243,13 @@
       if (control.type !== "number" && control.type !== "range") return control.value;
       const value = Number(control.value);
       const scale = Number(control.dataset.valueScale) || 1;
-      return (control.dataset.valueType === "integer" ? Math.round(value) : value) / scale;
+      const precision = control.dataset.valuePrecision !== undefined ? Number(control.dataset.valuePrecision) : Number.NaN;
+      let normalized = control.dataset.valueType === "integer" ? Math.round(value) : value;
+      if (Number.isInteger(precision) && precision >= 0) {
+        const factor = 10 ** precision;
+        normalized = Math.round(normalized * factor) / factor;
+      }
+      return normalized / scale;
     }
 
     function syncSliderProgress(control) {

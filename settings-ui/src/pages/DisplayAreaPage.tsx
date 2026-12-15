@@ -52,6 +52,18 @@ function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val));
 }
 
+function roundToStep(val: number, step: number): number {
+  if (!Number.isFinite(val)) return 0;
+  if (!Number.isFinite(step) || step <= 0) return val;
+  const decimals = (String(step).split(".")[1] ?? "").length;
+  const factor = 10 ** decimals;
+  return Math.round(val * factor) / factor;
+}
+
+function roundAnchorPercent(val: number): number {
+  return roundToStep(clamp(val, 0, 100), 0.01);
+}
+
 function formatMetric(value: unknown): string {
   const num = Number(value);
   return Number.isFinite(num)
@@ -894,12 +906,12 @@ export function DisplayAreaPage() {
                       value={taskbarXAnchor}
                       min={0}
                       max={100}
-                      step={1}
+                      step={0.01}
                       unit="%"
                       sliderAriaLabel={t("UI_XAnchorPositionSlider")}
                       inputAriaLabel={t("UI_XAnchorPositionValue")}
-                      onPreview={(v) => schedulePreview("taskbarXAnchorPercent", Math.round(v))}
-                      onCommit={(v) => commitRangeSetting("taskbarXAnchorPercent", Math.round(v))}
+                      onPreview={(v) => schedulePreview("taskbarXAnchorPercent", roundAnchorPercent(v))}
+                      onCommit={(v) => commitRangeSetting("taskbarXAnchorPercent", roundAnchorPercent(v))}
                     />
                   </div>
 
@@ -909,12 +921,12 @@ export function DisplayAreaPage() {
                       value={taskbarYAnchor}
                       min={0}
                       max={100}
-                      step={1}
+                      step={0.01}
                       unit="%"
                       sliderAriaLabel={t("UI_YAnchorPositionSlider")}
                       inputAriaLabel={t("UI_YAnchorPositionValue")}
-                      onPreview={(v) => schedulePreview("taskbarYAnchorPercent", Math.round(v))}
-                      onCommit={(v) => commitRangeSetting("taskbarYAnchorPercent", Math.round(v))}
+                      onPreview={(v) => schedulePreview("taskbarYAnchorPercent", roundAnchorPercent(v))}
+                      onCommit={(v) => commitRangeSetting("taskbarYAnchorPercent", roundAnchorPercent(v))}
                     />
                   </div>
                 </>
@@ -1626,9 +1638,13 @@ function SliderNumberInline({
   onCommit: (value: number) => void;
 }) {
   const [draft, setDraft] = useState(String(value));
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setDraft(String(value));
+    const isFocused = typeof document !== "undefined" && document.activeElement === inputRef.current;
+    if (!isFocused || draft === "" || !Number.isFinite(Number(draft)) || Number(draft) !== value) {
+      setDraft(String(value));
+    }
   }, [value]);
 
   return (
@@ -1650,14 +1666,16 @@ function SliderNumberInline({
       <label
         className={cn(
           "relative block",
-          unit === "px" ? "w-[86px]" : "w-[72px]"
+          unit === "px" || step < 1 ? "w-[86px]" : "w-[72px]"
         )}
       >
         <input
+          ref={inputRef}
           type="number"
           min={min}
           max={max}
           step={step}
+          inputMode={step < 1 ? "decimal" : "numeric"}
           disabled={disabled}
           value={draft}
           aria-label={inputAriaLabel}
@@ -1669,13 +1687,15 @@ function SliderNumberInline({
             }
           }}
           onBlur={() => {
-            const n = clamp(Number(draft), min, max);
+            const raw = clamp(Number(draft), min, max);
+            const n = step < 1 ? roundToStep(raw, step) : raw;
             setDraft(String(n));
             onCommit(n);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
-              const n = clamp(Number(draft), min, max);
+              const raw = clamp(Number(draft), min, max);
+              const n = step < 1 ? roundToStep(raw, step) : raw;
               setDraft(String(n));
               onCommit(n);
             }

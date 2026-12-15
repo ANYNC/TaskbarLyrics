@@ -61,6 +61,71 @@ internal static class EmbeddedTaskbarLayoutCalculator
         return (long)width * height;
     }
 
+    public static NativeRect ResolveVisibleTaskbarRect(
+        NativeRect parentRect,
+        NativeRect? monitorBounds,
+        NativeRect? workArea)
+    {
+        if (parentRect.Width <= 0 || parentRect.Height <= 0 ||
+            monitorBounds is not { Width: > 0, Height: > 0 } monitor ||
+            workArea is not { Width: > 0, Height: > 0 } work)
+        {
+            return parentRect;
+        }
+
+        // Windows 11 22H2+ Shell_TrayWnd can extend transparently beyond the visible taskbar
+        // into the desktop work area. Clip to the docked work-area strip matching the parent's
+        // orientation, while falling back to parentRect for auto-hide taskbars.
+        var isVerticalParent = parentRect.Height > parentRect.Width;
+        NativeRect? bestIntersection = null;
+        long bestArea = 0;
+
+        if (isVerticalParent)
+        {
+            ConsiderStrip(work.Left > monitor.Left
+                ? new NativeRect(monitor.Left, monitor.Top, work.Left, monitor.Bottom)
+                : null);
+            ConsiderStrip(work.Right < monitor.Right
+                ? new NativeRect(work.Right, monitor.Top, monitor.Right, monitor.Bottom)
+                : null);
+        }
+        else
+        {
+            ConsiderStrip(work.Bottom < monitor.Bottom
+                ? new NativeRect(monitor.Left, work.Bottom, monitor.Right, monitor.Bottom)
+                : null);
+            ConsiderStrip(work.Top > monitor.Top
+                ? new NativeRect(monitor.Left, monitor.Top, monitor.Right, work.Top)
+                : null);
+        }
+
+        return bestIntersection ?? parentRect;
+
+        void ConsiderStrip(NativeRect? strip)
+        {
+            if (strip is not { Width: > 0, Height: > 0 } candidate)
+            {
+                return;
+            }
+
+            var left = Math.Max(parentRect.Left, candidate.Left);
+            var top = Math.Max(parentRect.Top, candidate.Top);
+            var right = Math.Min(parentRect.Right, candidate.Right);
+            var bottom = Math.Min(parentRect.Bottom, candidate.Bottom);
+            if (right <= left || bottom <= top)
+            {
+                return;
+            }
+
+            var area = (long)(right - left) * (bottom - top);
+            if (area > bestArea)
+            {
+                bestArea = area;
+                bestIntersection = new NativeRect(left, top, right, bottom);
+            }
+        }
+    }
+
     public static double CalculateHorizontalLeft(
         double taskbarWidth,
         double windowWidth,
@@ -399,18 +464,24 @@ internal sealed class EmbeddedTaskbarAnchor : IDisposable
         }
 
         var pixelsPerDip = targetDisplay?.PixelsPerDip ?? TaskbarPlacementService.GetPixelsPerDip(window);
-        var taskbarWidth = (parentRect.Right - parentRect.Left) / pixelsPerDip;
-        var taskbarHeight = (parentRect.Bottom - parentRect.Top) / pixelsPerDip;
+        var (monitorBounds, workArea) = ResolveDisplayWorkArea(targetDisplay, parentRect);
+        var nativeParentRect = new NativeRect(parentRect.Left, parentRect.Top, parentRect.Right, parentRect.Bottom);
+        var visibleRect = EmbeddedTaskbarLayoutCalculator.ResolveVisibleTaskbarRect(
+            nativeParentRect, monitorBounds, workArea);
+        var visibleOffsetLeft = (visibleRect.Left - parentRect.Left) / pixelsPerDip;
+        var visibleOffsetTop = (visibleRect.Top - parentRect.Top) / pixelsPerDip;
+        var taskbarWidth = visibleRect.Width / pixelsPerDip;
+        var taskbarHeight = visibleRect.Height / pixelsPerDip;
         var taskbar = new TaskbarBounds(0, 0, taskbarWidth, taskbarHeight);
         var (width, height, clientLeft, clientTop) = EmbeddedTaskbarPosition.Calculate(settings, taskbar, pixelsPerDip);
         if (settings.TaskbarAvoidanceEnabled)
         {
-            // Query Explorer's taskbar tree, but fit the lyrics inside its actual embedding host.
+            // Query Explorer's taskbar tree, but fit the lyrics inside its visible embedding region.
             var occupied = _occupiedSpace.GetOccupiedBounds(_taskbarHandle == IntPtr.Zero ? parent : _taskbarHandle, new Rect(
-                parentRect.Left, parentRect.Top,
-                parentRect.Right - parentRect.Left, parentRect.Bottom - parentRect.Top));
+                visibleRect.Left, visibleRect.Top,
+                visibleRect.Width, visibleRect.Height));
             var logical = occupied is null ? null : TaskbarOccupiedSpaceProvider.ToLogicalBounds(
-                occupied, taskbar.IsVertical ? parentRect.Top : parentRect.Left, pixelsPerDip);
+                occupied, taskbar.IsVertical ? visibleRect.Top : visibleRect.Left, pixelsPerDip);
             if (logical is not null && TaskbarFreeSpaceLayout.TryPlace(
                     taskbar.IsVertical ? taskbarHeight : taskbarWidth,
                     taskbar.IsVertical ? height : width,
@@ -458,8 +529,8 @@ internal sealed class EmbeddedTaskbarAnchor : IDisposable
             height);
 
         var bounds = EmbeddedTaskbarLayoutCalculator.ToTaskbarClientBounds(
-            clientLeft,
-            clientTop,
+            visibleOffsetLeft + clientLeft,
+            visibleOffsetTop + clientTop,
             width,
             height,
             pixelsPerDip);
@@ -713,6 +784,30 @@ internal sealed class EmbeddedTaskbarAnchor : IDisposable
         return reBar != IntPtr.Zero ? reBar : FindWindowEx(taskbar, IntPtr.Zero, "WorkerW", null);
     }
 
+    private static (NativeRect? Bounds, NativeRect? WorkArea) ResolveDisplayWorkArea(
+        DisplayMonitor? targetDisplay,
+        TaskbarNativeMethods.NativeRect parentRect)
+    {
+        if (targetDisplay is not null)
+        {
+            return (targetDisplay.Bounds, targetDisplay.WorkArea);
+        }
+
+        var center = new TaskbarNativeMethods.NativePoint(
+            parentRect.Left + ((parentRect.Right - parentRect.Left) / 2),
+            parentRect.Top + ((parentRect.Bottom - parentRect.Top) / 2));
+        var monitor = TaskbarNativeMethods.MonitorFromPoint(center, TaskbarNativeMethods.MONITOR_DEFAULTTONEAREST);
+        var info = new TaskbarNativeMethods.MonitorInfo { Size = Marshal.SizeOf<TaskbarNativeMethods.MonitorInfo>() };
+        if (monitor != IntPtr.Zero && TaskbarNativeMethods.GetMonitorInfo(monitor, ref info))
+        {
+            return (
+                new NativeRect(info.Monitor.Left, info.Monitor.Top, info.Monitor.Right, info.Monitor.Bottom),
+                new NativeRect(info.WorkArea.Left, info.WorkArea.Top, info.WorkArea.Right, info.WorkArea.Bottom));
+        }
+
+        return (null, null);
+    }
+
     internal static TaskbarBounds? GetEmbeddingBounds(DisplayMonitor display)
     {
         var taskbar = FindTaskbar(display, out _);
@@ -721,8 +816,12 @@ internal sealed class EmbeddedTaskbarAnchor : IDisposable
         if (parent == IntPtr.Zero || !GetWindowRect(parent, out var bounds) ||
             bounds.Right <= bounds.Left || bounds.Bottom <= bounds.Top)
             return null;
-        return new TaskbarBounds(0, 0, (bounds.Right - bounds.Left) / display.PixelsPerDip,
-            (bounds.Bottom - bounds.Top) / display.PixelsPerDip);
+        var visible = EmbeddedTaskbarLayoutCalculator.ResolveVisibleTaskbarRect(
+            new NativeRect(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom),
+            display.Bounds,
+            display.WorkArea);
+        return new TaskbarBounds(0, 0, visible.Width / display.PixelsPerDip,
+            visible.Height / display.PixelsPerDip);
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
