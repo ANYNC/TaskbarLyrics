@@ -30,6 +30,7 @@ $repositoryRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'verify-output.ps1')
 $appTests = Join-Path $repositoryRoot 'TaskbarLyrics.App.Tests\TaskbarLyrics.App.Tests.csproj'
 $coreTests = Join-Path $repositoryRoot 'TaskbarLyrics.Core.Tests\TaskbarLyrics.Core.Tests.csproj'
+$installerTests = Join-Path $repositoryRoot 'TaskbarLyrics.Installer.Tests\TaskbarLyrics.Installer.Tests.csproj'
 $productionWebAssetsContract = Join-Path $repositoryRoot 'tests\contracts\production-web-assets.tests.ps1'
 $restartAppTests = Join-Path $repositoryRoot 'scripts\restart-app.tests.ps1'
 $verificationOutputTests = Join-Path $repositoryRoot 'scripts\verify-output.tests.ps1'
@@ -37,7 +38,7 @@ $webDependencies = Join-Path $repositoryRoot 'node_modules'
 $verificationLogRoot = Join-Path $repositoryRoot 'tmp\verify-logs'
 $verificationContext = New-VerificationLogContext -RepositoryRoot $repositoryRoot -LogRoot $verificationLogRoot
 $script:verificationFailureReported = $false
-$allowedAreas = @('Core', 'App', 'Web', 'Settings')
+$allowedAreas = @('Core', 'App', 'Installer', 'Web', 'Settings')
 $requestedAreas = @(
     $Area -split ',' |
         ForEach-Object { $_.Trim() } |
@@ -73,7 +74,7 @@ function Assert-VerificationArguments {
         }
 
         if ($requestedAreas[0] -ne 'Settings' -and [string]::IsNullOrWhiteSpace($Filter)) {
-            throw 'Targeted Core, App, or Web verification requires -Filter.'
+            throw 'Targeted Core, App, Installer, or Web verification requires -Filter.'
         }
     }
     elseif (-not [string]::IsNullOrWhiteSpace($Filter)) {
@@ -156,6 +157,7 @@ function Invoke-TargetedVerification {
     switch ($requestedAreas[0]) {
         'Core' { Invoke-DotNetTests 'Core unit tests' $coreTests $Filter }
         'App' { Invoke-DotNetTests 'App unit tests' $appTests $Filter }
+        'Installer' { Invoke-DotNetTests 'Installer unit tests' $installerTests $Filter }
         'Web' { Invoke-WebBehaviorTests $Filter }
         'Settings' {
             Invoke-ProductionWebAssetsContract
@@ -185,6 +187,10 @@ function Invoke-ProjectVerification {
         Invoke-DotNetTests 'Core unit tests' $coreTests
     }
 
+    if ($selectedAreas -contains 'Installer') {
+        Invoke-DotNetTests 'Installer unit tests' $installerTests
+    }
+
 }
 
 function Invoke-FullVerification {
@@ -192,6 +198,7 @@ function Invoke-FullVerification {
     Invoke-ProductionWebAssetsContract
     Invoke-DotNetTests 'App unit tests' $appTests
     Invoke-DotNetTests 'Core unit tests' $coreTests
+    Invoke-DotNetTests 'Installer unit tests' $installerTests
 
     Invoke-VerificationStep 'Code format verification' {
         dotnet format TaskbarLyrics.sln --verify-no-changes --no-restore

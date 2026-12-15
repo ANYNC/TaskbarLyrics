@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>..\TaskbarLyrics.App\Assets\AppIcon\TaskbarLyrics.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>TaskbarLyrics.Installer</AssemblyName>
+    <RootNamespace>TaskbarLyrics.Installer</RootNamespace>
+    <Product>TaskbarLyrics</Product>
+    <Company>TaskbarLyrics</Company>
+    <AssemblyTitle>TaskbarLyrics Installer</AssemblyTitle>
+    <FileDescription>TaskbarLyrics Installer</FileDescription>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Use a serviced Native AOT toolchain when the SDK bundles an older .NET 10 patch. -->
+    <RuntimeFrameworkVersion Condition="'$(PublishAot)' == 'true'
+        And '$(RuntimeFrameworkVersion)' == ''
+        And '$(BundledNETCoreAppPackageVersion)' != ''
+        And $([MSBuild]::VersionLessThan('$(BundledNETCoreAppPackageVersion)', '10.0.15'))">10.0.15</RuntimeFrameworkVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TaskbarLyrics.Installer.Tests" />
+  </ItemGroup>
+</Project>
