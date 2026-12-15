@@ -37,8 +37,10 @@
     <None Update="Assets\Icons\Lucide\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Update="Assets\ThirdParty\AF-Media-Bar.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\AppIcon\*.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\AppIcon\*.svg">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Assets\PlayerIcons\*.png">

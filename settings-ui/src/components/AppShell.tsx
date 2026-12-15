@@ -23,6 +23,7 @@ import {
   Square,
   X,
 } from "lucide-react";
+import { AppLogo } from "@/components/AppLogo";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -443,12 +444,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onPointerDown={handleDragPointerDown}
             className="flex h-[42px] shrink-0 items-center gap-[11px] overflow-hidden pr-2 pl-1"
           >
-            <div
-              aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-[9px] border border-input bg-accent text-[11px] font-bold tracking-[-0.5px] text-foreground"
-            >
-              TL
-            </div>
+            <AppLogo className="size-8" />
             <div
               aria-hidden={sidebarCollapsed}
               className="settings-sidebar-label w-[144px] shrink-0 leading-tight"

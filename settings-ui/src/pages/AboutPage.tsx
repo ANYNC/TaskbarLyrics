@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
+import { AppLogo } from "@/components/AppLogo";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -136,12 +137,7 @@ export function AboutPage() {
     <div className="flex flex-col gap-4">
       <Card>
         <div className="grid grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-4 p-5">
-          <div
-            aria-hidden="true"
-            className="grid size-[58px] place-items-center rounded-[14px] border border-input bg-accent text-[16px] font-bold tracking-[-0.4px] text-accent-foreground"
-          >
-            TL
-          </div>
+          <AppLogo className="size-[58px]" />
           <div className="grid min-w-0 gap-[5px]">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="m-0 text-[19px] leading-[1.25] font-bold">TaskbarLyrics</h2>

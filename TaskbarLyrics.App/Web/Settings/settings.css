@@ -133,11 +133,9 @@
 
     .brand { height: 42px; display: flex; align-items: center; gap: 11px; padding: 0 8px; overflow: hidden; transition: padding var(--duration-slow) cubic-bezier(.2, .8, .2, 1); }
     .brand-mark {
-      width: 30px; height: 30px; flex: 0 0 30px; display: grid; place-items: center;
-      border: 1px solid var(--input); border-radius: 9px;
-      color: var(--foreground); background: var(--accent);
-      font-size: 11px; font-weight: 700; letter-spacing: -.5px;
+      width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center;
     }
+    .brand-mark img { width: 100%; height: 100%; display: block; }
     .brand-copy { min-width: 0; max-width: 150px; display: grid; gap: 1px; white-space: nowrap; overflow: hidden; opacity: 1; transform: translateX(0); transition: max-width var(--duration-slow) cubic-bezier(.2, .8, .2, 1), opacity .14s ease, transform var(--duration-slow) cubic-bezier(.2, .8, .2, 1); }
     .brand-copy strong { font-size: 13px; font-weight: 700; }
     .brand-copy small { color: var(--subtle); font-size: 11px; }
@@ -988,7 +986,8 @@
 
     .about-layout { width: 100%; display: grid; gap: 16px; }
     .about-product { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 20px; }
-    .about-logo { width: 58px; height: 58px; display: grid; place-items: center; border: 1px solid var(--input); border-radius: 14px; background: var(--accent); color: var(--accent-foreground); font-size: 16px; font-weight: 700; letter-spacing: -.4px; }
+    .about-logo { width: 58px; height: 58px; display: grid; place-items: center; }
+    .about-logo img { width: 100%; height: 100%; display: block; }
     .about-copy { min-width: 0; display: grid; gap: 5px; }
     .about-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
     .about-title-row h2 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25; }

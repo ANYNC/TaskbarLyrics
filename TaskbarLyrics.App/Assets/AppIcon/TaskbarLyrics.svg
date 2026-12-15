@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#292524"/>
+
+  <!-- Optical center offset +3. The gap from x=128 to x=144 stays clear at 16px. -->
+  <g fill="#FAFAF9">
+    <path d="M51.5 70 H124.5 Q128 70 128 73.5 V88.5 Q128 92 124.5 92
+             H101 Q99 92 99 94 V182.5 Q99 186 95.5 186
+             H80.5 Q77 186 77 182.5 V94 Q77 92 75 92
+             H51.5 Q48 92 48 88.5 V73.5 Q48 70 51.5 70 Z"/>
+    <path d="M147.5 70 H162.5 Q166 70 166 73.5
+             V161 Q166 164 169 164 H210.5 Q214 164 214 167.5
+             V182.5 Q214 186 210.5 186 H150 Q144 186 144 180
+             V73.5 Q144 70 147.5 70 Z"/>
+  </g>
+</svg>

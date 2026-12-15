@@ -411,6 +411,14 @@ describe("shadcn/ui Settings Pages Integration", () => {
         type: "navigate",
         payload: { page: "about" },
       });
+    });
+    const logos = document.querySelectorAll('img[src="/Assets/AppIcon/TaskbarLyrics.svg"]');
+    expect(logos).toHaveLength(2);
+    for (const logo of logos) {
+      expect(logo).not.toHaveAttribute("srcset");
+      expect(logo.closest("picture")?.querySelector("source")).toBeFalsy();
+    }
+    act(() => {
       window.settingsApp?.receive({
         version: 1,
         type: "updateStatus",
