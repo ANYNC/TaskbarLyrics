@@ -43,7 +43,11 @@ if ($buildInstaller) {
         $InnoSetupCompiler = (Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue |
             Select-Object -First 1).Source
         if (-not $InnoSetupCompiler) {
-            $InnoSetupCompiler = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) | Where-Object { $_ } |
+            $programRoots = @($env:ProgramFiles, ${env:ProgramFiles(x86)})
+            if ($env:LOCALAPPDATA) {
+                $programRoots += Join-Path $env:LOCALAPPDATA "Programs"
+            }
+            $InnoSetupCompiler = $programRoots | Where-Object { $_ } |
                 ForEach-Object { Join-Path $_ "Inno Setup 7\ISCC.exe" } |
                 Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
         }
