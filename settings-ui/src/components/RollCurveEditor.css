@@ -1,0 +1,256 @@
+.roll-card {
+  container: roll / inline-size;
+}
+
+.roll-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 58px 14px 18px;
+}
+
+.roll-heading {
+  flex: 1;
+  text-align: left;
+}
+
+.roll-chevron {
+  position: absolute;
+  top: 50%;
+  right: 18px;
+  translate: 0 -50%;
+  box-sizing: content-box;
+  padding: 6px;
+}
+
+.roll-heading[aria-expanded="true"] .roll-chevron {
+  rotate: 180deg;
+}
+
+.roll-heading:hover .roll-chevron {
+  color: var(--foreground);
+}
+
+.roll-modes {
+  width: 252px;
+}
+
+.roll-summary {
+  display: flex;
+  gap: 14px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+  font-size: 11px;
+}
+
+.roll-listen {
+  display: flex;
+  gap: 6px;
+}
+
+.roll-listen > * {
+  min-height: 64px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--preview-bg);
+}
+
+.roll-listen button {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  padding-left: 2px;
+}
+
+.roll-listen button:hover {
+  background: color-mix(in oklch, var(--foreground) 8%, var(--preview-bg));
+  border-color: var(--input);
+}
+
+.roll-plot {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--background) 72%, var(--card));
+}
+
+.roll-canvas {
+  display: block;
+  width: 100%;
+  height: clamp(188px, 22cqw, 222px);
+  margin: 2px 0 4px;
+  touch-action: none;
+}
+
+.roll-canvas [data-roll-curve-inactive] {
+  cursor: pointer;
+  stroke: var(--muted-foreground);
+  opacity: 0.32;
+}
+
+.roll-canvas [data-roll-curve-inactive]:hover {
+  opacity: 0.75;
+}
+
+.roll-canvas [data-roll-anchor] {
+  cursor: grab;
+  outline: none;
+}
+
+.roll-canvas [data-roll-anchor]:active {
+  cursor: grabbing;
+}
+
+.roll-canvas [data-roll-anchor]:is(:hover, :focus-visible, :active) circle:first-child {
+  fill: color-mix(in oklch, var(--foreground) 12%, transparent);
+}
+
+.roll-coordinates,
+.roll-coordinates > div,
+.roll-coordinates label,
+.roll-ms {
+  display: flex;
+  align-items: center;
+  font: 500 11px var(--font-mono, monospace);
+}
+
+.roll-coordinates {
+  justify-content: space-between;
+  padding: 0 5px;
+}
+
+.roll-coordinates > div {
+  gap: 9px;
+}
+
+.roll-coordinates label {
+  gap: 2px;
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+
+.roll-coordinates input {
+  width: 42px;
+  height: 24px;
+  border-radius: 4px;
+  font-size: 11px;
+  text-align: center;
+  color: var(--foreground);
+}
+
+.roll-coordinates input:hover,
+.roll-coordinates [data-engaged="true"] input {
+  background: var(--nav-hover);
+}
+
+.roll-coordinates input:focus {
+  background: var(--card);
+}
+
+.roll-duration {
+  display: grid;
+  gap: 2px;
+}
+
+.roll-ms {
+  height: 28px;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--input);
+  background: var(--seg-track);
+  color: var(--muted-foreground);
+}
+
+.roll-ms input {
+  width: 34px;
+  outline: none;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.roll-heading:focus-visible,
+.roll-ms:focus-within,
+.roll-coordinates input:focus,
+.roll-duration input[type="range"]:focus-visible,
+.roll-listen button:focus-visible,
+.roll-plot button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.roll-duration input[type="range"] {
+  appearance: none;
+  height: 22px;
+  width: 100%;
+  cursor: pointer;
+  background: transparent;
+}
+
+.roll-duration input::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 8px;
+  background: linear-gradient(to right, var(--foreground) var(--roll-fill), var(--input) var(--roll-fill));
+}
+
+.roll-duration input::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin-top: -5px;
+  border: 2px solid var(--foreground);
+  border-radius: 50%;
+  background: var(--card);
+}
+
+@media (forced-colors: active) {
+  .roll-duration input[type="range"] {
+    appearance: auto;
+  }
+}
+
+@container roll (width < 615px) {
+  .roll-header {
+    display: grid;
+    gap: 12px;
+    padding-right: 18px;
+  }
+
+  .roll-heading {
+    position: relative;
+    padding-right: 32px;
+  }
+
+  .roll-chevron {
+    right: 0;
+  }
+
+  .roll-modes {
+    width: 100%;
+  }
+
+  .roll-summary {
+    display: none;
+  }
+}
+
+@container roll (width < 445px) {
+  .roll-coordinates {
+    padding: 0;
+    flex-wrap: wrap;
+  }
+
+  .roll-coordinates > div {
+    gap: 4px;
+  }
+
+  .roll-listen button {
+    width: 48px;
+  }
+}

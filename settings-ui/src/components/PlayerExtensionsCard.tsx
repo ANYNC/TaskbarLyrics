@@ -120,7 +120,7 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
             <ChevronRight className="size-3.5" aria-hidden="true" />
           </Button>
         </div>
-        <p className="text-[11px] leading-[1.45] text-muted-foreground">{statusDescription}</p>
+        <p className="ui-description text-muted-foreground">{statusDescription}</p>
       </div>
 
       <div className="grid gap-2.5 p-3">
@@ -150,7 +150,7 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
                 </span>
                 <span
                   className={cn(
-                    "text-[10px] leading-none",
+                    "ui-status leading-none",
                     supported ? "text-[var(--success)]" : "text-muted-foreground"
                   )}
                 >
@@ -221,7 +221,7 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
             <small
               id={favoriteHintId}
               role={invalid ? "alert" : undefined}
-              className={cn("text-[11px] leading-[1.45]", invalid ? "text-destructive" : "text-muted-foreground")}
+              className={invalid ? "ui-feedback text-destructive" : "ui-description text-muted-foreground"}
             >
               {t(invalid ? "UI_InvalidCombination" : shortcut.hintKey)}
             </small>

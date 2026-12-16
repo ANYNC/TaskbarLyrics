@@ -11,6 +11,9 @@
 
 :root {
   color-scheme: dark;
+  --popover-shadow: 0 12px 32px rgb(0 0 0 / 32%), 0 2px 8px rgb(0 0 0 / 18%);
+  --dialog-shadow: 0 28px 80px rgb(0 0 0 / 60%);
+  --dialog-overlay: rgb(0 0 0 / 55%);
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -53,6 +56,9 @@
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
+    --popover-shadow: 0 12px 32px rgb(0 0 0 / 14%), 0 2px 8px rgb(0 0 0 / 8%);
+    --dialog-shadow: 0 28px 80px rgb(0 0 0 / 22%);
+    --dialog-overlay: rgb(0 0 0 / 34%);
     --background: oklch(0.985 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -169,6 +175,25 @@
 
   input[type="search"]::-webkit-search-cancel-button {
     -webkit-appearance: none;
+  }
+}
+
+/* Settings typography follows the role of the text, including nested labels. */
+@layer components {
+  .ui-description {
+    @apply text-[12px] leading-[1.5] font-normal;
+  }
+
+  .ui-caption {
+    @apply text-[11px] leading-[1.5] font-[450];
+  }
+
+  .ui-status {
+    @apply text-[11px] leading-[1.45] font-medium;
+  }
+
+  .ui-feedback {
+    @apply text-[12px] leading-[1.5] font-medium;
   }
 }
 

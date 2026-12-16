@@ -34,6 +34,7 @@ export function SpectrumBarsPreview() {
 }
 
 export function TaskbarMiniPreview({
+  className,
   rule,
   stateKey,
   singleLine,
@@ -41,13 +42,17 @@ export function TaskbarMiniPreview({
   rule: LyricsFallbackState;
   stateKey: FallbackStateKey | "textMode";
   singleLine: boolean;
+  className?: string;
 }) {
   const line1 = resolveFallbackLinePreview(rule.firstLine, stateKey);
   const line2 = resolveFallbackLinePreview(rule.secondLine, stateKey);
   const allEmpty = !line1 && (singleLine || !line2);
 
   return (
-    <div className="flex min-w-0 items-center gap-2.5 rounded-[7px] border border-border bg-preview-bg py-[5px] pr-2.5 pl-1.5">
+    <div className={cn(
+      "flex min-w-0 items-center gap-2.5 rounded-[7px] border border-border bg-preview-bg py-[5px] pr-2.5 pl-1.5",
+      className
+    )}>
       <span
         aria-hidden="true"
         className="grid size-[30px] shrink-0 place-items-center rounded-[6px] border border-input bg-secondary text-[11px] font-bold tracking-[0.02em] text-foreground"
@@ -125,7 +130,7 @@ function LineColumn({
       data-fallback-line={lineKey}
       className={cn(
         "m-0 grid min-w-0 content-start gap-2.5 border-0 p-0 transition-opacity",
-        index === 1 ? "md:pr-3.5" : "border-t border-border pt-3.5 md:border-t-0 md:border-l md:pt-0 md:pl-3.5",
+        index === 1 ? "@min-[560px]/editor:pr-3.5" : "border-t border-border pt-3.5 @min-[560px]/editor:border-t-0 @min-[560px]/editor:border-l @min-[560px]/editor:pt-0 @min-[560px]/editor:pl-3.5",
         dimmed && "opacity-55 hover:opacity-90 focus-within:opacity-90"
       )}
     >
@@ -133,7 +138,7 @@ function LineColumn({
         <span className="inline-flex min-w-0 items-center gap-1.5">
           <span
             aria-hidden="true"
-            className="grid size-[17px] shrink-0 place-items-center rounded-[5px] border border-border bg-card text-[10px] font-bold tabular-nums text-muted-foreground"
+            className="grid size-[17px] shrink-0 place-items-center rounded-[5px] border border-border bg-card text-[11px] font-bold tabular-nums text-muted-foreground"
           >
             {index}
           </span>
@@ -275,8 +280,8 @@ export function FallbackLineEditor({
   ) => void;
 }) {
   return (
-    <div className="border-t border-border bg-editor-bg p-3.5">
-      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 md:gap-0">
+    <div className="@container/editor border-t border-border bg-editor-bg p-3.5">
+      <div className="grid grid-cols-1 gap-3.5 @min-[560px]/editor:grid-cols-2 @min-[560px]/editor:gap-0">
         <LineColumn
           index={1}
           lineKey="firstLine"

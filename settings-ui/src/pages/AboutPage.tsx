@@ -251,12 +251,12 @@ export function AboutPage() {
                 className={cn("h-1.5 flex-1", !hasPercent && "animate-pulse")}
               />
               {hasPercent && (
-                <span className="text-[11px] tabular-nums whitespace-nowrap text-muted-foreground">
+                <span className="ui-caption tabular-nums whitespace-nowrap text-muted-foreground">
                   {Math.round(updateStatus.progressPercent ?? 0)}%
                 </span>
               )}
               {sizeLabel && (
-                <span className="text-[11px] tabular-nums whitespace-nowrap text-muted-foreground">
+                <span className="ui-caption tabular-nums whitespace-nowrap text-muted-foreground">
                   {sizeLabel}
                 </span>
               )}
@@ -264,8 +264,8 @@ export function AboutPage() {
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-[11px]"
+                  size="compact"
+                  className="px-2"
                   onClick={() => postHostMessage({ type: "cancelUpdateDownload" })}
                 >
                   {t("UI_Cancel")}
@@ -278,7 +278,7 @@ export function AboutPage() {
 
       {/* Open Source Metadata Card (exact 2x2 hairline grid matching .about-meta-grid) */}
       <Card>
-        <CardHeader className="border-b border-border">
+        <CardHeader divided>
           <CardTitle>{t("UI_OpenSourceTechnology")}</CardTitle>
           <CardDescription>{t("UI_SourceCodeLicenseAndKeyTechnologies")}</CardDescription>
         </CardHeader>
@@ -301,7 +301,7 @@ export function AboutPage() {
                   idx === 1 && "border-t border-border sm:border-t-0"
                 )}
               >
-                <dt className="text-[11px] leading-[1.4] text-muted-foreground">{label}</dt>
+                <dt className="ui-status text-muted-foreground">{label}</dt>
                 <dd className="m-0 text-[13px] leading-[1.45] font-semibold break-words text-foreground">
                   {value}
                 </dd>

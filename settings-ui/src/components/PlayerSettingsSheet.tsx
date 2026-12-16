@@ -502,7 +502,7 @@ export function PlayerSettingsSheet({
               <SheetTitle className="truncate text-[15px] font-bold">
                 {mode === "add" ? t("UI_AddPlayer") : source?.name ?? t("UI_PlayerSettings")}
               </SheetTitle>
-              <SheetDescription className="truncate text-[11px]">
+              <SheetDescription className="truncate text-xs">
                 {mode === "add"
                   ? t("UI_ChooseAPlayerFromMediaSessions")
                   : source?.adapter ?? ""}
@@ -588,7 +588,7 @@ export function PlayerSettingsSheet({
                     <strong className="text-xs font-medium">
                       {t("UI_NoPlayersAvailableToAdd")}
                     </strong>
-                    <span className="max-w-[260px] text-[11px] text-muted-foreground">
+                    <span className="max-w-[260px] ui-description text-muted-foreground">
                       {t("UI_OpenAPlayerAndPlayASongThenRefresh")}
                     </span>
                   </div>
@@ -606,7 +606,7 @@ export function PlayerSettingsSheet({
             <section className="flex items-center justify-between gap-4 rounded-[var(--radius)] border border-border bg-background px-3.5 py-3">
               <div className="flex flex-col gap-0.5">
                 <strong className="text-[13px] font-semibold">{t("UI_PlayerRecognition")}</strong>
-                <span className="text-[11px] leading-[1.45] text-muted-foreground">
+                <span className="ui-description text-muted-foreground">
                   {t("UI_StopMonitoringThisPlayerWhenOffExistingOffsetSettings")}
                 </span>
               </div>
@@ -676,7 +676,7 @@ export function PlayerSettingsSheet({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <small className="text-[11px] text-muted-foreground" role="status" aria-live="polite">
+                  <small className="ui-feedback text-muted-foreground" role="status" aria-live="polite">
                     {iconStatus}
                   </small>
                   {canClearIcon ? (
@@ -735,7 +735,7 @@ export function PlayerSettingsSheet({
                     <strong className="text-[13px] font-semibold">
                       {t("UI_LyricSynchronizationOffset")}
                     </strong>
-                    <span className="text-[11px] leading-[1.45] text-muted-foreground">
+                    <span className="ui-description text-muted-foreground">
                       {t("UI_PositiveValuesAdvanceLyricsNegativeValuesDelayThem")}
                     </span>
                   </div>
@@ -779,7 +779,7 @@ export function PlayerSettingsSheet({
               <section className="flex items-center justify-between gap-2 rounded-[var(--radius)] border border-border bg-background p-3.5">
                 <div className="flex flex-col gap-0.5">
                   <strong className="text-[13px] font-semibold">{t("UI_SkipLyricSearch")}</strong>
-                  <span id="skip-lyric-search-description" className="text-[11px] leading-[1.45] text-muted-foreground">
+                  <span id="skip-lyric-search-description" className="ui-description text-muted-foreground">
                     {t("UI_SkipLyricSearchDescription")}
                   </span>
                 </div>
@@ -805,7 +805,7 @@ export function PlayerSettingsSheet({
                 <strong className="text-[13px] font-semibold">
                   {t("UI_OnlineLyricSourceTrustOrder")}
                 </strong>
-                <span className="text-[11px] leading-[1.45] text-muted-foreground">
+                <span className="ui-description text-muted-foreground">
                   {t("UI_DragHandlesOnTheLeftToSortTrustedSources")}
                 </span>
               </div>

@@ -47,7 +47,7 @@ export function HotkeyRecorderButton({
         <span className="flex min-w-0 items-center gap-1 truncate">
           {binding.split("+").map((part, idx) => (
             <span key={`${part}-${idx}`} className="inline-flex items-center gap-1">
-              {idx > 0 && <span className="text-[10px] text-muted-foreground">+</span>}
+              {idx > 0 && <span className="text-[11px] text-muted-foreground">+</span>}
               <kbd className="rounded border border-border bg-background/85 px-1.5 py-0.5 font-mono text-[11px] leading-none font-medium text-foreground shadow-[0_1px_0_rgba(0,0,0,0.2)]">{part}</kbd>
             </span>
           ))}

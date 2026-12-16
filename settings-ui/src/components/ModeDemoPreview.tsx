@@ -155,8 +155,8 @@ export function ModeDemoPreview({ mode }: ModeDemoPreviewProps) {
           <Button
             type="button"
             variant="secondary"
-            size="sm"
-            className="h-7 shrink-0 gap-1.5 rounded-[var(--radius-sm)] border border-input bg-secondary px-[9px] text-[11px] font-semibold whitespace-nowrap text-foreground hover:bg-surface-hover"
+            size="compact"
+            className="shrink-0 gap-1.5 border border-input bg-secondary px-[9px] font-semibold whitespace-nowrap text-foreground hover:bg-surface-hover"
             onClick={toggleDemo}
             aria-label={isPlaying ? t("UI_PauseCurrentModeDemo") : t("UI_PlayCurrentModeDemo")}
           >

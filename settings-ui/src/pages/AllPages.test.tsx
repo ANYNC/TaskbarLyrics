@@ -55,8 +55,10 @@ const TEST_STRINGS: Record<string, string> = {
   UI_EnableGlobalShortcuts: "启用全局快捷键",
   UI_Enabled: "已启用",
   UI_Off: "已关闭",
+  UI_Paused: "已暂停",
   UI_NotSet: "未设置",
   UI_Registered: "已注册",
+  UI_InUseByWindowsOrAnotherApp: "已被系统或其他应用占用",
   UI_PressAKeyCombination: "请按下组合键...",
   UI_Clear: "清除",
   UI_Restore: "还原",
@@ -398,7 +400,11 @@ describe("shadcn/ui Settings Pages Integration", () => {
     await user.click(within(clearDialog).getByRole("button", { name: "清理缓存" }));
     expect(sent.at(-1)?.type).toBe("clearCache");
 
-    await user.click(screen.getByRole("button", { name: "恢复默认" }));
+    const restoreButton = screen.getByRole("button", { name: "恢复默认" });
+    await user.click(restoreButton);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(restoreButton).toHaveFocus());
+    await user.click(restoreButton);
     const restoreDialog = screen.getByRole("dialog");
     expect(restoreDialog).toHaveTextContent("恢复默认设置？");
     await user.click(within(restoreDialog).getByRole("button", { name: "恢复默认" }));
@@ -474,7 +480,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
                 isEnabled: true,
               },
             ],
-            mediaHotkeyStatuses: { playPause: "registered", toggleLyrics: "registered" },
+            mediaHotkeyStatuses: { playPause: "occupied", toggleLyrics: "registered" },
           },
         },
       });
@@ -482,7 +488,12 @@ describe("shadcn/ui Settings Pages Integration", () => {
 
     expect(screen.getByText("播放控制")).toBeInTheDocument();
     expect(screen.getByText("歌词与显示")).toBeInTheDocument();
-    expect(screen.getAllByText("已注册")).toHaveLength(2);
+    const occupied = screen.getByText("已被系统或其他应用占用").closest("output");
+    const registered = screen.getByText("已注册").closest("output");
+    expect(occupied).toHaveAttribute("data-state", "warning");
+    expect(registered).toHaveAttribute("data-state", "ready");
+    expect(occupied?.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+    expect(registered?.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
 
     const recorder = screen.getByRole("button", { name: "录制播放 / 暂停快捷键" });
     await user.click(recorder);
@@ -505,6 +516,14 @@ describe("shadcn/ui Settings Pages Integration", () => {
     await user.click(rowSwitch);
     await user.click(rowSwitch);
     expect(document.querySelector('[data-state="warning"]')).toBeNull();
+
+    const master = screen.getByRole("switch", { name: "启用全局快捷键" });
+    await user.click(master);
+    expect(screen.getAllByText("已暂停")).toHaveLength(2);
+    expect(rowSwitch).toBeChecked();
+    await user.click(rowSwitch);
+    expect(screen.getAllByText("已暂停")).toHaveLength(1);
+    expect(rowSwitch.parentElement?.querySelector("output")).toHaveTextContent("已关闭");
   });
 
   it("renders GettingStartedPage, TrackOffsetsPage, and LyricDiagnosticsPage workflows", async () => {
@@ -523,6 +542,10 @@ describe("shadcn/ui Settings Pages Integration", () => {
     // GettingStarted: default NetEase (setup) exposes both guide & Show Lyrics; Other player exposes Open Monitor; QQ filter works
     expect(screen.getByRole("button", { name: "查看配置指南" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "显示歌词" })).toBeInTheDocument();
+    const playerSearch = screen.getByRole("searchbox", { name: "搜索播放器" });
+    await user.type(playerSearch, "qq");
+    expect(screen.getByRole("radio", { name: "QQ 音乐" })).toHaveAttribute("tabindex", "0");
+    await user.clear(playerSearch);
     await user.click(screen.getByRole("radio", { name: "酷狗音乐" }));
     expect(screen.getByText("UI_EnableKugouSystemPlaybackControls")).toBeInTheDocument();
     expect(screen.getByText("UI_KugouCompatibilitySummary")).toBeInTheDocument();
@@ -530,7 +553,13 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(within(kugouGuide).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "显示歌词" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("radio", { name: "其他播放器" }));
+    const other = screen.getByRole("radio", { name: "其他播放器" });
+    const scroll = vi.fn();
+    other.scrollIntoView = scroll;
+    await user.keyboard("{End}");
+    expect(other).toHaveFocus();
+    expect(other).toBeChecked();
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: "nearest" }));
     await user.click(screen.getByRole("button", { name: "打开监控" }));
     expect(sent.at(-1)?.type).toBe("openSmtcMonitor");
 
@@ -604,6 +633,14 @@ describe("shadcn/ui Settings Pages Integration", () => {
       type: "setCurrentTrackOffset",
       payload: 0,
     });
+
+    const remove = screen.getByRole("button", { name: /UI_Delete 晴天/ });
+    await user.click(remove);
+    await user.click(screen.getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(remove).toHaveFocus());
+    await user.click(remove);
+    await user.click(screen.getByRole("button", { name: "UI_DeleteOffset" }));
+    await waitFor(() => expect(screen.getByRole("searchbox")).toHaveFocus());
 
     // LyricDiagnostics: run search and apply candidate
     act(() => {
@@ -954,6 +991,12 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(document.querySelector('[data-drag-overlay="provider"]')).toBeNull();
 
+    await waitFor(() => expect(within(qqCard).getAllByRole("button")[1]).toHaveFocus());
+    const grip = screen.getByRole("separator", { name: "播放器" });
+    grip.focus();
+    await user.keyboard("{Home}{ArrowDown}");
+    expect(grip).toHaveAttribute("aria-valuenow", "112");
+
     // Pointer drag reorder outer player cards in 2D grid
     const playerCards = Array.from(document.querySelectorAll("[data-player-card]")) as HTMLElement[];
     playerCards.forEach((card, idx) => {
@@ -1078,7 +1121,16 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "showTextShadow", value: true } });
 
     // Switch to Floating Window mode -> Text Style reflects floating values and writes floating keys
-    await user.click(screen.getByRole("radio", { name: /悬浮窗/i }));
+    const embedded = screen.getByRole("radio", { name: /任务栏嵌入/ });
+    const floating = screen.getByRole("radio", { name: /悬浮窗/i });
+    await user.click(embedded);
+    expect(embedded).toHaveAttribute("tabindex", "0");
+    expect(floating).toHaveAttribute("tabindex", "-1");
+    // Radix schedules focus on the next task while the arrow key is down.
+    await user.keyboard("{ArrowRight>}");
+    await waitFor(() => expect(floating).toHaveFocus());
+    await user.keyboard("{/ArrowRight}");
+    expect(floating).toBeChecked();
     expect(sent.at(-1)).toMatchObject({
       type: "update",
       payload: { key: "useFloatingWindow", value: true },

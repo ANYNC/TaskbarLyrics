@@ -6,7 +6,7 @@ function Card({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card"
       className={cn(
-        "flex flex-col gap-0 overflow-hidden rounded-[var(--radius)] border border-border bg-card py-0 text-card-foreground shadow-[0_1px_2px_rgba(0,0,0,0.28)]",
+        "flex flex-col gap-0 overflow-hidden rounded-[var(--radius)] border border-border bg-card py-0 text-card-foreground",
         className
       )}
       {...props}
@@ -14,12 +14,24 @@ function Card({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
+function CardHeader({
+  className,
+  divided = false,
+  layout = "stack",
+  ...props
+}: React.ComponentProps<"div"> & {
+  divided?: boolean
+  layout?: "stack" | "row"
+}) {
   return (
     <div
       data-slot="card-header"
       className={cn(
-        "@container/card-header grid auto-rows-min grid-rows-[auto_auto] items-start gap-1 px-[18px] pt-[15px] pb-[13px] has-data-[slot=card-action]:grid-cols-[1fr_auto] [.border-b]:pb-[13px]",
+        "@container/card-header items-start px-[18px] pt-[15px] pb-[13px]",
+        layout === "row"
+          ? "flex justify-between gap-[18px]"
+          : "grid auto-rows-min grid-rows-[auto_auto] gap-1 has-data-[slot=card-action]:grid-cols-[1fr_auto]",
+        divided && "border-b border-border",
         className
       )}
       {...props}
@@ -41,7 +53,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-description"
-      className={cn("text-[11px] leading-[1.5] text-muted-foreground", className)}
+      className={cn("ui-description text-muted-foreground", className)}
       {...props}
     />
   )

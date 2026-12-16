@@ -1,3 +1,4 @@
+import { SettingRow } from "@/components/SettingRow";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import {
@@ -43,12 +44,12 @@ export function GeneralPage() {
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <CardHeader className="border-b border-border">
+        <CardHeader divided>
           <CardTitle>{t("UI_StartupBackground")}</CardTitle>
           <CardDescription>{t("UI_ManageEverydayTaskbarLyricsBehavior")}</CardDescription>
         </CardHeader>
-        <CardContent className="grid p-0">
-          <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-6 px-[18px] py-2.5">
+        <CardContent className="@container grid p-0">
+          <SettingRow>
             <label htmlFor="startWithWindowsSwitch" className="text-[13px] font-semibold">
               {t("UI_StartWithWindows")}
             </label>
@@ -58,20 +59,20 @@ export function GeneralPage() {
               aria-label={t("UI_StartWithWindows")}
               onCheckedChange={(checked) => commitSetting("startWithWindows", checked)}
             />
-          </div>
+          </SettingRow>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader className="border-b border-border">
+        <CardHeader divided>
           <CardTitle>{t("UI_AppInterface")}</CardTitle>
           <CardDescription>{t("UI_SetAConsistentThemeForAppTools")}</CardDescription>
         </CardHeader>
-        <CardContent className="grid p-0">
-          <div className="grid min-h-[58px] grid-cols-1 items-center gap-6 border-b border-border px-[18px] py-2.5 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(180px,300px)]">
+        <CardContent className="@container grid p-0">
+          <SettingRow wideControl>
             <div className="grid min-w-0 gap-[3px]">
               <strong className="text-[13px] font-semibold">{t("UI_InterfaceTheme")}</strong>
-              <small className="text-[11px] leading-[1.45] text-muted-foreground">
+              <small className="ui-description text-muted-foreground">
                 {t("UI_ApplyOneThemeToSettingsTheSMTCMonitorSpectrum")}
               </small>
             </div>
@@ -100,13 +101,10 @@ export function GeneralPage() {
               ]}
               onValueChange={(value) => commitSetting("toolWindowTheme", value)}
             />
-          </div>
+          </SettingRow>
 
           {uiLanguages.length > 0 && (
-            <div
-              id="uiLanguageRow"
-              className="grid min-h-[58px] grid-cols-1 items-center gap-6 px-[18px] py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(180px,300px)]"
-            >
+            <SettingRow id="uiLanguageRow" wideControl>
               <strong className="text-[13px] font-semibold">{t("UI_InterfaceLanguage")}</strong>
               <Select
                 value={selectLanguageValue}
@@ -131,7 +129,7 @@ export function GeneralPage() {
                   })}
                 </SelectContent>
               </Select>
-            </div>
+            </SettingRow>
           )}
         </CardContent>
       </Card>

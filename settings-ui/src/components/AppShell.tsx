@@ -449,7 +449,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               className="settings-sidebar-label w-[144px] shrink-0 leading-tight"
             >
               <div className="truncate text-[13px] font-bold">TaskbarLyrics</div>
-              <div className="truncate text-[11px] text-subtle">{t("UI_DesktopLyrics")}</div>
+              <div className="truncate ui-caption text-subtle">{t("UI_DesktopLyrics")}</div>
             </div>
           </div>
 
@@ -568,31 +568,31 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Main workspace */}
-      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <main className="@container/workspace flex min-w-0 flex-1 flex-col overflow-hidden">
         <header
           data-caption-drag
           onPointerDown={handleDragPointerDown}
-          className="flex min-h-[72px] shrink-0 items-end justify-between gap-6 border-b border-border bg-background px-7 pt-[18px] pb-[14px]"
+          className="grid min-h-[72px] shrink-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-x-6 gap-y-1 @max-[600px]/workspace:grid-cols-1 border-b border-border bg-background px-7 pt-[18px] pb-[14px]"
         >
-          <div key={activePage} className="min-w-0 flex-1 pr-36 animate-in fade-in-0 duration-150">
+          <div key={activePage} className="contents">
             <h1
               id="pageTitle"
-              className="m-0 mb-1 truncate text-[24px] leading-[1.25] font-bold tracking-[-0.3px]"
+              className="col-span-full m-0 pr-32 text-[24px] animate-in fade-in-0 duration-150 leading-[1.25] font-bold tracking-[-0.3px]"
             >
               {t(currentMeta.labelKey)}
             </h1>
-            <p id="pageSubtitle" className="m-0 truncate text-[12px] text-muted-foreground">
+            <p id="pageSubtitle" className="m-0 text-[12px] animate-in fade-in-0 duration-150 text-muted-foreground">
               {t(currentMeta.subtitleKey)}
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-3 pb-0.5">
+          <div className={cn("flex items-center pb-0.5", saveStatus === "error" && "col-span-full")}>
             <span
               id="saveState"
               data-state={saveStatus}
               aria-live="polite"
               className={cn(
-                "inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap",
+                "inline-flex items-center gap-1.5 ui-status",
                 saveStatus === "error" ? "text-destructive" : "text-subtle"
               )}
             >
@@ -628,7 +628,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {formatText("UI_NewVersionAvailable", updateStatus.version)}
               </strong>
               {updateStatus.canDownload && (
-                <p className="m-0 text-[11px] text-muted-foreground">
+                <p className="m-0 ui-description text-muted-foreground">
                   {t("Update_NoticeRestartHint")}
                 </p>
               )}
@@ -637,8 +637,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Button
                 id="updateNoticePrimary"
                 type="button"
-                size="sm"
-                className="h-7 px-2.5 text-xs"
+                size="compact"
+                className="px-2.5 text-xs"
                 onClick={() => {
                   if (updateStatus.canDownload) {
                     setActivePage("about");
@@ -703,7 +703,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-[var(--radius)] border border-input bg-popover px-3.5 py-2 text-[11px] font-medium text-popover-foreground shadow-lg animate-in fade-in-0 slide-in-from-bottom-2 duration-150"
+          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-[var(--radius)] border border-input bg-popover px-3.5 py-2 ui-feedback text-popover-foreground shadow-lg animate-in fade-in-0 slide-in-from-bottom-2 duration-150"
         >
           {toastMessage}
         </div>
