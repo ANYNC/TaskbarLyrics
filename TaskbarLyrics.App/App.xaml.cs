@@ -48,7 +48,6 @@ public partial class App : System.Windows.Application, IDisposable
         base.OnStartup(e);
         Log.EnsureLogsDirectory();
         TaskObserver.Observe(BundledWpfFontService.WarmUpAsync(), "bundled WPF font cache warmup");
-        Wpf.Ui.Appearance.ApplicationAccentColorManager.ApplySystemAccent();
 
         // 初始化 SQLite 别名与纯音乐映射库
         TaskbarLyrics.Core.Database.SongSearchMapDbContext.InitializeDatabase();
@@ -599,12 +598,7 @@ public partial class App : System.Windows.Application, IDisposable
     {
         if (_settingsWindow is { IsVisible: true })
         {
-            if (_settingsWindow.WindowState == WindowState.Minimized)
-            {
-                _settingsWindow.WindowState = WindowState.Normal;
-            }
-
-            _settingsWindow.Activate();
+            NativeWindowTheme.BringToFront(_settingsWindow);
             if (!string.IsNullOrWhiteSpace(pageId))
             {
                 TaskObserver.Observe(
@@ -636,7 +630,7 @@ public partial class App : System.Windows.Application, IDisposable
             _compositionRoot.ClearLyricCache,
             _compositionRoot.PlayerExtensions);
         _settingsWindow.Closed += SettingsWindow_Closed;
-        _settingsWindow.Show();
+        NativeWindowTheme.BringToFront(_settingsWindow);
         if (!string.IsNullOrWhiteSpace(pageId))
         {
             TaskObserver.Observe(
@@ -706,19 +700,14 @@ public partial class App : System.Windows.Application, IDisposable
         if (_spectrumTuningWindow is { IsVisible: true })
         {
             _lyricsWindowHost?.SetSpectrumPreviewEnabled(true);
-            if (_spectrumTuningWindow.WindowState == WindowState.Minimized)
-            {
-                _spectrumTuningWindow.WindowState = WindowState.Normal;
-            }
-
-            _spectrumTuningWindow.Activate();
+            NativeWindowTheme.BringToFront(_spectrumTuningWindow);
             return;
         }
 
         _lyricsWindowHost?.SetSpectrumPreviewEnabled(true);
         _spectrumTuningWindow = new SpectrumTuningWindow(_spectrumTuningSettings, ApplySpectrumTuning);
         _spectrumTuningWindow.Closed += SpectrumTuningWindow_Closed;
-        _spectrumTuningWindow.Show();
+        NativeWindowTheme.BringToFront(_spectrumTuningWindow);
     }
 
     private void ApplySpectrumTuning(SpectrumTuningSettings settings)

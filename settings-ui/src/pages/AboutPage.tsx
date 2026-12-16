@@ -289,7 +289,7 @@ export function AboutPage() {
                 [t("UI_OpenSourceLicense"), "MIT License"],
                 [t("UI_SourceCode"), "GitHub"],
                 [t("UI_UITechnology"), "WPF + WebView2"],
-                [t("UI_MainDependencies"), "WPF-UI / WebView2 / Lyricify"],
+                [t("UI_MainDependencies"), "WPF / WebView2 / Lyricify"],
               ] as const
             ).map(([label, value], idx) => (
               <div

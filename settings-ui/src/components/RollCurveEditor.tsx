@@ -1256,10 +1256,10 @@ export function RollCurveEditor({
                   aria-pressed={selected}
                   onClick={() => applyAndCommitEasing(preset.easing, true)}
                   className={cn(
-                    "inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 text-xs font-medium transition-[background-color,border-color,color] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     selected
-                      ? "border-ring bg-seg-active font-semibold text-foreground shadow-xs"
-                      : "border-border bg-background text-muted-foreground hover:border-input hover:bg-nav-hover hover:text-foreground"
+                      ? "border-choice-selected-border bg-choice-selected-bg font-semibold text-foreground"
+                      : "border-choice-border bg-choice-bg text-muted-foreground hover:border-choice-hover-border hover:bg-choice-hover-bg hover:text-foreground"
                   )}
                 >
                   <RollCurveSparkline easing={preset.easing} className="size-3.5" />

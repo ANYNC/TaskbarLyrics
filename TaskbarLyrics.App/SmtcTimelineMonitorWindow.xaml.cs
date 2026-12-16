@@ -26,7 +26,7 @@ internal readonly record struct MonitorPlaybackSnapshot(
 
 internal sealed record SmtcMonitorPayloadPair(object Meta, object Tick);
 
-public partial class SmtcTimelineMonitorWindow : Wpf.Ui.Controls.FluentWindow
+public partial class SmtcTimelineMonitorWindow : Window
 {
     private static readonly JsonSerializerOptions CompactJsonOptions = new()
     {
@@ -72,6 +72,7 @@ public partial class SmtcTimelineMonitorWindow : Wpf.Ui.Controls.FluentWindow
 
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
+        NativeWindowTheme.AttachFramelessWindowChrome(this);
         ApplyWindowTheme();
     }
 

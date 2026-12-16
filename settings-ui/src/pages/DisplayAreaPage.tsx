@@ -1464,10 +1464,10 @@ export function DisplayAreaPage() {
                   <label
                     key={display.id}
                     className={cn(
-                      "flex min-h-[54px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-3 py-[9px] transition-colors",
+                      "flex min-h-[54px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-3 py-[9px] transition-[background-color,border-color] duration-150",
                       checked
-                        ? "border-primary bg-accent"
-                        : "border-border bg-background hover:bg-surface-hover"
+                        ? "border-choice-selected-border bg-choice-selected-bg"
+                        : "border-choice-border bg-choice-bg hover:border-choice-hover-border hover:bg-choice-hover-bg"
                     )}
                   >
                     {content}
@@ -1520,8 +1520,8 @@ function ModeCard({
       className={cn(
         "grid min-h-[96px] min-w-0 grid-cols-[72px_minmax(0,1fr)_16px] items-center gap-3.5 rounded-[var(--radius)] border p-3.5 text-left transition-[background-color,border-color,transform] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.995]",
         selected
-          ? "border-[color-mix(in_oklch,var(--primary)_55%,var(--input))] bg-[color-mix(in_oklch,var(--primary)_5%,var(--card))]"
-          : "border-input bg-card hover:border-[color-mix(in_oklch,var(--primary)_28%,var(--input))] hover:bg-nav-hover"
+          ? "border-choice-selected-border bg-choice-selected-bg"
+          : "border-choice-border bg-choice-bg hover:border-choice-hover-border hover:bg-choice-hover-bg"
       )}
     >
       <svg viewBox="0 0 72 48" aria-hidden="true" className="h-12 w-[72px] shrink-0">

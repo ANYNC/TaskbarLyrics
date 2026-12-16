@@ -735,12 +735,7 @@ public partial class MainWindow : Window, IDisposable
 
         if (_smtcTimelineMonitorWindow is { IsVisible: true })
         {
-            if (_smtcTimelineMonitorWindow.WindowState == WindowState.Minimized)
-            {
-                _smtcTimelineMonitorWindow.WindowState = WindowState.Normal;
-            }
-
-            _smtcTimelineMonitorWindow.Activate();
+            NativeWindowTheme.BringToFront(_smtcTimelineMonitorWindow);
             return;
         }
 
@@ -767,7 +762,7 @@ public partial class MainWindow : Window, IDisposable
         });
         monitorWindow.Closed += OnSmtcTimelineMonitorClosed;
         _smtcTimelineMonitorWindow = monitorWindow;
-        monitorWindow.Show();
+        NativeWindowTheme.BringToFront(monitorWindow);
     }
 
     private void CloseSmtcTimelineMonitorWindow()

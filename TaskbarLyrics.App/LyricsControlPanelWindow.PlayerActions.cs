@@ -17,7 +17,7 @@ public partial class LyricsControlPanelWindow
     {
         if (!CanInteract || !_extensions.State.IsVisible || _extensions.State.SettingsSourceId is not { } id ||
             OpenPlayerSettings is not { } open) return;
-        HidePanel();
+        HidePanel(immediate: true);
         open(id);
     }
 

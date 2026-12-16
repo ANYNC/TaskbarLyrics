@@ -41,6 +41,12 @@
   --editor-bg: oklch(0.175 0 0);
   --seg-track: oklch(0.165 0 0);
   --seg-active: oklch(0.285 0 0);
+  --choice-border: var(--input);
+  --choice-bg: var(--card);
+  --choice-hover-border: color-mix(in oklch, var(--primary) 28%, var(--input));
+  --choice-hover-bg: var(--nav-hover);
+  --choice-selected-border: color-mix(in oklch, var(--primary) 55%, var(--input));
+  --choice-selected-bg: color-mix(in oklch, var(--primary) 5%, var(--card));
   --radius: 0.625rem;
 }
 
@@ -111,6 +117,12 @@
   --color-editor-bg: var(--editor-bg);
   --color-seg-track: var(--seg-track);
   --color-seg-active: var(--seg-active);
+  --color-choice-border: var(--choice-border);
+  --color-choice-bg: var(--choice-bg);
+  --color-choice-hover-border: var(--choice-hover-border);
+  --color-choice-hover-bg: var(--choice-hover-bg);
+  --color-choice-selected-border: var(--choice-selected-border);
+  --color-choice-selected-bg: var(--choice-selected-bg);
   --radius-sm: calc(var(--radius) - 3px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);

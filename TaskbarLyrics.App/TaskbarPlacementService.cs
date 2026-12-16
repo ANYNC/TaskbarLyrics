@@ -365,6 +365,7 @@ internal readonly record struct TaskbarNativeBounds(int Left, int Top, int Width
 
 internal static class TaskbarNativeMethods
 {
+    internal static readonly IntPtr HWND_TOP = IntPtr.Zero;
     internal static readonly IntPtr HWND_TOPMOST = new(-1);
     internal static readonly IntPtr HWND_NOTOPMOST = new(-2);
     internal static readonly IntPtr HWND_BOTTOM = new(1);

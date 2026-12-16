@@ -7,7 +7,7 @@ using Microsoft.Web.WebView2.Core;
 
 namespace TaskbarLyrics.App;
 
-public partial class SpectrumTuningWindow : Wpf.Ui.Controls.FluentWindow
+public partial class SpectrumTuningWindow : Window
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -46,6 +46,7 @@ public partial class SpectrumTuningWindow : Wpf.Ui.Controls.FluentWindow
 
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
+        NativeWindowTheme.AttachFramelessWindowChrome(this);
         ApplyWindowTheme();
     }
 

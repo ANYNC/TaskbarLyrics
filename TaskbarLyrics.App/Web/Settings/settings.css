@@ -295,13 +295,14 @@
     }
     .primary-mode-card {
       display: grid; align-content: start; gap: 4px; padding: 10px 12px;
-      border: 1px solid var(--border); border-radius: var(--radius); background: var(--background);
-      color: var(--muted-foreground); text-align: left; cursor: pointer; font: inherit;
-      transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease, color var(--duration-fast) ease, box-shadow var(--duration-fast) ease;
+      border: 1px solid var(--input); border-radius: var(--radius); background: var(--card);
+      color: var(--foreground); text-align: left; cursor: pointer; font: inherit;
+      transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease, color var(--duration-fast) ease, transform var(--duration-fast) ease;
     }
-    .primary-mode-card:hover { border-color: var(--input); background: var(--nav-hover); color: var(--foreground); }
+    .primary-mode-card:hover { border-color: color-mix(in oklch, var(--primary) 28%, var(--input)); background: var(--nav-hover); color: var(--foreground); }
+    .primary-mode-card:active { transform: scale(.995); }
     .primary-mode-card[aria-checked="true"] {
-      border-color: var(--ring); background: var(--fallback-seg-active); color: var(--foreground); box-shadow: var(--shadow-sm);
+      border-color: color-mix(in oklch, var(--primary) 55%, var(--input)); background: color-mix(in oklch, var(--primary) 5%, var(--card)); color: var(--foreground);
     }
     .primary-mode-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .primary-mode-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: inherit; }
@@ -309,15 +310,15 @@
     .primary-mode-card[aria-checked="true"] .primary-mode-title svg { opacity: 1; }
     .primary-mode-desc { font-size: 11px; color: var(--muted-foreground); line-height: 1.4; }
     .primary-mode-radio {
-      width: 14px; height: 14px; flex: 0 0 14px; display: grid; place-items: center;
-      border: 1.5px solid var(--input); border-radius: 99px; transition: border-color var(--duration-fast) ease;
+      width: 16px; height: 16px; flex: 0 0 16px; display: grid; place-items: center;
+      border: 1px solid var(--muted-foreground); border-radius: 99px; background: var(--card); transition: border-color var(--duration-fast) ease, background var(--duration-fast) ease;
     }
     .primary-mode-radio::after {
-      content: ""; width: 6px; height: 6px; border-radius: 99px; background: var(--primary);
-      transform: scale(0); transition: transform var(--duration-fast) cubic-bezier(.2, .8, .2, 1);
+      content: ""; width: 6px; height: 6px; border-radius: 99px; background: var(--primary-foreground);
+      opacity: 0; transform: scale(.5); transition: opacity var(--duration-fast) ease, transform var(--duration-fast) cubic-bezier(.2, .8, .2, 1);
     }
-    .primary-mode-card[aria-checked="true"] .primary-mode-radio { border-color: var(--primary); }
-    .primary-mode-card[aria-checked="true"] .primary-mode-radio::after { transform: scale(1); }
+    .primary-mode-card[aria-checked="true"] .primary-mode-radio { border-color: var(--primary); background: var(--primary); }
+    .primary-mode-card[aria-checked="true"] .primary-mode-radio::after { opacity: 1; transform: scale(1); }
     .playback-mode-stage { transition: height 220ms cubic-bezier(.22, 1, .36, 1); }
     .playback-mode-stage.is-resizing { overflow: hidden; }
     .playback-mode-body { display: grid; gap: 10px; padding: 13px 18px 16px; }
@@ -860,10 +861,10 @@
     .diagnostics-threshold-section { display: grid; gap: 14px; padding: 14px 18px; border-top: 1px solid var(--border); }
     .diagnostics-threshold-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
     .diagnostics-threshold-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-    .diagnostics-threshold-presets { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); }
-    .diagnostics-threshold-presets button { min-height: 26px; padding: 3px 8px; border: 0; border-radius: calc(var(--radius-sm) - 2px); background: transparent; color: var(--muted-foreground); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease; }
-    .diagnostics-threshold-presets button:hover { background: var(--secondary); color: var(--foreground); }
-    .diagnostics-threshold-presets button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+    .diagnostics-threshold-presets { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--fallback-seg-track, var(--background)); }
+    .diagnostics-threshold-presets button { min-height: 26px; padding: 3px 8px; border: 1px solid transparent; border-radius: calc(var(--radius-sm) - 2px); background: transparent; color: var(--muted-foreground); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease, border-color var(--duration-fast) ease; }
+    .diagnostics-threshold-presets button:hover { color: var(--foreground); }
+    .diagnostics-threshold-presets button[aria-pressed="true"] { border-color: var(--input); background: var(--fallback-seg-active, var(--accent)); color: var(--foreground); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .28); }
     .diagnostics-threshold-presets button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
     .diagnostics-dual-slider-wrap { padding: 20px 4px 0; }
     .diagnostics-dual-slider { position: relative; height: 28px; display: flex; align-items: center; user-select: none; touch-action: none; cursor: pointer; }

@@ -619,7 +619,7 @@ export function LyricDiagnosticsPage() {
                 <div
                   role="group"
                   aria-label={t("UI_LyricMatchPresetsLabel")}
-                  className="inline-flex items-center gap-0.5 rounded-[var(--radius-sm)] border border-border bg-background p-0.5"
+                  className="inline-flex items-center gap-0.5 rounded-[var(--radius-sm)] border border-border bg-seg-track p-0.5"
                 >
                   {THRESHOLD_PRESETS.map((preset) => {
                     const active =
@@ -632,10 +632,10 @@ export function LyricDiagnosticsPage() {
                         aria-pressed={active}
                         onClick={() => commitThresholds(preset.admit, preset.preferred, "admit")}
                         className={cn(
-                          "rounded-[calc(var(--radius-sm)-2px)] px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                          "rounded-[calc(var(--radius-sm)-2px)] border px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                           active
-                            ? "bg-primary font-semibold text-primary-foreground"
-                            : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                            ? "border-input bg-seg-active font-semibold text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
+                            : "border-transparent text-muted-foreground hover:text-foreground"
                         )}
                       >
                         <span>{t(preset.labelKey)}</span>{" "}

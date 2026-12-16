@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using System.Runtime.InteropServices;
+using TaskbarLyrics.Core.Utilities;
 using Media = System.Windows.Media;
 using Controls = System.Windows.Controls;
 using SystemColors = System.Windows.SystemColors;
@@ -502,10 +504,46 @@ public partial class TrayMenuWindow : Window
         _commandInvoked = true;
         var trayOverflowWindow = _trayOverflowWindow;
         var trayOverflowInputWindow = _trayOverflowInputWindow;
+        var dispatcher = Application.Current?.Dispatcher ?? Dispatcher;
         SpectrumModePopup.IsOpen = false;
         Close();
         DismissTrayOverflow(trayOverflowWindow, trayOverflowInputWindow);
+        if (trayOverflowWindow != IntPtr.Zero && IsWindow(trayOverflowWindow) && IsWindowVisible(trayOverflowWindow))
+        {
+            TaskObserver.Observe(
+                InvokeAfterTrayOverflowDismissedAsync(trayOverflowWindow, dispatcher, command),
+                "tray menu command after overflow dismissal");
+            return;
+        }
+
         command();
+    }
+
+    private static async Task InvokeAfterTrayOverflowDismissedAsync(
+        IntPtr trayOverflowWindow,
+        Dispatcher dispatcher,
+        Action command)
+    {
+        await WaitForWindowDismissalAsync(
+            () => IsWindow(trayOverflowWindow) && IsWindowVisible(trayOverflowWindow),
+            TimeSpan.FromMilliseconds(150),
+            TimeSpan.FromMilliseconds(15));
+        if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+        {
+            await dispatcher.InvokeAsync(command);
+        }
+    }
+
+    internal static async Task WaitForWindowDismissalAsync(
+        Func<bool> isStillVisible,
+        TimeSpan timeout,
+        TimeSpan pollInterval)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        while (isStillVisible() && stopwatch.Elapsed < timeout)
+        {
+            await Task.Delay(pollInterval);
+        }
     }
 
     private void SyncSpectrumModeChecks(SpectrumDisplayMode mode)

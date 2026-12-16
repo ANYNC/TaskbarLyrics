@@ -19,7 +19,7 @@ using Drawing = System.Drawing;
 
 namespace TaskbarLyrics.App;
 
-public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
+public partial class SettingsWindow : Window
 {
     private readonly AppSettings _settings;
     private readonly PlayerExtensionRegistry _playerExtensions;
@@ -105,6 +105,7 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
 
     private void SettingsWindow_SourceInitialized(object? sender, EventArgs e)
     {
+        NativeWindowTheme.AttachFramelessWindowChrome(this);
         ApplyInitialWindowBounds();
         ApplyWindowTheme();
     }

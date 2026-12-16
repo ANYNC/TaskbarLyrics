@@ -255,10 +255,10 @@ export function LyricsPage() {
                 htmlFor={radioId}
                 data-primary-mode={id}
                 className={cn(
-                  "grid cursor-pointer content-start gap-1 rounded-[var(--radius)] border p-3 text-left transition-all",
+                  "grid cursor-pointer content-start gap-1 rounded-[var(--radius)] border p-3 text-left transition-[background-color,border-color,transform] duration-150 active:scale-[0.995]",
                   active
-                    ? "border-ring bg-seg-active text-foreground shadow-xs"
-                    : "border-border bg-background text-muted-foreground hover:border-input hover:bg-nav-hover hover:text-foreground"
+                    ? "border-choice-selected-border bg-choice-selected-bg text-foreground"
+                    : "border-choice-border bg-choice-bg text-foreground hover:border-choice-hover-border hover:bg-choice-hover-bg"
                 )}
               >
                 <span className="flex items-center justify-between gap-2">
@@ -266,7 +266,7 @@ export function LyricsPage() {
                     <Icon className={cn("size-3.5 shrink-0", active ? "opacity-100" : "opacity-75")} />
                     <span>{t(titleKey)}</span>
                   </span>
-                  <RadioGroupItem id={radioId} value={id} className="size-3.5" />
+                  <RadioGroupItem id={radioId} value={id} />
                 </span>
                 <span className="text-[11px] leading-snug text-muted-foreground">{t(descKey)}</span>
               </label>

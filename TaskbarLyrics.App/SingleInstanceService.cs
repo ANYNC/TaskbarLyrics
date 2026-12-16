@@ -1,5 +1,6 @@
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 
 namespace TaskbarLyrics.App;
 
@@ -92,6 +93,9 @@ internal static class SingleInstanceService
 
     private static async Task SignalRunningInstanceAsync()
     {
+        // Transfer this launcher process's foreground permission so the existing instance
+        // can raise and focus SettingsWindow without tripping Windows' foreground lock.
+        _ = AllowSetForegroundWindow(AllowSetForegroundWindowAny);
         try
         {
             await using var client = new NamedPipeClientStream(
@@ -109,5 +113,11 @@ internal static class SingleInstanceService
         {
         }
     }
+
+    private const int AllowSetForegroundWindowAny = -1;
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllowSetForegroundWindow(int dwProcessId);
 
 }

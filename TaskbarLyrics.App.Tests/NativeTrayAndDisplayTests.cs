@@ -1,9 +1,12 @@
 using System.Drawing;
+using System.Windows;
+using System.Windows.Interop;
 using TaskbarLyrics.App;
 using Xunit;
 
 namespace TaskbarLyrics.App.Tests;
 
+[Collection("FloatingPanelInput")]
 public sealed class NativeTrayAndDisplayTests
 {
     [Fact]
@@ -57,6 +60,104 @@ public sealed class NativeTrayAndDisplayTests
             catch (Exception ex)
             {
                 failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(failure);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1920, 1080, 0, 0, 1920, 1032, 0, 0, 1920, 1032)]
+    [InlineData(0, 0, 1920, 1080, 0, 48, 1920, 1080, 0, 48, 1920, 1032)]
+    [InlineData(-1920, 0, 0, 1080, -1860, 0, 0, 1080, 60, 0, 1860, 1080)]
+    public void ComputesMaximizedBoundsRelativeToMonitorWorkArea(
+        int monL, int monT, int monR, int monB,
+        int workL, int workT, int workR, int workB,
+        int expectedX, int expectedY, int expectedW, int expectedH)
+    {
+        var (maxPos, maxSize) = NativeWindowTheme.ComputeMaximizedBounds(
+            new NativeRect(monL, monT, monR, monB),
+            new NativeRect(workL, workT, workR, workB));
+
+        Assert.Equal((expectedX, expectedY), maxPos);
+        Assert.Equal((expectedW, expectedH), maxSize);
+    }
+
+    [Fact]
+    public async Task WaitForWindowDismissalStopsOnceHiddenAndRespectsTimeout()
+    {
+        var polls = 0;
+        await TrayMenuWindow.WaitForWindowDismissalAsync(
+            () => ++polls < 3,
+            TimeSpan.FromMilliseconds(200),
+            TimeSpan.FromMilliseconds(5));
+        Assert.Equal(3, polls);
+
+        var timedOutPolls = 0;
+        await TrayMenuWindow.WaitForWindowDismissalAsync(
+            () => { timedOutPolls++; return true; },
+            TimeSpan.FromMilliseconds(35),
+            TimeSpan.FromMilliseconds(10));
+        Assert.InRange(timedOutPolls, 1, 10);
+    }
+
+    [Fact]
+    public void BringToFrontShowsRestoresAndPreservesTopmostState()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            Window? normalWindow = null;
+            Window? pinnedWindow = null;
+            try
+            {
+                normalWindow = new Window
+                {
+                    Width = 80,
+                    Height = 40,
+                    Left = -32000,
+                    Top = -32000,
+                    WindowStyle = WindowStyle.None,
+                    ShowInTaskbar = false
+                };
+
+                NativeWindowTheme.BringToFront(normalWindow);
+                Assert.True(normalWindow.IsVisible);
+                Assert.False(normalWindow.Topmost);
+                Assert.NotEqual(IntPtr.Zero, new WindowInteropHelper(normalWindow).Handle);
+
+                normalWindow.WindowState = WindowState.Minimized;
+                NativeWindowTheme.BringToFront(normalWindow);
+                Assert.Equal(WindowState.Normal, normalWindow.WindowState);
+                Assert.False(normalWindow.Topmost);
+
+                pinnedWindow = new Window
+                {
+                    Width = 80,
+                    Height = 40,
+                    Left = -32000,
+                    Top = -32000,
+                    WindowStyle = WindowStyle.None,
+                    ShowInTaskbar = false,
+                    Topmost = true
+                };
+
+                NativeWindowTheme.BringToFront(pinnedWindow);
+                Assert.True(pinnedWindow.IsVisible);
+                Assert.True(pinnedWindow.Topmost);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                pinnedWindow?.Close();
+                normalWindow?.Close();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
             }
         });
         thread.SetApartmentState(ApartmentState.STA);
