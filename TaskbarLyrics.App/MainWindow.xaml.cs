@@ -1412,6 +1412,10 @@ public partial class MainWindow : Window, IDisposable
                 coreWebView2.Settings.AreDevToolsEnabled = false;
                 coreWebView2.Settings.IsZoomControlEnabled = false;
                 coreWebView2.Settings.IsBuiltInErrorPageEnabled = false;
+                coreWebView2.SetVirtualHostNameToFolderMapping(
+                    "app.taskbarlyrics.local",
+                    AppContext.BaseDirectory,
+                    CoreWebView2HostResourceAccessKind.Allow);
                 AttachWebViewMessageHandler(coreWebView2);
                 AttachLyricsWebViewController(webViewControl);
             }

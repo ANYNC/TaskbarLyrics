@@ -766,8 +766,9 @@ public sealed partial class FloatingPanelInputTests
     [InlineData(1.25)]
     [InlineData(1.5)]
     [InlineData(2.0)]
-    public void TaskbarSourceIconAndPlayerNameShareRenderedVerticalCenter(double scale)
+    public async Task TaskbarSourceIconAndPlayerNameShareRenderedVerticalCenter(double scale)
     {
+        await BundledWpfFontService.WarmUpAsync();
         RunSta(() =>
         {
             var panel = new LyricsControlPanelWindow(_ => { }, _ => { });

@@ -212,24 +212,24 @@ describe("shadcn/ui Settings Pages Integration", () => {
     vi.restoreAllMocks();
   });
 
-  it("keeps navigation focus, removes sidebar restore button, and supports header trigger and rail drag", async () => {
+  it("keeps navigation focus, removes sidebar restore and header trigger buttons, and supports rail click, keyboard, and drag", async () => {
     const sent = setupHostMock("general");
     const user = userEvent.setup();
     render(<App />);
 
     const sidebar = screen.getByRole("complementary", { name: "设置导航" });
     expect(within(sidebar).queryByRole("button", { name: "恢复默认" })).not.toBeInTheDocument();
+    expect(document.querySelector("[data-sidebar-trigger]")).toBeNull();
 
-    const toggle = screen.getByRole("button", { name: "收起侧栏" });
-    const rail = within(sidebar).getByRole("button", { name: "点击或拖动以折叠侧栏" });
+    const rail = within(sidebar).getByRole("button", { name: "收起侧栏" });
     const sources = within(sidebar).getByRole("button", { name: "歌词来源" });
     const sourcesLabel = within(sources).getByText("歌词来源");
 
     act(() => sources.focus());
     expect(sources).not.toHaveAttribute("aria-describedby");
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAccessibleName("展开侧栏");
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(rail);
+    expect(rail).toHaveAccessibleName("展开侧栏");
+    expect(rail).toHaveAttribute("aria-expanded", "false");
     expect(sidebar).toHaveAttribute("data-collapsed", "true");
     expect(sources).toHaveFocus();
     expect(sourcesLabel).toBeInTheDocument();
@@ -242,11 +242,11 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(sources).toHaveAttribute("aria-current", "page");
     expect(sent).toContainEqual({ version: 1, type: "settingsPageChanged", payload: "sources" });
 
-    act(() => toggle.focus());
+    act(() => rail.focus());
     await user.keyboard("{Enter}{Enter}{Enter}");
-    expect(toggle).toHaveFocus();
-    expect(toggle).toHaveAccessibleName("收起侧栏");
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(rail).toHaveFocus();
+    expect(rail).toHaveAccessibleName("收起侧栏");
+    expect(rail).toHaveAttribute("aria-expanded", "true");
     expect(within(sidebar).getByRole("button", { name: "歌词来源" })).toBe(sources);
     expect(sources).not.toHaveAttribute("aria-describedby");
 
@@ -281,14 +281,14 @@ describe("shadcn/ui Settings Pages Integration", () => {
     dispatchPointer(window, "pointerup", 140, 8);
     fireEvent.click(rail);
     expect(sidebar).toHaveAttribute("data-collapsed", "true");
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(rail).toHaveAttribute("aria-expanded", "false");
 
     // Drag right past snap threshold expands sidebar again
     dispatchPointer(rail, "pointerdown", 64, 9);
     dispatchPointer(window, "pointermove", 150, 9);
     dispatchPointer(window, "pointerup", 150, 9);
     expect(sidebar).toHaveAttribute("data-collapsed", "false");
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(rail).toHaveAttribute("aria-expanded", "true");
   });
 
   it("handles General, Advanced, and About update state machine", async () => {
@@ -412,7 +412,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
         payload: { page: "about" },
       });
     });
-    const logos = document.querySelectorAll('img[src="/Assets/AppIcon/TaskbarLyrics.svg"]');
+    const logos = document.querySelectorAll('img[src="/Assets/AppIcon/TaskbarLyrics.ico"]');
     expect(logos).toHaveLength(2);
     for (const logo of logos) {
       expect(logo).not.toHaveAttribute("srcset");

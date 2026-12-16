@@ -47,6 +47,7 @@ public partial class App : System.Windows.Application, IDisposable
 
         base.OnStartup(e);
         Log.EnsureLogsDirectory();
+        TaskObserver.Observe(BundledWpfFontService.WarmUpAsync(), "bundled WPF font cache warmup");
         Wpf.Ui.Appearance.ApplicationAccentColorManager.ApplySystemAccent();
 
         // 初始化 SQLite 别名与纯音乐映射库

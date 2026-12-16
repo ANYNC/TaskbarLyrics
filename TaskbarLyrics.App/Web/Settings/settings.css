@@ -1,8 +1,8 @@
 
     @font-face {
       font-family: "TaskbarLyrics Source Han Sans SC";
-      src: url("../../Assets/Fonts/SourceHanSansSC-Regular.otf") format("opentype");
-      font-weight: 400;
+      src: url("../../Assets/Fonts/SourceHanSansSC-VF.ttf.woff2") format("woff2");
+      font-weight: 250 900;
       font-style: normal;
       font-display: swap;
     }

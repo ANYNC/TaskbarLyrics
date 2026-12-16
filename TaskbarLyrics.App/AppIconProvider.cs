@@ -2,6 +2,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows;
 using System.Windows.Media.Imaging;
+using Forms = System.Windows.Forms;
 
 namespace TaskbarLyrics.App;
 
@@ -12,7 +13,7 @@ internal static class AppIconProvider
     public static Icon LoadTrayIcon()
     {
         return File.Exists(IconPath)
-            ? new Icon(IconPath)
+            ? new Icon(IconPath, Forms.SystemInformation.SmallIconSize)
             : SystemIcons.Application;
     }
 

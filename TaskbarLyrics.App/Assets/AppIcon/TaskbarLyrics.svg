@@ -1,5 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
-  <rect x="8" y="8" width="240" height="240" rx="52" fill="#292524"/>
+  <defs>
+    <linearGradient id="bg" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#2E2E33"/>
+      <stop offset="100%" stop-color="#0B0B0D"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#bg)"/>
 
   <!-- Optical center offset +3. The gap from x=128 to x=144 stays clear at 16px. -->
   <g fill="#FAFAF9">

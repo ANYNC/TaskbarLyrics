@@ -73,8 +73,7 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         _seek = seek;
         _extensions = extensions ?? new PlayerExtensionController(PlayerExtensionRegistry.Empty);
         _extensions.Changed += PaintPlayerExtensions;
-        var fontFolder = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts") + Path.DirectorySeparatorChar);
-        FontFamily = new FontFamily(fontFolder, $"./#{AppSettings.BundledFontFamily}");
+        BundledWpfFontService.ApplyTo(this);
         _hoverTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(50) };
         _hoverTimer.Tick += OnHoverTick;
         SourceInitialized += OnSourceInitialized;

@@ -15,7 +15,6 @@ import {
   Monitor,
   MoreHorizontal,
   Music2,
-  PanelLeft,
   Play,
   ScanSearch,
   Settings,
@@ -531,12 +530,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <button
+          id="sidebarToggle"
           type="button"
-          tabIndex={-1}
           data-sidebar-rail=""
-          aria-label={t(
-            sidebarCollapsed ? "UI_SidebarRailExpandHint" : "UI_SidebarRailCollapseHint"
-          )}
+          aria-label={sidebarCollapsed ? t("UI_ExpandSidebar") : t("UI_CollapseSidebar")}
+          aria-expanded={!sidebarCollapsed}
+          aria-controls="settingsSidebarNav"
           onPointerDown={handleRailPointerDown}
           onClick={handleRailClick}
           className={cn(
@@ -553,6 +552,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             className={cn(
               "pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-border transition-[width,background-color] duration-150",
               "group-hover/rail:w-[2px] group-hover/rail:bg-foreground/30",
+              "group-focus-visible/rail:w-[2px] group-focus-visible/rail:bg-ring",
               isDraggingSidebar && "w-[2px] bg-foreground/45"
             )}
           />
@@ -560,7 +560,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-hidden="true"
             className={cn(
               "pointer-events-none relative h-8 w-[3px] rounded-full bg-muted-foreground/65 opacity-0 transition-opacity duration-150",
-              "group-hover/rail:opacity-100",
+              "group-hover/rail:opacity-100 group-focus-visible/rail:opacity-100",
               isDraggingSidebar && "bg-foreground/75 opacity-100"
             )}
           />
@@ -572,37 +572,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header
           data-caption-drag
           onPointerDown={handleDragPointerDown}
-          className="flex min-h-[72px] shrink-0 items-end justify-between gap-6 border-b border-border bg-background pt-[18px] pr-7 pb-[14px] pl-4"
+          className="flex min-h-[72px] shrink-0 items-end justify-between gap-6 border-b border-border bg-background px-7 pt-[18px] pb-[14px]"
         >
-          <div className="flex min-w-0 flex-1 items-center gap-3 pr-36">
-            <Button
-              id="sidebarToggle"
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              data-sidebar-trigger=""
-              aria-label={sidebarCollapsed ? t("UI_ExpandSidebar") : t("UI_CollapseSidebar")}
-              aria-expanded={!sidebarCollapsed}
-              aria-controls="settingsSidebarNav"
-              onClick={toggleSidebar}
-              className="shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground"
+          <div key={activePage} className="min-w-0 flex-1 pr-36 animate-in fade-in-0 duration-150">
+            <h1
+              id="pageTitle"
+              className="m-0 mb-1 truncate text-[24px] leading-[1.25] font-bold tracking-[-0.3px]"
             >
-              <PanelLeft aria-hidden="true" className="size-4" />
-            </Button>
-
-            <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
-
-            <div key={activePage} className="min-w-0 flex-1 animate-in fade-in-0 duration-150">
-              <h1
-                id="pageTitle"
-                className="m-0 mb-1 truncate text-[24px] leading-[1.25] font-bold tracking-[-0.3px]"
-              >
-                {t(currentMeta.labelKey)}
-              </h1>
-              <p id="pageSubtitle" className="m-0 truncate text-[12px] text-muted-foreground">
-                {t(currentMeta.subtitleKey)}
-              </p>
-            </div>
+              {t(currentMeta.labelKey)}
+            </h1>
+            <p id="pageSubtitle" className="m-0 truncate text-[12px] text-muted-foreground">
+              {t(currentMeta.subtitleKey)}
+            </p>
           </div>
 
           <div className="flex shrink-0 items-center gap-3 pb-0.5">
