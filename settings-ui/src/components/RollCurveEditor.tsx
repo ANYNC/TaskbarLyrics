@@ -236,13 +236,9 @@ function RollDuration({ value, onCommit }: { value: number; onCommit: (next: num
 
   return (
     <div className="roll-duration">
-      <div className="flex items-center justify-between text-xs font-semibold">
-        <label htmlFor="rollDuration">{label}</label>
-        <label className="roll-ms">
-          <RollValue value={duration} label={label + " (ms)"} onCommit={onCommit} />
-          <span>ms</span>
-        </label>
-      </div>
+      <label htmlFor="rollDuration" className="shrink-0 text-[11px] font-semibold">
+        {label}
+      </label>
       <input
         type="range"
         id="rollDuration"
@@ -260,9 +256,10 @@ function RollDuration({ value, onCommit }: { value: number; onCommit: (next: num
         onKeyUp={finish}
         onBlur={finish}
       />
-      <div aria-hidden="true" className="flex justify-between text-[11px] leading-[14px] text-muted-foreground">
-        <span>{MIN_ROLL_DURATION_MS} ms</span><span>{MAX_ROLL_DURATION_MS} ms</span>
-      </div>
+      <label className="roll-ms">
+        <RollValue value={duration} label={label + " (ms)"} onCommit={onCommit} />
+        <span>ms</span>
+      </label>
     </div>
   );
 }
@@ -851,36 +848,38 @@ export function RollCurveEditor({
                   </g>
                 ))}
               </svg>
-              <div className="roll-coordinates" role="group" aria-label={t("UI_RollAnchorPoints")}>
-                {ANCHORS.map(({ id, x, y, label }) => (
-                  <div key={id} data-engaged={dragging === id || hoveredHandle === id || focusedHandle === id}>
-                    <strong>{id.toUpperCase()}</strong>
-                    {[x, y].map((field) => {
-                      const axis = field[0].toUpperCase();
-                      return (
-                        <label key={field}>
-                          {axis}
-                          <RollValue
-                            label={t(label) + " " + axis}
-                            field={field}
-                            value={draft[field]}
-                            onCommit={(value) => applyAndCommitEasing({ ...draftRef.current, [field]: value })}
-                          />
-                        </label>
-                      );
-                    })}
-                  </div>
-                ))}
+              <div className="roll-controls">
+                <div className="roll-coordinates" role="group" aria-label={t("UI_RollAnchorPoints")}>
+                  {ANCHORS.map(({ id, x, y, label }) => (
+                    <div key={id} data-engaged={dragging === id || hoveredHandle === id || focusedHandle === id}>
+                      <strong>{id.toUpperCase()}</strong>
+                      {[x, y].map((field) => {
+                        const axis = field[0].toUpperCase();
+                        return (
+                          <label key={field}>
+                            {axis}
+                            <RollValue
+                              label={t(label) + " " + axis}
+                              field={field}
+                              value={draft[field]}
+                              onCommit={(value) => applyAndCommitEasing({ ...draftRef.current, [field]: value })}
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+                <RollDuration
+                  key={activeMode}
+                  value={activeDuration}
+                  onCommit={(duration) => {
+                    commitActiveDuration(duration);
+                    triggerReplay(duration);
+                  }}
+                />
               </div>
             </div>
-            <RollDuration
-              key={activeMode}
-              value={activeDuration}
-              onCommit={(duration) => {
-                commitActiveDuration(duration);
-                triggerReplay(duration);
-              }}
-            />
           </CardContent>
         </CollapsibleContent>
       </Card>
