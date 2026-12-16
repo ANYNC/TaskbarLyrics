@@ -1,3 +1,4 @@
+import { SettingRow } from "@/components/SettingRow";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -26,17 +27,17 @@ export function AdvancedPage() {
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <CardHeader className="border-b border-border">
+        <CardHeader divided>
           <CardTitle>{t("UI_DiagnosticTools")}</CardTitle>
           <CardDescription>
             {t("UI_TheseToolsHelpDiagnosePlaybackSynchronizationAndSpectrumIssues")}
           </CardDescription>
         </CardHeader>
         <CardContent className="grid p-0">
-          <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-6 border-b border-border px-[18px] py-2.5">
+          <SettingRow>
             <div className="grid min-w-0 gap-[3px]">
               <strong className="text-[13px] font-semibold">{t("UI_SMTCTimelineMonitor")}</strong>
-              <small className="text-[11px] leading-[1.45] text-muted-foreground">
+              <small className="ui-description text-muted-foreground">
                 {t("UI_OpensATemporaryMonitorItStopsRunningWhenClosed")}
               </small>
             </div>
@@ -49,14 +50,14 @@ export function AdvancedPage() {
             >
               {t("UI_OpenMonitor")}
             </Button>
-          </div>
+          </SettingRow>
 
-          <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-6 px-[18px] py-2.5">
+          <SettingRow>
             <div className="grid min-w-0 gap-[3px]">
               <strong className="text-[13px] font-semibold">{t("UI_SpectrumTuning")}</strong>
               <small
                 id="spectrumTuningDescription"
-                className="text-[11px] leading-[1.45] text-muted-foreground"
+                className="ui-description text-muted-foreground"
               >
                 {tuningDescription}
               </small>
@@ -72,20 +73,20 @@ export function AdvancedPage() {
             >
               {t("UI_OpenTuning")}
             </Button>
-          </div>
+          </SettingRow>
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader className="border-b border-border">
+        <CardHeader divided>
           <CardTitle>{t("UI_DataMaintenance")}</CardTitle>
           <CardDescription>{t("UI_DataMaintenanceDescription")}</CardDescription>
         </CardHeader>
         <CardContent className="grid p-0">
-          <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-6 border-b border-border px-[18px] py-2.5">
+          <SettingRow>
             <div className="grid min-w-0 gap-[3px]">
               <strong className="text-[13px] font-semibold">{t("UI_LyricCoverCache")}</strong>
-              <small className="text-[11px] leading-[1.45] text-muted-foreground">
+              <small className="ui-description text-muted-foreground">
                 {t("UI_TheFirstMatchMayBeSlowerAfterClearingSaved")}
               </small>
             </div>
@@ -98,12 +99,12 @@ export function AdvancedPage() {
             >
               {t("UI_ClearCache")}
             </Button>
-          </div>
+          </SettingRow>
 
-          <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-6 px-[18px] py-2.5">
+          <SettingRow>
             <div className="grid min-w-0 gap-[3px]">
               <strong className="text-[13px] font-semibold">{t("UI_ResetAppSettings")}</strong>
-              <small className="text-[11px] leading-[1.45] text-muted-foreground">
+              <small className="ui-description text-muted-foreground">
                 {t("UI_SettingsWillResetAndApplyImmediatelyExistingSystemAudio")}
               </small>
             </div>
@@ -116,7 +117,7 @@ export function AdvancedPage() {
             >
               {t("UI_RestoreDefaults")}
             </Button>
-          </div>
+          </SettingRow>
         </CardContent>
       </Card>
     </div>

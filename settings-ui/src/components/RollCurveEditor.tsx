@@ -1,12 +1,14 @@
 import * as React from "react";
-import { Check, Copy, Play, RotateCcw } from "lucide-react";
-import { NumberStepper } from "@/components/NumberStepper";
+import { ChevronDown, Play, RotateCcw } from "lucide-react";
+import { AppLogo } from "@/components/AppLogo";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { t } from "@/lib/i18n";
 import type { LyricRollEasing } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import "./RollCurveEditor.css";
 
 export const DEFAULT_ROLL_EASING: LyricRollEasing = {
   x1: 0.22,
@@ -100,22 +102,6 @@ export function formatCssCubicBezier(easing: LyricRollEasing): string {
   return `cubic-bezier(${formatNumberCompact(n.x1)}, ${formatNumberCompact(n.y1)}, ${formatNumberCompact(n.x2)}, ${formatNumberCompact(n.y2)})`;
 }
 
-export function parseCssCubicBezier(raw: string): LyricRollEasing | null {
-  const trimmed = raw.trim();
-  const wrapped = /^cubic-bezier\(\s*([^)]+)\s*\)$/i.exec(trimmed);
-  const body = wrapped ? wrapped[1] : trimmed;
-  const parts = body.split(/[,\s]+/).filter(Boolean);
-  if (parts.length !== 4) return null;
-  const nums = parts.map((item) => Number(item));
-  if (nums.some((n) => !Number.isFinite(n))) return null;
-  return {
-    x1: clampUnit(nums[0], DEFAULT_ROLL_EASING.x1, 3),
-    y1: clampUnit(nums[1], DEFAULT_ROLL_EASING.y1, 3),
-    x2: clampUnit(nums[2], DEFAULT_ROLL_EASING.x2, 3),
-    y2: clampUnit(nums[3], DEFAULT_ROLL_EASING.y2, 3),
-  };
-}
-
 export function isSameRollEasing(a: LyricRollEasing, b: LyricRollEasing): boolean {
   return (
     Math.abs(a.x1 - b.x1) < 0.0005 &&
@@ -123,10 +109,6 @@ export function isSameRollEasing(a: LyricRollEasing, b: LyricRollEasing): boolea
     Math.abs(a.x2 - b.x2) < 0.0005 &&
     Math.abs(a.y2 - b.y2) < 0.0005
   );
-}
-
-export function matchRollCurvePreset(easing: LyricRollEasing): RollCurvePreset | null {
-  return ROLL_CURVE_PRESETS.find((preset) => isSameRollEasing(preset.easing, easing)) ?? null;
 }
 
 function sampleCubic(a: number, b: number, tVal: number): number {
@@ -164,47 +146,6 @@ function evaluateCubicBezierY(x: number, easing: LyricRollEasing): number {
   return Math.min(1, Math.max(0, sampleCubic(easing.y1, easing.y2, u)));
 }
 
-export function RollCurveSparkline({
-  easing,
-  className,
-}: {
-  easing: LyricRollEasing;
-  className?: string;
-}) {
-  const n = normalizeRollEasing(easing, 3);
-  const pad = 2.5;
-  const size = 15;
-  const x = (v: number) => pad + v * size;
-  const y = (v: number) => pad + (1 - v) * size;
-  const d = `M ${x(0)} ${y(0)} C ${x(n.x1)} ${y(n.y1)}, ${x(n.x2)} ${y(n.y2)}, ${x(1)} ${y(1)}`;
-
-  return (
-    <svg
-      viewBox="0 0 20 20"
-      aria-hidden="true"
-      className={cn("size-4 shrink-0 overflow-visible", className)}
-    >
-      <line
-        x1={x(0)}
-        y1={y(0)}
-        x2={x(1)}
-        y2={y(1)}
-        stroke="currentColor"
-        strokeOpacity="0.2"
-        strokeWidth="1"
-        strokeDasharray="2 2"
-      />
-      <path
-        d={d}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 interface RollCurveEditorProps {
   initialMode?: RollCurveMode;
   singleLineEasing: LyricRollEasing;
@@ -221,9 +162,110 @@ interface RollCurveEditorProps {
   onCommitDoubleDurationMs: (next: number) => void;
 }
 
-const VIEW_SIZE = 220;
-const PLOT_PAD = 22;
-const PLOT_SIZE = VIEW_SIZE - PLOT_PAD * 2;
+
+const MODE_LABELS: Record<RollCurveMode, string> = {
+  single: "UI_RollModeSingle",
+  double: "UI_RollModeDouble",
+  singleLine: "UI_RollModeSingleLine",
+};
+
+const PLOT_PAD = 14;
+const ANCHORS = [
+  { id: "p1", x: "x1", y: "y1", label: "UI_RollAnchorStart" },
+  { id: "p2", x: "x2", y: "y2", label: "UI_RollAnchorEnd" },
+] as const;
+
+function RollValue({
+  value, label, field, onCommit,
+}: {
+  value: number;
+  label: string;
+  field?: keyof LyricRollEasing;
+  onCommit: (value: number) => void;
+}) {
+  const [editing, setEditing] = React.useState<string | null>(null);
+  const cancelled = React.useRef(false);
+  const format = (v: number) => field ? v.toFixed(2) : String(v);
+  const normalize = (v: number) => field ? clampUnit(v, value, 3) : clampRollDurationMs(v, value);
+
+  return (
+    <input
+      type="text"
+      aria-label={label}
+      inputMode={field ? "decimal" : "numeric"}
+      data-roll-coord={field}
+      spellCheck={false}
+      value={editing ?? format(value)}
+      onFocus={(event) => {
+        cancelled.current = false;
+        setEditing(field && value !== Number(format(value)) ? String(value) : format(value));
+        event.currentTarget.select();
+      }}
+      onChange={(event) => setEditing(event.target.value)}
+      onBlur={(event) => {
+        const raw = event.currentTarget.value.trim();
+        setEditing(null);
+        if (cancelled.current || !raw || !Number.isFinite(Number(raw))) return;
+        const next = normalize(Number(raw));
+        if (next !== value) onCommit(next);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === "Escape") {
+          cancelled.current = event.key === "Escape";
+          event.currentTarget.blur();
+        } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+          event.preventDefault();
+          const step = field ? (event.shiftKey ? 0.05 : 0.01) : 20;
+          const delta = event.key === "ArrowUp" ? step : -step;
+          setEditing(format(normalize(Number(event.currentTarget.value) + delta)));
+        }
+      }}
+    />
+  );
+}
+
+function RollDuration({ value, onCommit }: { value: number; onCommit: (next: number) => void }) {
+  const [pending, setPending] = React.useState<number | null>(null);
+  const duration = pending ?? value;
+  const label = t("UI_RollAnimationDuration");
+
+  function finish() {
+    setPending(null);
+    if (duration !== value) onCommit(duration);
+  }
+
+  return (
+    <div className="roll-duration">
+      <div className="flex items-center justify-between text-xs font-semibold">
+        <label htmlFor="rollDuration">{label}</label>
+        <label className="roll-ms">
+          <RollValue value={duration} label={label + " (ms)"} onCommit={onCommit} />
+          <span>ms</span>
+        </label>
+      </div>
+      <input
+        type="range"
+        id="rollDuration"
+        min={MIN_ROLL_DURATION_MS}
+        max={MAX_ROLL_DURATION_MS}
+        step={1}
+        value={duration}
+        aria-valuetext={duration + " ms"}
+        style={{ "--roll-fill": ((duration - MIN_ROLL_DURATION_MS) * 100 /
+          (MAX_ROLL_DURATION_MS - MIN_ROLL_DURATION_MS)) + "%" } as React.CSSProperties}
+        onPointerDown={(event) => event.currentTarget.setPointerCapture?.(event.pointerId)}
+        onChange={(event) => setPending(event.currentTarget.valueAsNumber)}
+        onPointerUp={finish}
+        onPointerCancel={() => setPending(null)}
+        onKeyUp={finish}
+        onBlur={finish}
+      />
+      <div aria-hidden="true" className="flex justify-between text-[11px] leading-[14px] text-muted-foreground">
+        <span>{MIN_ROLL_DURATION_MS} ms</span><span>{MAX_ROLL_DURATION_MS} ms</span>
+      </div>
+    </div>
+  );
+}
 
 export function RollCurveEditor({
   initialMode = "single",
@@ -241,8 +283,25 @@ export function RollCurveEditor({
   onCommitDoubleDurationMs,
 }: RollCurveEditorProps) {
   const svgRef = React.useRef<SVGSVGElement | null>(null);
-  const uid = React.useId().replace(/:/g, "");
-  const [activeMode, setActiveMode] = React.useState<RollCurveMode>(initialMode);
+  const [open, setOpen] = React.useState(true);
+  const [plot, setPlot] = React.useState({ width: 900, height: 220 });
+
+  React.useLayoutEffect(() => {
+    const svg = svgRef.current;
+    if (!open || !svg) return;
+    const measure = () => {
+      const { width, height } = svg.getBoundingClientRect();
+      if (width > 2 * PLOT_PAD && height > 2 * PLOT_PAD) setPlot({ width, height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, [open]);
+
+  // The settings snapshot may arrive after this initially expanded editor mounts.
+  const [selectedMode, setSelectedMode] = React.useState<RollCurveMode | null>(null);
+  const activeMode = selectedMode ?? initialMode;
   const [hoveredHandle, setHoveredHandle] = React.useState<"p1" | "p2" | null>(null);
   const [focusedHandle, setFocusedHandle] = React.useState<"p1" | "p2" | null>(null);
 
@@ -306,32 +365,7 @@ export function RollCurveEditor({
     }
   }, [activePropEasing, dragging]);
 
-  const [coordDrafts, setCoordDrafts] = React.useState<Record<keyof LyricRollEasing, string>>({
-    x1: activePropEasing.x1.toFixed(2),
-    y1: activePropEasing.y1.toFixed(2),
-    x2: activePropEasing.x2.toFixed(2),
-    y2: activePropEasing.y2.toFixed(2),
-  });
-  const [editingCoord, setEditingCoord] = React.useState<keyof LyricRollEasing | null>(null);
-
-  React.useEffect(() => {
-    if (editingCoord) return;
-    setCoordDrafts({
-      x1: draft.x1.toFixed(2),
-      y1: draft.y1.toFixed(2),
-      x2: draft.x2.toFixed(2),
-      y2: draft.y2.toFixed(2),
-    });
-  }, [draft, editingCoord]);
-
   const cssString = React.useMemo(() => formatCssCubicBezier(draft), [draft]);
-  const [cssDraft, setCssDraft] = React.useState(cssString);
-  const [editingCss, setEditingCss] = React.useState(false);
-  const [copied, setCopied] = React.useState(false);
-
-  React.useEffect(() => {
-    if (!editingCss) setCssDraft(cssString);
-  }, [cssString, editingCss]);
 
   const previewPairs = [
     { line: t("UI_RollPreviewLine1"), trans: t("UI_RollPreviewTrans1") },
@@ -400,9 +434,7 @@ export function RollCurveEditor({
       setRolling(false);
       setPreviewProgress(null);
       setDragging(null);
-      setEditingCoord(null);
-      setEditingCss(false);
-      setActiveMode(nextMode);
+      setSelectedMode(nextMode);
       const nextEasing = easingsByMode[nextMode];
       const nextDur = durationsByMode[nextMode];
       setDraft(nextEasing);
@@ -427,11 +459,12 @@ export function RollCurveEditor({
     const svg = svgRef.current;
     if (!svg) return null;
     const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return null;
-    const svgX = ((clientX - rect.left) / rect.width) * VIEW_SIZE;
-    const svgY = ((clientY - rect.top) / rect.height) * VIEW_SIZE;
-    const u = clampUnit((svgX - PLOT_PAD) / PLOT_SIZE, 0, 2);
-    const v = clampUnit(1 - (svgY - PLOT_PAD) / PLOT_SIZE, 0, 2);
+
+    const width = rect.width - 2 * PLOT_PAD;
+    const height = rect.height - 2 * PLOT_PAD;
+    if (width <= 0 || height <= 0) return null;
+    const u = clampUnit((clientX - rect.left - PLOT_PAD) / width, 0);
+    const v = clampUnit(1 - (clientY - rect.top - PLOT_PAD) / height, 0);
     return { u, v };
   }, []);
 
@@ -439,6 +472,7 @@ export function RollCurveEditor({
     handle: "p1" | "p2",
     event: React.PointerEvent<SVGGElement>
   ) => {
+    event.currentTarget.focus({ preventScroll: true });
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     setDragging(handle);
@@ -499,82 +533,14 @@ export function RollCurveEditor({
     applyAndCommitEasing(next, true);
   };
 
-  const commitCoordInput = (field: keyof LyricRollEasing) => {
-    setEditingCoord(null);
-    const parsed = Number(coordDrafts[field]);
-    if (!Number.isFinite(parsed)) {
-      setCoordDrafts((prev) => ({ ...prev, [field]: draft[field].toFixed(2) }));
-      return;
-    }
-    const clamped = clampUnit(parsed, draft[field], 3);
-    const next = { ...draftRef.current, [field]: clamped };
-    applyAndCommitEasing(next, true);
-  };
 
-  const commitCssInput = () => {
-    setEditingCss(false);
-    const parsed = parseCssCubicBezier(cssDraft);
-    if (!parsed) {
-      setCssDraft(cssString);
-      return;
-    }
-    applyAndCommitEasing(parsed, true);
-  };
-
-  const handleCopyCss = async () => {
-    try {
-      await navigator.clipboard?.writeText(cssString);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard may be unavailable in test/restricted contexts.
-    }
-  };
-
-  const toSvgX = (u: number) => PLOT_PAD + u * PLOT_SIZE;
-  const toSvgY = (v: number) => PLOT_PAD + (1 - v) * PLOT_SIZE;
+  // Map both the live and reference paths through the same rectangular plot.
+  const toSvgX = (u: number) => PLOT_PAD + u * (plot.width - 2 * PLOT_PAD);
+  const toSvgY = (v: number) => PLOT_PAD + (1 - v) * (plot.height - 2 * PLOT_PAD);
   const buildPath = (e: LyricRollEasing) =>
     `M ${toSvgX(0)} ${toSvgY(0)} C ${toSvgX(e.x1)} ${toSvgY(e.y1)}, ${toSvgX(e.x2)} ${toSvgY(e.y2)}, ${toSvgX(1)} ${toSvgY(1)}`;
 
-  const p0x = toSvgX(0);
-  const p0y = toSvgY(0);
-  const p3x = toSvgX(1);
-  const p3y = toSvgY(1);
-  const p1x = toSvgX(draft.x1);
-  const p1y = toSvgY(draft.y1);
-  const p2x = toSvgX(draft.x2);
-  const p2y = toSvgY(draft.y2);
-
-  const activeCurvePath = buildPath(draft);
   const inactiveModes = ROLL_MODE_ORDER.filter((mode) => mode !== activeMode);
-
-  const p1Engaged = dragging === "p1" || hoveredHandle === "p1" || focusedHandle === "p1";
-  const p2Engaged = dragging === "p2" || hoveredHandle === "p2" || focusedHandle === "p2";
-  const dragPoint =
-    dragging === "p1"
-      ? { x: p1x, y: p1y, u: draft.x1, v: draft.y1 }
-      : dragging === "p2"
-        ? { x: p2x, y: p2y, u: draft.x2, v: draft.y2 }
-        : null;
-
-  const badgeLayout = dragPoint
-    ? (() => {
-        const w = 64;
-        const h = 18;
-        const flipLeft = dragPoint.u > 0.62;
-        const flipDown = dragPoint.v > 0.84;
-        const bx = flipLeft ? dragPoint.x - w - 10 : dragPoint.x + 10;
-        const by = flipDown ? dragPoint.y + 10 : dragPoint.y - h - 10;
-        return {
-          x: Math.min(VIEW_SIZE - w - 4, Math.max(4, bx)),
-          y: Math.min(VIEW_SIZE - h - 4, Math.max(4, by)),
-          w,
-          h,
-          text: `${dragPoint.u.toFixed(2)}, ${dragPoint.v.toFixed(2)}`,
-        };
-      })()
-    : null;
-
   const presetsForMode = React.useMemo(
     () =>
       ROLL_CURVE_PRESETS.map((preset) =>
@@ -599,825 +565,325 @@ export function RollCurveEditor({
   const pair1 = previewPairs[(lineIndex + 1) % previewPairs.length];
   const pair2 = previewPairs[(lineIndex + 2) % previewPairs.length];
 
-  const shadowFilterId = `roll-handle-shadow-${uid}`;
-  const arm1GradId = `roll-arm-p1-${uid}`;
-  const arm2GradId = `roll-arm-p2-${uid}`;
+
+  const columns = plot.width > 680 ? 12 : 8;
+  const modeOptions = ROLL_MODE_ORDER.map((mode) => ({
+    value: mode,
+    label: t(MODE_LABELS[mode]),
+    dataAttributes: { "data-roll-mode": mode },
+  }));
 
   return (
-    <div id="rollCurveEditor" className="grid grid-cols-1 gap-4 md:grid-cols-[248px_minmax(0,1fr)]">
-      {/* Left column: 3-mode switcher + minimalist monochrome interactive SVG canvas */}
-      <div className="flex flex-col gap-2">
-        <SegmentedControl
-          size="sm"
-          trackVariant="seg"
-          thumbSurface="active"
-          ariaLabel={t("UI_RollModeSwitchAria")}
-          value={activeMode}
-          onValueChange={(value) => handleModeChange(value as RollCurveMode)}
-          className="grid w-full grid-cols-3"
-          itemClassName="px-1.5 text-[11px]"
-          options={[
-            {
-              value: "single",
-              label: t("UI_RollModeSingle"),
-              dataAttributes: { "data-roll-mode": "single" },
-            },
-            {
-              value: "double",
-              label: t("UI_RollModeDouble"),
-              dataAttributes: { "data-roll-mode": "double" },
-            },
-            {
-              value: "singleLine",
-              label: t("UI_RollModeSingleLine"),
-              dataAttributes: { "data-roll-mode": "singleLine" },
-            },
-          ]}
-        />
-
-        <div className="relative overflow-hidden rounded-[var(--radius-sm)] border border-border bg-background p-1">
-          <svg
-            ref={svgRef}
-            data-roll-curve-canvas=""
-            viewBox={`0 0 ${VIEW_SIZE} ${VIEW_SIZE}`}
-            className="block aspect-square w-full touch-none select-none"
-          >
-            <defs>
-              <filter id={shadowFilterId} x="-50%" y="-50%" width="200%" height="200%">
-                <feDropShadow
-                  dx="0"
-                  dy="1"
-                  stdDeviation="1.6"
-                  floodColor="#000000"
-                  floodOpacity="0.32"
-                />
-              </filter>
-
-              <linearGradient
-                id={arm1GradId}
-                gradientUnits="userSpaceOnUse"
-                x1={p0x}
-                y1={p0y}
-                x2={p1x}
-                y2={p1y}
-              >
-                <stop
-                  offset="0%"
-                  stopColor="var(--foreground)"
-                  stopOpacity={p1Engaged ? 0.2 : 0.1}
-                />
-                <stop
-                  offset="100%"
-                  stopColor="var(--foreground)"
-                  stopOpacity={p1Engaged ? 0.85 : 0.48}
-                />
-              </linearGradient>
-
-              <linearGradient
-                id={arm2GradId}
-                gradientUnits="userSpaceOnUse"
-                x1={p3x}
-                y1={p3y}
-                x2={p2x}
-                y2={p2y}
-              >
-                <stop
-                  offset="0%"
-                  stopColor="var(--foreground)"
-                  stopOpacity={p2Engaged ? 0.2 : 0.1}
-                />
-                <stop
-                  offset="100%"
-                  stopColor="var(--foreground)"
-                  stopOpacity={p2Engaged ? 0.85 : 0.48}
-                />
-              </linearGradient>
-            </defs>
-
-            {/* Plot frame */}
-            <rect
-              x={PLOT_PAD}
-              y={PLOT_PAD}
-              width={PLOT_SIZE}
-              height={PLOT_SIZE}
-              rx={4}
-              fill="var(--card)"
-              fillOpacity="0.45"
-              stroke="var(--border)"
-              strokeWidth="1"
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <Card className="roll-card">
+        <div className="roll-header">
+          <CollapsibleTrigger asChild>
+            <button id="rollAnimationToggleButton" type="button" className="roll-heading">
+              <span className="block text-sm leading-snug font-bold">{t("UI_RollAnimationTitle")}</span>
+              <span className="ui-description mt-0.5 block text-muted-foreground">
+                {t("UI_RollAnimationDescription")}
+              </span>
+              <ChevronDown aria-hidden className="roll-chevron size-4 text-muted-foreground" />
+            </button>
+          </CollapsibleTrigger>
+          {open ? (
+            <SegmentedControl
+              size="sm"
+              trackVariant="seg"
+              thumbSurface="active"
+              ariaLabel={t("UI_RollModeSwitchAria")}
+              value={activeMode}
+              onValueChange={(mode) => handleModeChange(mode as RollCurveMode)}
+              className="roll-modes grid grid-cols-3"
+              itemClassName="px-1.5 text-[11px]"
+              options={modeOptions}
             />
-
-            {/* 4x4 subtle grid */}
-            {[0.25, 0.5, 0.75].map((tick) => (
-              <React.Fragment key={tick}>
-                <line
-                  x1={toSvgX(tick)}
-                  y1={PLOT_PAD}
-                  x2={toSvgX(tick)}
-                  y2={PLOT_PAD + PLOT_SIZE}
-                  stroke="var(--border)"
-                  strokeOpacity="0.55"
-                  strokeWidth="1"
-                  strokeDasharray="2 3"
-                />
-                <line
-                  x1={PLOT_PAD}
-                  y1={toSvgY(tick)}
-                  x2={PLOT_PAD + PLOT_SIZE}
-                  y2={toSvgY(tick)}
-                  stroke="var(--border)"
-                  strokeOpacity="0.55"
-                  strokeWidth="1"
-                  strokeDasharray="2 3"
-                />
-              </React.Fragment>
-            ))}
-
-            {/* Linear diagonal reference */}
-            <line
-              x1={p0x}
-              y1={p0y}
-              x2={p3x}
-              y2={p3y}
-              stroke="var(--muted-foreground)"
-              strokeOpacity="0.18"
-              strokeWidth="1"
-              strokeDasharray="3 4"
-            />
-
-            {/* Inactive reference curves (muted monochrome dashed; click to switch) */}
-            {inactiveModes.map((mode) => {
-              const pathD = buildPath(easingsByMode[mode]);
-              return (
-                <g
-                  key={mode}
-                  data-roll-curve-inactive={mode}
-                  className="cursor-pointer"
-                  onClick={() => handleModeChange(mode)}
-                >
-                  <path d={pathD} fill="none" stroke="transparent" strokeWidth="14" />
-                  <path
-                    d={pathD}
-                    fill="none"
-                    stroke="var(--muted-foreground)"
-                    strokeOpacity="0.28"
-                    strokeWidth="1.4"
-                    strokeDasharray="3.5 3.5"
-                    strokeLinecap="round"
-                  />
-                </g>
-              );
-            })}
-
-            {/* Orthogonal projection guides while dragging an anchor */}
-            {dragPoint && (
-              <g pointerEvents="none">
-                <line
-                  x1={dragPoint.x}
-                  y1={dragPoint.y}
-                  x2={dragPoint.x}
-                  y2={PLOT_PAD + PLOT_SIZE}
-                  stroke="var(--muted-foreground)"
-                  strokeOpacity="0.38"
-                  strokeWidth="1"
-                  strokeDasharray="2 2.5"
-                />
-                <line
-                  x1={PLOT_PAD}
-                  y1={dragPoint.y}
-                  x2={dragPoint.x}
-                  y2={dragPoint.y}
-                  stroke="var(--muted-foreground)"
-                  strokeOpacity="0.38"
-                  strokeWidth="1"
-                  strokeDasharray="2 2.5"
-                />
-                <circle
-                  cx={dragPoint.x}
-                  cy={PLOT_PAD + PLOT_SIZE}
-                  r={2}
-                  fill="var(--foreground)"
-                  fillOpacity="0.55"
-                />
-                <circle
-                  cx={PLOT_PAD}
-                  cy={dragPoint.y}
-                  r={2}
-                  fill="var(--foreground)"
-                  fillOpacity="0.55"
-                />
-              </g>
-            )}
-
-            {/* Monochrome gradient control arms (fine dashed at rest, solid when hovered/dragged) */}
-            <line
-              x1={p0x}
-              y1={p0y}
-              x2={p1x}
-              y2={p1y}
-              stroke={`url(#${arm1GradId})`}
-              strokeWidth={p1Engaged ? 1.6 : 1.25}
-              strokeDasharray={p1Engaged ? undefined : "3 2.5"}
-              strokeLinecap="round"
-              pointerEvents="none"
-            />
-            <line
-              x1={p3x}
-              y1={p3y}
-              x2={p2x}
-              y2={p2y}
-              stroke={`url(#${arm2GradId})`}
-              strokeWidth={p2Engaged ? 1.6 : 1.25}
-              strokeDasharray={p2Engaged ? undefined : "3 2.5"}
-              strokeLinecap="round"
-              pointerEvents="none"
-            />
-
-            {/* Highlighted active curve */}
-            <path
-              data-roll-curve-path=""
-              data-roll-curve-active={activeMode}
-              d={activeCurvePath}
-              fill="none"
-              stroke="var(--foreground)"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-            />
-
-            {/* Replay progress indicator */}
-            {progressDot && (
-              <g pointerEvents="none">
-                <line
-                  x1={progressDot.x}
-                  y1={PLOT_PAD + PLOT_SIZE}
-                  x2={progressDot.x}
-                  y2={progressDot.y}
-                  stroke="var(--foreground)"
-                  strokeOpacity="0.22"
-                  strokeWidth="1"
-                  strokeDasharray="2 2"
-                />
-                <circle
-                  cx={progressDot.x}
-                  cy={progressDot.y}
-                  r={4.25}
-                  fill="var(--foreground)"
-                  stroke="var(--background)"
-                  strokeWidth="1.75"
-                />
-              </g>
-            )}
-
-            {/* Crisp hollow endpoint vertices (0,0) & (1,1) */}
-            <circle
-              cx={p0x}
-              cy={p0y}
-              r={3.25}
-              fill="var(--background)"
-              stroke="var(--foreground)"
-              strokeOpacity="0.6"
-              strokeWidth="1.5"
-              pointerEvents="none"
-            />
-            <circle
-              cx={p3x}
-              cy={p3y}
-              r={3.25}
-              fill="var(--background)"
-              stroke="var(--foreground)"
-              strokeOpacity="0.6"
-              strokeWidth="1.5"
-              pointerEvents="none"
-            />
-
-            {/* Draggable Anchor P1 (Minimalist Monochrome Hollow Precision Ring) */}
-            <g
-              role="slider"
-              tabIndex={0}
-              data-roll-anchor="p1"
-              aria-label={t("UI_RollAnchorStart")}
-              aria-valuetext={`${draft.x1.toFixed(2)}, ${draft.y1.toFixed(2)}`}
-              className="cursor-grab outline-none active:cursor-grabbing"
-              onMouseEnter={() => setHoveredHandle("p1")}
-              onMouseLeave={() => setHoveredHandle((prev) => (prev === "p1" ? null : prev))}
-              onFocus={() => setFocusedHandle("p1")}
-              onBlur={() => setFocusedHandle((prev) => (prev === "p1" ? null : prev))}
-              onPointerDown={(event) => handleAnchorPointerDown("p1", event)}
-              onPointerMove={(event) => handleAnchorPointerMove("p1", event)}
-              onPointerUp={(event) => handleAnchorPointerUp("p1", event)}
-              onPointerCancel={(event) => handleAnchorPointerUp("p1", event)}
-              onKeyDown={(event) => handleAnchorKeyDown("p1", event)}
-            >
-              <circle cx={p1x} cy={p1y} r={16} fill="transparent" />
-              {p1Engaged && (
-                <circle
-                  cx={p1x}
-                  cy={p1y}
-                  r={dragging === "p1" ? 13 : 11}
-                  fill="var(--foreground)"
-                  fillOpacity={dragging === "p1" ? 0.14 : 0.08}
-                />
-              )}
-              {focusedHandle === "p1" && (
-                <circle
-                  cx={p1x}
-                  cy={p1y}
-                  r={10}
-                  fill="none"
-                  stroke="var(--ring)"
-                  strokeWidth="1.25"
-                  strokeDasharray="2.5 2"
-                />
-              )}
-              <circle
-                cx={p1x}
-                cy={p1y}
-                r={p1Engaged ? 7.8 : 6.8}
-                fill="none"
-                stroke="var(--background)"
-                strokeWidth="1.5"
-                pointerEvents="none"
-              />
-              <circle
-                cx={p1x}
-                cy={p1y}
-                r={p1Engaged ? 6.25 : 5.25}
-                fill="var(--background)"
-                stroke="var(--foreground)"
-                strokeWidth="2.25"
-                filter={`url(#${shadowFilterId})`}
-              />
-            </g>
-
-            {/* Draggable Anchor P2 (Minimalist Monochrome Hollow Precision Ring) */}
-            <g
-              role="slider"
-              tabIndex={0}
-              data-roll-anchor="p2"
-              aria-label={t("UI_RollAnchorEnd")}
-              aria-valuetext={`${draft.x2.toFixed(2)}, ${draft.y2.toFixed(2)}`}
-              className="cursor-grab outline-none active:cursor-grabbing"
-              onMouseEnter={() => setHoveredHandle("p2")}
-              onMouseLeave={() => setHoveredHandle((prev) => (prev === "p2" ? null : prev))}
-              onFocus={() => setFocusedHandle("p2")}
-              onBlur={() => setFocusedHandle((prev) => (prev === "p2" ? null : prev))}
-              onPointerDown={(event) => handleAnchorPointerDown("p2", event)}
-              onPointerMove={(event) => handleAnchorPointerMove("p2", event)}
-              onPointerUp={(event) => handleAnchorPointerUp("p2", event)}
-              onPointerCancel={(event) => handleAnchorPointerUp("p2", event)}
-              onKeyDown={(event) => handleAnchorKeyDown("p2", event)}
-            >
-              <circle cx={p2x} cy={p2y} r={16} fill="transparent" />
-              {p2Engaged && (
-                <circle
-                  cx={p2x}
-                  cy={p2y}
-                  r={dragging === "p2" ? 13 : 11}
-                  fill="var(--foreground)"
-                  fillOpacity={dragging === "p2" ? 0.14 : 0.08}
-                />
-              )}
-              {focusedHandle === "p2" && (
-                <circle
-                  cx={p2x}
-                  cy={p2y}
-                  r={10}
-                  fill="none"
-                  stroke="var(--ring)"
-                  strokeWidth="1.25"
-                  strokeDasharray="2.5 2"
-                />
-              )}
-              <circle
-                cx={p2x}
-                cy={p2y}
-                r={p2Engaged ? 7.8 : 6.8}
-                fill="none"
-                stroke="var(--background)"
-                strokeWidth="1.5"
-                pointerEvents="none"
-              />
-              <circle
-                cx={p2x}
-                cy={p2y}
-                r={p2Engaged ? 6.25 : 5.25}
-                fill="var(--background)"
-                stroke="var(--foreground)"
-                strokeWidth="2.25"
-                filter={`url(#${shadowFilterId})`}
-              />
-            </g>
-
-            {/* Floating coordinate pill next to dragged handle */}
-            {badgeLayout && (
-              <g pointerEvents="none">
-                <rect
-                  x={badgeLayout.x}
-                  y={badgeLayout.y}
-                  width={badgeLayout.w}
-                  height={badgeLayout.h}
-                  rx={4}
-                  fill="var(--popover)"
-                  stroke="var(--border)"
-                  strokeWidth="1"
-                  filter={`url(#${shadowFilterId})`}
-                />
-                <text
-                  x={badgeLayout.x + badgeLayout.w / 2}
-                  y={badgeLayout.y + badgeLayout.h / 2 + 3.2}
-                  textAnchor="middle"
-                  fontSize="9.5"
-                  fontWeight="600"
-                  fill="var(--foreground)"
-                  fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                >
-                  {badgeLayout.text}
-                </text>
-              </g>
-            )}
-
-            {/* Subtle corner labels */}
-            <text
-              x={PLOT_PAD}
-              y={VIEW_SIZE - 6}
-              fontSize="9.5"
-              fill="var(--muted-foreground)"
-              fillOpacity="0.65"
-              fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-            >
-              0,0
-            </text>
-            <text
-              x={PLOT_PAD + PLOT_SIZE}
-              y={PLOT_PAD - 7}
-              textAnchor="end"
-              fontSize="9.5"
-              fill="var(--muted-foreground)"
-              fillOpacity="0.65"
-              fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-            >
-              1,1
-            </text>
-          </svg>
-        </div>
-
-        <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-muted-foreground">
-          {dragging ? (
-            <span className="font-mono text-foreground tabular-nums">
-              {dragging === "p1"
-                ? `P1 (${draft.x1.toFixed(2)}, ${draft.y1.toFixed(2)})`
-                : `P2 (${draft.x2.toFixed(2)}, ${draft.y2.toFixed(2)})`}
-            </span>
           ) : (
-            <span>{t("UI_RollCurveCanvasHint")}</span>
+            <div data-roll-summary="" className="roll-summary">
+              {modeOptions.map(({ value, label }) => (
+                <span key={value}>{label} <span className="font-mono">{durationsByMode[value]}ms</span></span>
+              ))}
+            </div>
           )}
         </div>
-      </div>
+        <CollapsibleContent>
+          <Separator />
+          <CardContent id="rollCurveEditor" className="grid gap-3.5 px-[18px] py-4">
+            <div className="roll-listen">
+              <div className="flex min-w-0 flex-1 items-center gap-3 px-3.5">
+                <AppLogo className="size-[38px]" />
+                <div
+                  data-roll-preview-viewport={activeMode}
+                  className="relative h-[40px] min-w-0 flex-1 overflow-hidden"
+                  style={
+                    rolling
+                      ? (() => {
+                          const mask =
+                            activeMode === "singleLine"
+                              ? "linear-gradient(to bottom, transparent 0, transparent 5px, #000 9px, #000 31px, transparent 35px, transparent 100%)"
+                              : "linear-gradient(to bottom, transparent 0, transparent 0.5px, #000 3px, #000 36px, transparent 38.5px, transparent 100%)";
+                          return {
+                            WebkitMaskImage: mask,
+                            maskImage: mask,
+                          };
+                        })()
+                      : undefined
+                  }
+                >
+                  {activeMode === "singleLine" ? (
+                    <div
+                      data-roll-preview-track="singleLine"
+                      className="flex flex-col pt-[9px]"
+                      style={{
+                        transform: rolling ? "translateY(-24px)" : "translateY(0px)",
+                        transition: rolling
+                          ? `transform ${activeDuration}ms ${cssString}`
+                          : "none",
+                      }}
+                    >
+                      <span
+                        className="block h-[22px] truncate text-[15px] leading-[22px] font-bold text-foreground"
+                        style={{
+                          opacity: rolling ? 0 : 0.95,
+                          transition: rolling ? `opacity ${activeDuration}ms ease-out` : "none",
+                        }}
+                      >
+                        {pair0.line}
+                      </span>
+                      <span
+                        className="mt-[2px] block h-[22px] truncate text-[15px] leading-[22px] font-bold text-foreground"
+                        style={{
+                          opacity: rolling ? 0.95 : 0,
+                          transition: rolling ? `opacity ${activeDuration}ms ease-out` : "none",
+                        }}
+                      >
+                        {pair1.line}
+                      </span>
+                    </div>
+                  ) : activeMode === "single" ? (
+                    <div
+                      data-roll-preview-track="single"
+                      className="flex flex-col pt-[2px]"
+                      style={{
+                        transform: rolling ? "translateY(-19px)" : "translateY(0px)",
+                        transition: rolling
+                          ? `transform ${activeDuration}ms ${cssString}`
+                          : "none",
+                      }}
+                    >
+                      <span
+                        className="block h-[16px] truncate text-[13px] leading-[16px] font-bold text-foreground"
+                        style={{
+                          opacity: rolling ? 0 : 0.95,
+                          transition: rolling ? `opacity ${activeDuration}ms ease-out` : "none",
+                        }}
+                      >
+                        {pair0.line}
+                      </span>
+                      <span
+                        className="mt-[3px] block h-[16px] origin-left truncate text-[13px] leading-[16px] font-bold text-foreground"
+                        style={{
+                          opacity: rolling ? 0.95 : 0.6,
+                          transform: rolling ? "scale(1)" : "scale(0.92)",
+                          transition: rolling
+                            ? `opacity ${activeDuration}ms ease-out, transform ${activeDuration}ms ${cssString}`
+                            : "none",
+                        }}
+                      >
+                        {pair1.line}
+                      </span>
+                      <span
+                        className="mt-[3px] block h-[16px] origin-left truncate text-[13px] leading-[16px] font-bold text-foreground"
+                        style={{
+                          opacity: rolling ? 0.6 : 0,
+                          transform: "scale(0.92)",
+                          transition: rolling ? `opacity ${activeDuration}ms ease-out` : "none",
+                        }}
+                      >
+                        {pair2.line}
+                      </span>
+                    </div>
+                  ) : (
+                    <div
+                      data-roll-preview-track="double"
+                      className="flex flex-col pt-[2px]"
+                      style={{
+                        transform: rolling ? "translateY(-38px)" : "translateY(0px)",
+                        transition: rolling
+                          ? `transform ${activeDuration}ms ${cssString}`
+                          : "none",
+                      }}
+                    >
+                      <span className="block h-[16px] truncate text-[13px] leading-[16px] font-bold text-foreground opacity-95">
+                        {pair0.line}
+                      </span>
+                      <span className="mt-[3px] block h-[16px] truncate text-[11px] leading-[16px] font-medium text-foreground/70">
+                        {pair0.trans}
+                      </span>
+                      <span className="mt-[3px] block h-[16px] truncate text-[13px] leading-[16px] font-bold text-foreground opacity-95">
+                        {pair1.line}
+                      </span>
+                      <span className="mt-[3px] block h-[16px] truncate text-[11px] leading-[16px] font-medium text-foreground/70">
+                        {pair1.trans}
+                      </span>
+                    </div>
+                  )}
+                </div>
 
-      {/* Right column: Preview, Presets, Anchor Inputs, Duration & CSS string */}
-      <div className="flex min-w-0 flex-col justify-between gap-3">
-        {/* Mini Live Roll Preview (matches selected Single-line / 2-line Step / 2-line Pair mode) */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-foreground">
-              {t("UI_RollCurvePreview")}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <Button
+              </div>
+              <button
                 type="button"
-                variant="secondary"
-                size="sm"
                 data-roll-replay=""
-                className="h-7 gap-1.5 rounded-[var(--radius-sm)] border border-input px-2.5 text-xs font-semibold"
+                aria-label={t("UI_RollCurveReplay")}
+                title={t("UI_RollCurveReplay")}
                 onClick={() => triggerReplay()}
               >
-                <Play className="size-3 fill-current" />
-                <span>{t("UI_RollCurveReplay")}</span>
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-roll-reset=""
-                disabled={isDefault}
-                className="h-7 gap-1 rounded-[var(--radius-sm)] px-2 text-xs text-muted-foreground hover:text-foreground"
-                onClick={() => {
-                  applyAndCommitEasing(activeDefaultEasing, false);
-                  commitActiveDuration(activeDefaultDuration);
-                  triggerReplay(activeDefaultDuration);
-                }}
-              >
-                <RotateCcw className="size-3" />
-                <span>{t("UI_RollCurveReset")}</span>
-              </Button>
+                <Play size={18} strokeWidth={1.5} className="fill-current" />
+              </button>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 rounded-[var(--radius-sm)] border border-border bg-preview-bg px-2.5 py-1.5">
-            <span
-              aria-hidden="true"
-              className="grid size-[34px] shrink-0 place-items-center rounded-[6px] border border-input bg-secondary text-[11px] font-bold tracking-[0.02em] text-foreground"
-            >
-              TL
-            </span>
-            <div
-              data-roll-preview-viewport={activeMode}
-              className="relative h-[40px] min-w-0 flex-1 overflow-hidden"
-              style={
-                rolling
-                  ? (() => {
-                      const mask =
-                        activeMode === "singleLine"
-                          ? "linear-gradient(to bottom, transparent 0, transparent 5px, #000 9px, #000 31px, transparent 35px, transparent 100%)"
-                          : "linear-gradient(to bottom, transparent 0, transparent 0.5px, #000 3px, #000 36px, transparent 38.5px, transparent 100%)";
-                      return {
-                        WebkitMaskImage: mask,
-                        maskImage: mask,
-                      };
-                    })()
-                  : undefined
-              }
-            >
-              {activeMode === "singleLine" ? (
-                <div
-                  data-roll-preview-track="singleLine"
-                  className="flex flex-col pt-[9px]"
-                  style={{
-                    transform: rolling ? "translateY(-24px)" : "translateY(0px)",
-                    transition: rolling
-                      ? `transform ${activeDuration}ms ${cssString}`
-                      : "none",
+            <div className="roll-plot">
+              <div className="flex items-center justify-between">
+                <Select
+                  value={activePreset?.id ?? "custom"}
+                  onValueChange={(id) => {
+                    const preset = presetsForMode.find((item) => item.id === id);
+                    if (preset) applyAndCommitEasing(preset.easing);
                   }}
                 >
-                  <span
-                    className="block h-[22px] truncate text-[15px] leading-[22px] font-bold text-foreground"
-                    style={{
-                      opacity: rolling ? 0 : 0.95,
-                      transition: rolling ? `opacity ${activeDuration}ms ease-out` : "none",
-                    }}
+                  <SelectTrigger
+                    aria-label={t("UI_RollCurvePresets")}
+                    size="sm"
+                    className="w-auto gap-2 border-none bg-transparent px-2 text-xs font-semibold shadow-none hover:bg-nav-hover data-[size=sm]:h-7"
                   >
-                    {pair0.line}
-                  </span>
-                  <span
-                    className="mt-[2px] block h-[22px] truncate text-[15px] leading-[22px] font-bold text-foreground"
-                    style={{
-                      opacity: rolling ? 0.95 : 0,
-                      transition: rolling ? `opacity ${activeDuration}ms ease-out` : "none",
-                    }}
-                  >
-                    {pair1.line}
-                  </span>
-                </div>
-              ) : activeMode === "single" ? (
-                <div
-                  data-roll-preview-track="single"
-                  className="flex flex-col pt-[3px]"
-                  style={{
-                    transform: rolling ? "translateY(-17px)" : "translateY(0px)",
-                    transition: rolling
-                      ? `transform ${activeDuration}ms ${cssString}`
-                      : "none",
-                  }}
-                >
-                  <span
-                    className="block h-[16px] truncate text-xs leading-[16px] font-bold text-foreground"
-                    style={{
-                      opacity: rolling ? 0 : 0.95,
-                      transition: rolling ? `opacity ${activeDuration}ms ease-out` : "none",
-                    }}
-                  >
-                    {pair0.line}
-                  </span>
-                  <span
-                    className="mt-[1px] block h-[16px] origin-left truncate text-xs leading-[16px] font-bold text-foreground"
-                    style={{
-                      opacity: rolling ? 0.95 : 0.6,
-                      transform: rolling ? "scale(1)" : "scale(0.92)",
-                      transition: rolling
-                        ? `opacity ${activeDuration}ms ease-out, transform ${activeDuration}ms ${cssString}`
-                        : "none",
-                    }}
-                  >
-                    {pair1.line}
-                  </span>
-                  <span
-                    className="mt-[1px] block h-[16px] origin-left truncate text-xs leading-[16px] font-bold text-foreground"
-                    style={{
-                      opacity: rolling ? 0.6 : 0,
-                      transform: "scale(0.92)",
-                      transition: rolling ? `opacity ${activeDuration}ms ease-out` : "none",
-                    }}
-                  >
-                    {pair2.line}
-                  </span>
-                </div>
-              ) : (
-                <div
-                  data-roll-preview-track="double"
-                  className="flex flex-col pt-[3px]"
-                  style={{
-                    transform: rolling ? "translateY(-34px)" : "translateY(0px)",
-                    transition: rolling
-                      ? `transform ${activeDuration}ms ${cssString}`
-                      : "none",
-                  }}
-                >
-                  <span className="block h-[16px] truncate text-xs leading-[16px] font-bold text-foreground opacity-95">
-                    {pair0.line}
-                  </span>
-                  <span className="mt-[1px] block h-[16px] truncate text-[11px] leading-[16px] font-medium text-foreground/70">
-                    {pair0.trans}
-                  </span>
-                  <span className="mt-[1px] block h-[16px] truncate text-xs leading-[16px] font-bold text-foreground opacity-95">
-                    {pair1.line}
-                  </span>
-                  <span className="mt-[1px] block h-[16px] truncate text-[11px] leading-[16px] font-medium text-foreground/70">
-                    {pair1.trans}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Presets */}
-        <div className="space-y-1.5">
-          <span className="block text-xs font-semibold text-foreground">
-            {t("UI_RollCurvePresets")}
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {presetsForMode.map((preset) => {
-              const selected = activePreset?.id === preset.id;
-              return (
+                    <SelectValue>{t(activePreset?.labelKey ?? "UI_RollPresetCustom")}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent align="start">
+                    {presetsForMode.map((preset) => (
+                      <SelectItem key={preset.id} value={preset.id} data-roll-preset={preset.id}>
+                        {t(preset.labelKey)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <button
-                  key={preset.id}
                   type="button"
-                  data-roll-preset={preset.id}
-                  aria-pressed={selected}
-                  onClick={() => applyAndCommitEasing(preset.easing, true)}
-                  className={cn(
-                    "inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    selected
-                      ? "border-ring bg-seg-active font-semibold text-foreground shadow-xs"
-                      : "border-border bg-background text-muted-foreground hover:border-input hover:bg-nav-hover hover:text-foreground"
-                  )}
+                  className="grid size-7 place-items-center rounded-md text-muted-foreground enabled:hover:bg-nav-hover enabled:hover:text-foreground disabled:opacity-45"
+                  data-roll-reset=""
+                  disabled={isDefault}
+                  aria-label={t("UI_RollCurveReset")}
+                  title={t("UI_RollCurveReset")}
+                  onClick={() => {
+                    applyAndCommitEasing(activeDefaultEasing, false);
+                    commitActiveDuration(activeDefaultDuration);
+                    triggerReplay(activeDefaultDuration);
+                  }}
                 >
-                  <RollCurveSparkline easing={preset.easing} className="size-3.5" />
-                  <span>{t(preset.labelKey)}</span>
+                  <RotateCcw size={15} />
                 </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Anchor Coordinate Inputs (unified hollow monochrome rings matching canvas handles) */}
-        <div className="space-y-1.5">
-          <span className="block text-xs font-semibold text-foreground">
-            {t("UI_RollAnchorPoints")}
-          </span>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {(
-              [
-                {
-                  id: "p1",
-                  titleKey: "UI_RollAnchorStart",
-                  fields: [
-                    { key: "x1" as const, label: "X1" },
-                    { key: "y1" as const, label: "Y1" },
-                  ],
-                },
-                {
-                  id: "p2",
-                  titleKey: "UI_RollAnchorEnd",
-                  fields: [
-                    { key: "x2" as const, label: "X2" },
-                    { key: "y2" as const, label: "Y2" },
-                  ],
-                },
-              ] as const
-            ).map((group) => (
-              <div
-                key={group.id}
-                className="rounded-[var(--radius-sm)] border border-border bg-background/70 px-2.5 py-2"
-              >
-                <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
-                  <span
-                    aria-hidden="true"
-                    className="size-2 shrink-0 rounded-full border-[1.75px] border-foreground bg-background"
-                  />
-                  <span>{t(group.titleKey)}</span>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {group.fields.map(({ key, label }) => (
-                    <label key={key} className="flex items-center gap-1.5">
-                      <span className="w-4 shrink-0 font-mono text-[11px] font-semibold text-muted-foreground">
-                        {label}
-                      </span>
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        min={0}
-                        max={1}
-                        step={0.01}
-                        data-roll-coord={key}
-                        aria-label={label}
-                        value={coordDrafts[key]}
-                        onFocus={() => setEditingCoord(key)}
-                        onChange={(event) => {
-                          const raw = event.target.value;
-                          setCoordDrafts((prev) => ({ ...prev, [key]: raw }));
-                          const parsed = Number(raw);
-                          if (
-                            raw.trim() !== "" &&
-                            Number.isFinite(parsed) &&
-                            parsed >= 0 &&
-                            parsed <= 1
-                          ) {
-                            const next = {
-                              ...draftRef.current,
-                              [key]: clampUnit(parsed, draft[key], 3),
-                            };
-                            draftRef.current = next;
-                            setDraft(next);
-                          }
-                        }}
-                        onBlur={() => commitCoordInput(key)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.currentTarget.blur();
-                          }
-                        }}
-                        className="h-8 px-2 text-center font-mono text-xs tabular-nums"
-                      />
-                    </label>
-                  ))}
-                </div>
               </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Duration Stepper + CSS Bezier Readout/Paste */}
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-end">
-          <div className="space-y-1">
-            <span className="block text-xs font-semibold text-foreground">
-              {t("UI_RollAnimationDuration")}
-            </span>
-            <NumberStepper
+              <svg
+                ref={svgRef}
+                data-roll-curve-canvas=""
+                className="roll-canvas"
+                aria-label={t("UI_RollCurveCanvasHint")}
+                fill="none"
+                stroke="currentColor"
+              >
+                <g opacity="0.1" strokeDasharray="2 4">
+                  {Array.from({ length: columns + 1 }, (_, i) => (
+                    <line key={i} x1={toSvgX(i / columns)} x2={toSvgX(i / columns)} y1={toSvgY(0)} y2={toSvgY(1)} />
+                  ))}
+                  {[0, 0.25, 0.5, 0.75, 1].map((n) => (
+                    <line key={n} x1={toSvgX(0)} x2={toSvgX(1)} y1={toSvgY(n)} y2={toSvgY(n)} />
+                  ))}
+                </g>
+                <line x1={toSvgX(0)} y1={toSvgY(0)} x2={toSvgX(1)} y2={toSvgY(1)} opacity="0.14" strokeDasharray="3 5" />
+                {inactiveModes.map((mode) => {
+                  const d = buildPath(easingsByMode[mode]);
+                  return (
+                    <g key={mode} data-roll-curve-inactive={mode} onClick={() => handleModeChange(mode)}>
+                      <title>{t(MODE_LABELS[mode])}</title>
+                      <path d={d} stroke="transparent" strokeWidth="14" />
+                      <path d={d} strokeDasharray="4 4" strokeLinecap="round" strokeWidth="1.4" />
+                    </g>
+                  );
+                })}
+                {ANCHORS.map(({ id, x, y }, i) => (
+                  <line
+                    key={id}
+                    x1={toSvgX(i)} y1={toSvgY(i)}
+                    x2={toSvgX(draft[x])} y2={toSvgY(draft[y])}
+                    strokeWidth="1.2" strokeDasharray="4 4" opacity="0.42" pointerEvents="none"
+                  />
+                ))}
+                <path
+                  data-roll-curve-active={activeMode}
+                  data-roll-curve-path=""
+                  d={buildPath(draft)}
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                />
+                {[0, 1].map((n) => (
+                  <circle key={n} cx={toSvgX(n)} cy={toSvgY(n)} r="3.5" strokeWidth="1.6" fill="var(--card)" />
+                ))}
+                {progressDot && (
+                  <circle cx={progressDot.x} cy={progressDot.y} r="5" stroke="var(--card)" strokeWidth="1.5" fill="currentColor" />
+                )}
+                {ANCHORS.map(({ id, x, y, label }) => (
+                  <g
+                    key={id}
+                    transform={`translate(${toSvgX(draft[x])} ${toSvgY(draft[y])})`}
+                    tabIndex={0}
+                    aria-label={`${t(label)} X ${draft[x]} Y ${draft[y]}`}
+                    data-roll-anchor={id}
+                    onPointerDown={(event) => handleAnchorPointerDown(id, event)}
+                    onPointerMove={(event) => handleAnchorPointerMove(id, event)}
+                    onPointerUp={(event) => handleAnchorPointerUp(id, event)}
+                    onPointerCancel={() => setDragging(null)}
+                    onKeyDown={(event) => handleAnchorKeyDown(id, event)}
+                    onFocus={() => setFocusedHandle(id)}
+                    onBlur={() => setFocusedHandle(null)}
+                    onPointerEnter={() => setHoveredHandle(id)}
+                    onPointerLeave={() => setHoveredHandle(null)}
+                  >
+                    <circle r="13" fill="transparent" stroke="none" />
+                    <circle r="6" fill="var(--card)" strokeWidth="2.3" />
+                  </g>
+                ))}
+              </svg>
+              <div className="roll-coordinates" role="group" aria-label={t("UI_RollAnchorPoints")}>
+                {ANCHORS.map(({ id, x, y, label }) => (
+                  <div key={id} data-engaged={dragging === id || hoveredHandle === id || focusedHandle === id}>
+                    <strong>{id.toUpperCase()}</strong>
+                    {[x, y].map((field) => {
+                      const axis = field[0].toUpperCase();
+                      return (
+                        <label key={field}>
+                          {axis}
+                          <RollValue
+                            label={t(label) + " " + axis}
+                            field={field}
+                            value={draft[field]}
+                            onCommit={(value) => applyAndCommitEasing({ ...draftRef.current, [field]: value })}
+                          />
+                        </label>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <RollDuration
+              key={activeMode}
               value={activeDuration}
-              min={MIN_ROLL_DURATION_MS}
-              max={MAX_ROLL_DURATION_MS}
-              step={20}
-              delta={20}
-              unit="ms"
-              inputAriaLabel={t("UI_RollAnimationDuration")}
-              decreaseLabel={`-20 ms ${t("UI_RollAnimationDuration")}`}
-              increaseLabel={`+20 ms ${t("UI_RollAnimationDuration")}`}
-              className="w-[144px]"
-              onCommit={(next) => {
-                const clamped = clampRollDurationMs(next, activeDefaultDuration);
-                commitActiveDuration(clamped);
-                triggerReplay(clamped);
+              onCommit={(duration) => {
+                commitActiveDuration(duration);
+                triggerReplay(duration);
               }}
             />
-          </div>
-
-          <div className="min-w-0 space-y-1">
-            <label
-              htmlFor="rollCurveCssInput"
-              className="block text-xs font-semibold text-foreground"
-            >
-              {t("UI_RollCurveCssLabel")}
-            </label>
-            <div className="flex items-center gap-1.5">
-              <Input
-                id="rollCurveCssInput"
-                type="text"
-                value={cssDraft}
-                onFocus={() => setEditingCss(true)}
-                onChange={(event) => setCssDraft(event.target.value)}
-                onBlur={commitCssInput}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.currentTarget.blur();
-                  }
-                }}
-                className="h-9 min-w-0 flex-1 font-mono text-[11px]"
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="h-9 shrink-0 gap-1.5 rounded-[var(--radius-sm)] border border-input px-2.5 text-xs font-semibold"
-                onClick={handleCopyCss}
-              >
-                {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
-                <span>{t(copied ? "UI_RollCurveCopied" : "UI_RollCurveCopy")}</span>
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }

@@ -15,7 +15,6 @@ import {
   Monitor,
   MoreHorizontal,
   Music2,
-  PanelLeft,
   Play,
   ScanSearch,
   Settings,
@@ -23,6 +22,7 @@ import {
   Square,
   X,
 } from "lucide-react";
+import { AppLogo } from "@/components/AppLogo";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -443,18 +443,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             onPointerDown={handleDragPointerDown}
             className="flex h-[42px] shrink-0 items-center gap-[11px] overflow-hidden pr-2 pl-1"
           >
-            <div
-              aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-[9px] border border-input bg-accent text-[11px] font-bold tracking-[-0.5px] text-foreground"
-            >
-              TL
-            </div>
+            <AppLogo className="size-8" />
             <div
               aria-hidden={sidebarCollapsed}
               className="settings-sidebar-label w-[144px] shrink-0 leading-tight"
             >
               <div className="truncate text-[13px] font-bold">TaskbarLyrics</div>
-              <div className="truncate text-[11px] text-subtle">{t("UI_DesktopLyrics")}</div>
+              <div className="truncate ui-caption text-subtle">{t("UI_DesktopLyrics")}</div>
             </div>
           </div>
 
@@ -535,12 +530,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <button
+          id="sidebarToggle"
           type="button"
-          tabIndex={-1}
           data-sidebar-rail=""
-          aria-label={t(
-            sidebarCollapsed ? "UI_SidebarRailExpandHint" : "UI_SidebarRailCollapseHint"
-          )}
+          aria-label={sidebarCollapsed ? t("UI_ExpandSidebar") : t("UI_CollapseSidebar")}
+          aria-expanded={!sidebarCollapsed}
+          aria-controls="settingsSidebarNav"
           onPointerDown={handleRailPointerDown}
           onClick={handleRailClick}
           className={cn(
@@ -557,6 +552,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             className={cn(
               "pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-border transition-[width,background-color] duration-150",
               "group-hover/rail:w-[2px] group-hover/rail:bg-foreground/30",
+              "group-focus-visible/rail:w-[2px] group-focus-visible/rail:bg-ring",
               isDraggingSidebar && "w-[2px] bg-foreground/45"
             )}
           />
@@ -564,7 +560,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-hidden="true"
             className={cn(
               "pointer-events-none relative h-8 w-[3px] rounded-full bg-muted-foreground/65 opacity-0 transition-opacity duration-150",
-              "group-hover/rail:opacity-100",
+              "group-hover/rail:opacity-100 group-focus-visible/rail:opacity-100",
               isDraggingSidebar && "bg-foreground/75 opacity-100"
             )}
           />
@@ -572,50 +568,31 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Main workspace */}
-      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <main className="@container/workspace flex min-w-0 flex-1 flex-col overflow-hidden">
         <header
           data-caption-drag
           onPointerDown={handleDragPointerDown}
-          className="flex min-h-[72px] shrink-0 items-end justify-between gap-6 border-b border-border bg-background pt-[18px] pr-7 pb-[14px] pl-4"
+          className="grid min-h-[72px] shrink-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-x-6 gap-y-1 @max-[600px]/workspace:grid-cols-1 border-b border-border bg-background px-7 pt-[18px] pb-[14px]"
         >
-          <div className="flex min-w-0 flex-1 items-center gap-3 pr-36">
-            <Button
-              id="sidebarToggle"
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              data-sidebar-trigger=""
-              aria-label={sidebarCollapsed ? t("UI_ExpandSidebar") : t("UI_CollapseSidebar")}
-              aria-expanded={!sidebarCollapsed}
-              aria-controls="settingsSidebarNav"
-              onClick={toggleSidebar}
-              className="shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground"
+          <div key={activePage} className="contents">
+            <h1
+              id="pageTitle"
+              className="col-span-full m-0 pr-32 text-[24px] animate-in fade-in-0 duration-150 leading-[1.25] font-bold tracking-[-0.3px]"
             >
-              <PanelLeft aria-hidden="true" className="size-4" />
-            </Button>
-
-            <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
-
-            <div key={activePage} className="min-w-0 flex-1 animate-in fade-in-0 duration-150">
-              <h1
-                id="pageTitle"
-                className="m-0 mb-1 truncate text-[24px] leading-[1.25] font-bold tracking-[-0.3px]"
-              >
-                {t(currentMeta.labelKey)}
-              </h1>
-              <p id="pageSubtitle" className="m-0 truncate text-[12px] text-muted-foreground">
-                {t(currentMeta.subtitleKey)}
-              </p>
-            </div>
+              {t(currentMeta.labelKey)}
+            </h1>
+            <p id="pageSubtitle" className="m-0 text-[12px] animate-in fade-in-0 duration-150 text-muted-foreground">
+              {t(currentMeta.subtitleKey)}
+            </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-3 pb-0.5">
+          <div className={cn("flex items-center pb-0.5", saveStatus === "error" && "col-span-full")}>
             <span
               id="saveState"
               data-state={saveStatus}
               aria-live="polite"
               className={cn(
-                "inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap",
+                "inline-flex items-center gap-1.5 ui-status",
                 saveStatus === "error" ? "text-destructive" : "text-subtle"
               )}
             >
@@ -651,7 +628,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {formatText("UI_NewVersionAvailable", updateStatus.version)}
               </strong>
               {updateStatus.canDownload && (
-                <p className="m-0 text-[11px] text-muted-foreground">
+                <p className="m-0 ui-description text-muted-foreground">
                   {t("Update_NoticeRestartHint")}
                 </p>
               )}
@@ -660,8 +637,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Button
                 id="updateNoticePrimary"
                 type="button"
-                size="sm"
-                className="h-7 px-2.5 text-xs"
+                size="compact"
+                className="px-2.5 text-xs"
                 onClick={() => {
                   if (updateStatus.canDownload) {
                     setActivePage("about");
@@ -726,7 +703,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-[var(--radius)] border border-input bg-popover px-3.5 py-2 text-[11px] font-medium text-popover-foreground shadow-lg animate-in fade-in-0 slide-in-from-bottom-2 duration-150"
+          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-[var(--radius)] border border-input bg-popover px-3.5 py-2 ui-feedback text-popover-foreground shadow-lg animate-in fade-in-0 slide-in-from-bottom-2 duration-150"
         >
           {toastMessage}
         </div>

@@ -22,6 +22,8 @@ function getHotkeyStatusLabel(status: string): string {
   switch (status) {
     case "pending":
       return "";
+    case "paused":
+      return t("UI_Paused");
     case "disabled":
       return t("UI_Off");
     case "unassigned":
@@ -52,7 +54,7 @@ const PLAYBACK_HOTKEY_ACTIONS = new Set([
 function getHotkeyVisualState(status: string): "ready" | "off" | "pending" | "warning" {
   if (status === "registered") return "ready";
   if (status === "pending") return "pending";
-  if (status === "disabled" || status === "unassigned") return "off";
+  if (status === "paused" || status === "disabled" || status === "unassigned") return "off";
   return "warning";
 }
 
@@ -167,7 +169,7 @@ export function ShortcutsPage() {
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-[18px] border-b border-border">
+        <CardHeader divided layout="row" className="items-center">
           <div className="min-w-0">
             <CardTitle>{t("UI_GlobalShortcuts")}</CardTitle>
             <CardDescription className="mt-1">
@@ -175,7 +177,7 @@ export function ShortcutsPage() {
             </CardDescription>
           </div>
           <div className="flex shrink-0 items-center gap-2.5">
-            <span className="text-[11px] whitespace-nowrap text-subtle">
+            <span className="ui-status whitespace-nowrap text-subtle">
               {masterEnabled ? t("UI_Enabled") : t("UI_Off")}
             </span>
             <Switch
@@ -187,18 +189,18 @@ export function ShortcutsPage() {
           </div>
         </CardHeader>
 
-        <CardContent className="grid p-0">
+        <CardContent className="@container p-0">
           {/* Hotkey groups (gently dimmed when master switch is off while keeping editability) */}
           <div
             className={cn(
               "grid transition-opacity",
-              !masterEnabled && "opacity-50 hover:opacity-85 focus-within:opacity-85"
+              !masterEnabled && "opacity-85 hover:opacity-100 focus-within:opacity-100"
             )}
           >
             {groups.map((group, groupIdx) => (
               <div key={group.id} className={cn(groupIdx > 0 && "border-t border-border")}>
                 {group.title ? (
-                  <div className="border-b border-border bg-muted/45 px-[18px] py-1.5 text-[11px] font-semibold tracking-[0.01em] text-muted-foreground">
+                  <div className="border-b border-border bg-muted/45 px-[18px] py-1.5 text-[12px] font-semibold tracking-[0.01em] text-muted-foreground">
                     {group.title}
                   </div>
                 ) : null}
@@ -209,33 +211,34 @@ export function ShortcutsPage() {
                     const binding = String(settings?.[def.settingKey] ?? "");
                     const rowEnabled = def.isEnabled !== false;
                     const rawStatus =
-                      !masterEnabled || !rowEnabled
+                      !rowEnabled
                         ? "disabled"
                         : !binding
                           ? "unassigned"
-                          : settings?.mediaHotkeyStatuses?.[def.statusKey] || "notRegistered";
+                          : !masterEnabled
+                            ? "paused"
+                            : settings?.mediaHotkeyStatuses?.[def.statusKey] || "notRegistered";
                     const visualState = getHotkeyVisualState(rawStatus);
 
                     return (
                       <div
                         key={def.settingKey}
-                        className="group/hk grid min-h-[56px] grid-cols-1 items-center gap-3 px-[18px] py-2.5 transition-colors hover:bg-nav-hover/50 md:grid-cols-[minmax(0,1fr)_auto]"
+                        className="group/hk grid min-h-[56px] grid-cols-1 items-center gap-2.5 px-[18px] py-2.5 transition-colors hover:bg-nav-hover/50 @[480px]:grid-cols-[minmax(0,1fr)_auto]"
                       >
-                        <div className="grid min-w-0 gap-[3px]">
-                          <strong
-                            className={cn(
-                              "truncate text-[13px] font-semibold transition-colors",
-                              rowEnabled ? "text-foreground" : "text-muted-foreground"
-                            )}
-                          >
-                            {def.displayName}
-                          </strong>
-                        </div>
+                        <strong
+                          className={cn(
+                            "flex min-w-0 items-center text-[13px] font-semibold wrap-anywhere transition-colors @[480px]:min-h-8 @[480px]:self-start @[680px]:self-center",
+                            rowEnabled ? "text-foreground" : "text-muted-foreground"
+                          )}
+                        >
+                          {def.displayName}
+                        </strong>
 
-                        <div className="flex flex-wrap items-center justify-end gap-3">
+                        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 @[680px]:grid-cols-[auto_144px_auto]">
                           {/* Keybinding recorder + tightly paired key actions */}
-                          <div className="flex items-center gap-1">
+                          <div className="flex min-w-0 items-center gap-1">
                             <HotkeyRecorderButton settingKey={def.settingKey} name={def.displayName} binding={binding}
+                              className="h-auto min-h-8 py-1.5 [&>span]:flex-wrap"
                               recording={isRecording} hint={recordingHint} dimmed={!rowEnabled}
                               onClick={() => toggleRecording(def.settingKey)} />
 
@@ -278,35 +281,30 @@ export function ShortcutsPage() {
                             </div>
                           </div>
 
-                          {/* Status + far-right Switch aligned vertically with header master switch */}
-                          <div className="flex items-center justify-end gap-2.5">
-                            <output
-                              aria-live="polite"
-                              data-state={visualState}
-                              className={cn(
-                                "inline-flex min-w-[74px] items-center justify-end gap-1.5 text-[11px] whitespace-nowrap",
-                                visualState === "ready" && "text-muted-foreground",
-                                visualState === "warning" &&
-                                  "rounded-full border border-warning/35 bg-warning/12 px-2 py-0.5 font-medium text-warning",
-                                (visualState === "off" || visualState === "pending") && "text-subtle"
-                              )}
-                            >
-                              {visualState === "ready" ? (
-                                <span
-                                  aria-hidden="true"
-                                  className="size-1.5 shrink-0 rounded-full bg-success"
-                                />
-                              ) : null}
-                              <span className="truncate">{getHotkeyStatusLabel(rawStatus)}</span>
-                            </output>
+                          <output
+                            aria-live="polite"
+                            data-state={visualState}
+                            className={cn(
+                              "ui-status col-start-1 row-start-2 flex items-center gap-1.5 @[680px]:col-start-2 @[680px]:row-start-1 @[680px]:justify-end",
+                              visualState === "off" || visualState === "pending" ? "text-subtle" : "text-muted-foreground"
+                            )}
+                          >
+                            {visualState === "ready" || visualState === "warning" ? (
+                              <span
+                                aria-hidden="true"
+                                className={cn("size-1.5 shrink-0 rounded-full", visualState === "ready" ? "bg-success" : "bg-warning")}
+                              />
+                            ) : null}
+                            <span>{getHotkeyStatusLabel(rawStatus)}</span>
+                          </output>
 
-                            <Switch
-                              size="sm"
-                              checked={rowEnabled}
-                              onCheckedChange={(checked) => toggleHotkeyEnabled(def, checked)}
-                              aria-label={`${t("UI_Enable")}${def.displayName}${t("UI_Shortcuts")}`}
-                            />
-                          </div>
+                          <Switch
+                            size="sm"
+                            className="col-start-2 row-start-1 @[680px]:col-start-3"
+                            checked={rowEnabled}
+                            onCheckedChange={(checked) => toggleHotkeyEnabled(def, checked)}
+                            aria-label={`${t("UI_Enable")}${def.displayName}${t("UI_Shortcuts")}`}
+                          />
                         </div>
                       </div>
                     );

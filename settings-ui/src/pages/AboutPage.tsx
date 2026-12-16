@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { ExternalLink } from "lucide-react";
+import { AppLogo } from "@/components/AppLogo";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -136,12 +137,7 @@ export function AboutPage() {
     <div className="flex flex-col gap-4">
       <Card>
         <div className="grid grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-4 p-5">
-          <div
-            aria-hidden="true"
-            className="grid size-[58px] place-items-center rounded-[14px] border border-input bg-accent text-[16px] font-bold tracking-[-0.4px] text-accent-foreground"
-          >
-            TL
-          </div>
+          <AppLogo className="size-[58px]" />
           <div className="grid min-w-0 gap-[5px]">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="m-0 text-[19px] leading-[1.25] font-bold">TaskbarLyrics</h2>
@@ -255,12 +251,12 @@ export function AboutPage() {
                 className={cn("h-1.5 flex-1", !hasPercent && "animate-pulse")}
               />
               {hasPercent && (
-                <span className="text-[11px] tabular-nums whitespace-nowrap text-muted-foreground">
+                <span className="ui-caption tabular-nums whitespace-nowrap text-muted-foreground">
                   {Math.round(updateStatus.progressPercent ?? 0)}%
                 </span>
               )}
               {sizeLabel && (
-                <span className="text-[11px] tabular-nums whitespace-nowrap text-muted-foreground">
+                <span className="ui-caption tabular-nums whitespace-nowrap text-muted-foreground">
                   {sizeLabel}
                 </span>
               )}
@@ -268,8 +264,8 @@ export function AboutPage() {
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-[11px]"
+                  size="compact"
+                  className="px-2"
                   onClick={() => postHostMessage({ type: "cancelUpdateDownload" })}
                 >
                   {t("UI_Cancel")}
@@ -282,7 +278,7 @@ export function AboutPage() {
 
       {/* Open Source Metadata Card (exact 2x2 hairline grid matching .about-meta-grid) */}
       <Card>
-        <CardHeader className="border-b border-border">
+        <CardHeader divided>
           <CardTitle>{t("UI_OpenSourceTechnology")}</CardTitle>
           <CardDescription>{t("UI_SourceCodeLicenseAndKeyTechnologies")}</CardDescription>
         </CardHeader>
@@ -293,7 +289,7 @@ export function AboutPage() {
                 [t("UI_OpenSourceLicense"), "MIT License"],
                 [t("UI_SourceCode"), "GitHub"],
                 [t("UI_UITechnology"), "WPF + WebView2"],
-                [t("UI_MainDependencies"), "WPF-UI / WebView2 / Lyricify"],
+                [t("UI_MainDependencies"), "WPF / WebView2 / Lyricify"],
               ] as const
             ).map(([label, value], idx) => (
               <div
@@ -305,7 +301,7 @@ export function AboutPage() {
                   idx === 1 && "border-t border-border sm:border-t-0"
                 )}
               >
-                <dt className="text-[11px] leading-[1.4] text-muted-foreground">{label}</dt>
+                <dt className="ui-status text-muted-foreground">{label}</dt>
                 <dd className="m-0 text-[13px] leading-[1.45] font-semibold break-words text-foreground">
                   {value}
                 </dd>

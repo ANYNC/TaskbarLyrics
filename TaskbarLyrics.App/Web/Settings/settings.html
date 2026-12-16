@@ -24,7 +24,9 @@
   <div id="appShell" class="app-shell">
     <aside class="sidebar" aria-label="{{UI_SettingsNavigation}}">
       <div class="brand" data-caption-drag>
-        <div class="brand-mark" aria-hidden="true">TL</div>
+        <div class="brand-mark" aria-hidden="true">
+          <img src="../../Assets/AppIcon/TaskbarLyrics.ico" alt="" draggable="false">
+        </div>
         <div class="brand-copy"><strong>TaskbarLyrics</strong><small>{{UI_DesktopLyrics}}</small></div>
       </div>
 
@@ -284,15 +286,15 @@
     <div class="window-mode-setting-row" data-embedded-only="">
       <label class="window-mode-setting-copy" for="embeddedXAnchorSlider"><strong>{{UI_HorizontalAnchorPosition}}</strong></label>
       <div class="slider-number-control">
-        <input id="embeddedXAnchorSlider" type="range" min="0" max="100" step="1" data-setting="taskbarXAnchorPercent" data-value-type="integer" aria-label="{{UI_XAnchorPositionSlider}}">
-        <label class="unit-input compact-number-input percentage-input"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-setting="taskbarXAnchorPercent" data-value-type="integer" aria-label="{{UI_XAnchorPositionValue}}"><span>%</span></label>
+        <input id="embeddedXAnchorSlider" type="range" min="0" max="100" step="0.01" data-setting="taskbarXAnchorPercent" data-value-precision="2" aria-label="{{UI_XAnchorPositionSlider}}">
+        <label class="unit-input compact-number-input percentage-input decimal-percentage-input"><input type="number" min="0" max="100" step="0.01" inputmode="decimal" data-setting="taskbarXAnchorPercent" data-value-precision="2" aria-label="{{UI_XAnchorPositionValue}}"><span>%</span></label>
       </div>
     </div>
     <div class="window-mode-setting-row" data-embedded-only="">
       <label class="window-mode-setting-copy" for="embeddedYAnchorSlider"><strong>{{UI_VerticalAnchorPosition}}</strong></label>
       <div class="slider-number-control">
-        <input id="embeddedYAnchorSlider" type="range" min="0" max="100" step="1" data-setting="taskbarYAnchorPercent" data-value-type="integer" aria-label="{{UI_YAnchorPositionSlider}}">
-        <label class="unit-input compact-number-input percentage-input"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-setting="taskbarYAnchorPercent" data-value-type="integer" aria-label="{{UI_YAnchorPositionValue}}"><span>%</span></label>
+        <input id="embeddedYAnchorSlider" type="range" min="0" max="100" step="0.01" data-setting="taskbarYAnchorPercent" data-value-precision="2" aria-label="{{UI_YAnchorPositionSlider}}">
+        <label class="unit-input compact-number-input percentage-input decimal-percentage-input"><input type="number" min="0" max="100" step="0.01" inputmode="decimal" data-setting="taskbarYAnchorPercent" data-value-precision="2" aria-label="{{UI_YAnchorPositionValue}}"><span>%</span></label>
       </div>
     </div>
   </div>
@@ -541,7 +543,9 @@
           <div class="page-inner about-layout">
             <section class="panel about-hero-panel">
               <div class="about-product">
-                <div class="about-logo" aria-hidden="true">TL</div>
+                <div class="about-logo" aria-hidden="true">
+                  <img src="../../Assets/AppIcon/TaskbarLyrics.ico" alt="" draggable="false">
+                </div>
                 <div class="about-copy">
                   <div class="about-title-row"><h2 id="aboutHeading" tabindex="-1">TaskbarLyrics</h2><span class="version-badge">Version --</span></div>
                   <p>{{UI_TaskbarLyricsIsAnOpenSource}}<del class="easter-egg" title="{{UI_ItUsedToBeLightweightBeforeAllThoseUpdates}}">{{UI_Lightweight}}</del>{{UI_ModernToolThatDisplaysLyricsInUnusedTaskbarSpace}}</p>
@@ -592,7 +596,7 @@
                 <div class="about-meta-item"><dt>{{UI_OpenSourceLicense}}</dt><dd>MIT License</dd></div>
                 <div class="about-meta-item"><dt>{{UI_SourceCode}}</dt><dd>GitHub</dd></div>
                 <div class="about-meta-item"><dt>{{UI_UITechnology}}</dt><dd>WPF + WebView2</dd></div>
-                <div class="about-meta-item"><dt>{{UI_MainDependencies}}</dt><dd>WPF-UI / WebView2 / Lyricify</dd></div>
+                <div class="about-meta-item"><dt>{{UI_MainDependencies}}</dt><dd>WPF / WebView2 / Lyricify</dd></div>
               </dl>
             </section>
           </div>

@@ -362,6 +362,10 @@ internal partial class LyricsMirrorWindow : Window, IDisposable
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsZoomControlEnabled = false;
             core.Settings.IsBuiltInErrorPageEnabled = false;
+            core.SetVirtualHostNameToFolderMapping(
+                "app.taskbarlyrics.local",
+                AppContext.BaseDirectory,
+                CoreWebView2HostResourceAccessKind.Allow);
             core.WebMessageReceived += OnWebMessageReceived;
             LyricsWebView.NavigationCompleted += OnNavigationCompleted;
             LyricsWebView.NavigateToString(MainWindow.GetLyricsWebUiHtml());

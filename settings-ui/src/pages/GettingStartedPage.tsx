@@ -120,9 +120,12 @@ export function GettingStartedPage() {
           : (Math.max(0, currentIdx) + (event.key === "ArrowDown" ? 1 : -1) + len) % len;
     const nextId = visiblePlayers[nextIdx].id;
     setSelectedPlayerId(nextId);
-    optionRefs.current[nextId]?.focus({ preventScroll: true });
+    const option = optionRefs.current[nextId];
+    option?.focus({ preventScroll: true });
+    option?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   };
 
+  const tabStop = visiblePlayers.find((p) => p.id === selectedPlayerId) ?? visiblePlayers[0];
   const renderPlayerOption = (player: (typeof players)[number]) => {
     const active = player.id === selectedPlayerId;
     return (
@@ -135,7 +138,7 @@ export function GettingStartedPage() {
         role="radio"
         aria-checked={active}
         aria-label={player.name}
-        tabIndex={active ? 0 : -1}
+        tabIndex={player === tabStop ? 0 : -1}
         title={`${player.name} · ${player.label}`}
         onClick={() => setSelectedPlayerId(player.id)}
         onKeyDown={(e) => handleOptionKeyDown(e, player.id)}
@@ -157,7 +160,7 @@ export function GettingStartedPage() {
         />
         <span className="grid min-w-0 flex-1 gap-0.5">
           <span className="truncate text-[12px] font-semibold text-foreground">{player.name}</span>
-          <span className="inline-flex items-center gap-1.5 truncate text-[10px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 truncate ui-status text-muted-foreground">
             <span
               aria-hidden="true"
               className={cn("size-1.5 shrink-0 rounded-full", supportDotClass(player.level))}
@@ -180,7 +183,7 @@ export function GettingStartedPage() {
             </h2>
             <span
               aria-label={t("UI_PlayerCount")}
-              className="rounded-[var(--radius-sm)] bg-secondary px-[7px] py-0.5 text-[11px] tabular-nums text-muted-foreground"
+              className="rounded-[var(--radius-sm)] bg-secondary px-[7px] py-0.5 ui-caption tabular-nums text-muted-foreground"
             >
               {players.length}
             </span>
@@ -198,7 +201,7 @@ export function GettingStartedPage() {
             aria-label={t("UI_WhichPlayerDoYouUseMost")}
             className="flex min-h-0 flex-1 flex-col gap-2.5"
           >
-            <div className="grid min-h-0 auto-rows-min gap-1 overflow-y-auto p-[2px] [scrollbar-gutter:stable]">
+            <div className="grid max-h-[clamp(156px,calc(100dvh-280px),540px)] min-h-0 auto-rows-min gap-1 overflow-y-auto p-[2px] [scrollbar-gutter:stable]">
               {primaryPlayers.map(renderPlayerOption)}
               {primaryPlayers.length === 0 ? (
                 <p className="m-0 px-2 py-2 text-[12px] leading-[1.6] text-muted-foreground">
@@ -207,7 +210,7 @@ export function GettingStartedPage() {
               ) : null}
             </div>
             {otherPlayer ? (
-              <div className="mt-auto border-t border-border pt-2.5">
+              <div className="border-t border-border pt-2.5">
                 {renderPlayerOption(otherPlayer)}
               </div>
             ) : null}
@@ -221,7 +224,7 @@ export function GettingStartedPage() {
         </aside>
 
         {/* Right Guidance Content */}
-        <div className="flex min-h-0 min-w-0 flex-col justify-between gap-6 px-7 py-6">
+        <div className="flex min-h-0 min-w-0 flex-col gap-6 px-7 py-6">
           <div aria-live="polite" className="shrink-0">
             <PlayerCompatibilityCard
               playerId={selectedPlayerId}
@@ -282,7 +285,7 @@ export function GettingStartedPage() {
                 {t("UI_SkipSetup")}
               </Button>
             </div>
-            <p className="m-0 text-[11px] leading-[1.55] text-muted-foreground">
+            <p className="m-0 ui-description text-muted-foreground">
               {t("UI_ThisSelectionOnlyChangesTheGuideNotYourSource")}
             </p>
           </div>

@@ -577,11 +577,11 @@ export function LyricDiagnosticsPage() {
     <div className="flex flex-col gap-4">
       {/* Run Card */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-[18px] border-b border-border">
+        <CardHeader divided layout="row" className="items-center">
           <div className="min-w-0">
-            <CardTitle>{t("UI_LyricMatching")}</CardTitle>
+            <CardTitle>{t("UI_LyricMatchThresholdTitle")}</CardTitle>
             <CardDescription className="mt-1">
-              {t("UI_FindLyricCandidatesForTheCurrentSMTCTrackCompare")}
+              {t("UI_LyricMatchThresholdDesc")}
             </CardDescription>
           </div>
           <Button
@@ -606,60 +606,50 @@ export function LyricDiagnosticsPage() {
         <CardContent className="p-0">
           {/* Global match score thresholds (Plan 1: 3-segment dual-thumb slider + presets + dual inputs) */}
           <div className="grid gap-3.5 border-b border-border px-[18px] py-3.5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="grid min-w-0 gap-1">
-                <strong className="text-[13px] font-semibold text-foreground">
-                  {t("UI_LyricMatchThresholdTitle")}
-                </strong>
-                <small className="text-[11px] leading-[1.5] text-muted-foreground">
-                  {t("UI_LyricMatchThresholdDesc")}
-                </small>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div
+                role="group"
+                aria-label={t("UI_LyricMatchPresetsLabel")}
+                className="inline-flex items-center gap-0.5 rounded-[var(--radius-sm)] border border-border bg-seg-track p-0.5"
+              >
+                {THRESHOLD_PRESETS.map((preset) => {
+                  const active =
+                    admitThreshold === preset.admit && preferredThreshold === preset.preferred;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      data-threshold-preset={preset.id}
+                      aria-pressed={active}
+                      onClick={() => commitThresholds(preset.admit, preset.preferred, "admit")}
+                      className={cn(
+                        "rounded-[calc(var(--radius-sm)-2px)] border px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                        active
+                          ? "border-input bg-seg-active font-semibold text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
+                          : "border-transparent text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      <span>{t(preset.labelKey)}</span>{" "}
+                      <span className="tabular-nums opacity-75">
+                        {preset.admit}/{preset.preferred}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <div
-                  role="group"
-                  aria-label={t("UI_LyricMatchPresetsLabel")}
-                  className="inline-flex items-center gap-0.5 rounded-[var(--radius-sm)] border border-border bg-background p-0.5"
-                >
-                  {THRESHOLD_PRESETS.map((preset) => {
-                    const active =
-                      admitThreshold === preset.admit && preferredThreshold === preset.preferred;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        data-threshold-preset={preset.id}
-                        aria-pressed={active}
-                        onClick={() => commitThresholds(preset.admit, preset.preferred, "admit")}
-                        className={cn(
-                          "rounded-[calc(var(--radius-sm)-2px)] px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                          active
-                            ? "bg-primary font-semibold text-primary-foreground"
-                            : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        )}
-                      >
-                        <span>{t(preset.labelKey)}</span>{" "}
-                        <span className="tabular-nums opacity-75">
-                          {preset.admit}/{preset.preferred}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <Button
-                  id="resetLyricMatchScoreThresholdButton"
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={isDefaultThresholds}
-                  onClick={() =>
-                    commitThresholds(DEFAULT_ADMIT_SCORE, DEFAULT_PREFERRED_SCORE, "admit")
-                  }
-                  className="h-7 rounded-[var(--radius-sm)] px-2 text-[11px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
-                >
-                  {t("UI_LyricMatchThresholdReset")}
-                </Button>
-              </div>
+              <Button
+                id="resetLyricMatchScoreThresholdButton"
+                type="button"
+                variant="ghost"
+                size="compact"
+                disabled={isDefaultThresholds}
+                onClick={() =>
+                  commitThresholds(DEFAULT_ADMIT_SCORE, DEFAULT_PREFERRED_SCORE, "admit")
+                }
+                className="px-2 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+              >
+                {t("UI_LyricMatchThresholdReset")}
+              </Button>
             </div>
 
             {/* Dual-thumb 3-segment slider */}
@@ -785,7 +775,7 @@ export function LyricDiagnosticsPage() {
             </div>
 
             {/* Live zone legend */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-[var(--radius-sm)] border border-border bg-background px-3 py-2 text-[11px] tabular-nums text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-[var(--radius-sm)] border border-border bg-background px-3 py-2 ui-status tabular-nums text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <span
                   aria-hidden="true"
@@ -811,7 +801,7 @@ export function LyricDiagnosticsPage() {
                 {t("UI_LyricMatchZonePreferred")}{" "}
                 <strong className="font-semibold text-foreground">≥ {preferredThreshold}</strong>
               </span>
-              <span className="inline-flex items-center gap-1.5">
+              <span className="ui-caption inline-flex items-center gap-1.5">
                 {formatText("UI_LyricMatchCrossScriptCap", crossScriptCap)}
               </span>
             </div>
@@ -829,7 +819,7 @@ export function LyricDiagnosticsPage() {
                       {t("UI_LyricMatchAdmitTitle")}
                     </label>
                   </div>
-                  <small className="text-[11px] text-muted-foreground">
+                  <small className="ui-caption text-muted-foreground">
                     {t("UI_LyricMatchAdmitDesc")}
                   </small>
                 </div>
@@ -867,7 +857,7 @@ export function LyricDiagnosticsPage() {
                       {t("UI_LyricMatchPreferredTitle")}
                     </label>
                   </div>
-                  <small className="text-[11px] text-muted-foreground">
+                  <small className="ui-caption text-muted-foreground">
                     {t("UI_LyricMatchPreferredDesc")}
                   </small>
                 </div>
@@ -897,13 +887,13 @@ export function LyricDiagnosticsPage() {
           </div>
 
           {admitThreshold === preferredThreshold ? (
-            <div className="border-b border-border bg-secondary/40 px-[18px] py-2 text-[11px] text-muted-foreground">
+            <div className="border-b border-border bg-secondary/40 px-[18px] py-2 ui-description text-muted-foreground">
               {formatText("UI_LyricMatchEqualThresholdHint", admitThreshold, crossScriptCap)}
             </div>
           ) : null}
 
           {thresholdChangedSinceReport ? (
-            <div className="border-b border-border bg-secondary/40 px-[18px] py-2 text-[11px] text-muted-foreground">
+            <div className="border-b border-border bg-secondary/40 px-[18px] py-2 ui-description text-muted-foreground">
               {formatText(
                 "UI_LyricMatchThresholdChangedHint",
                 admitThreshold,
@@ -917,7 +907,7 @@ export function LyricDiagnosticsPage() {
             aria-live="polite"
             data-state={effectiveStatusState}
             className={cn(
-              "flex min-h-[48px] items-center gap-2 px-[18px] py-3 text-[11px] leading-[1.5]",
+              "flex min-h-[48px] items-center gap-2 px-[18px] py-3 ui-feedback",
               effectiveStatusState === "running" && "text-foreground",
               effectiveStatusState === "success" && "text-success",
               (effectiveStatusState === "empty" || effectiveStatusState === "error") &&
@@ -945,7 +935,7 @@ export function LyricDiagnosticsPage() {
 
       {/* Search Query & Current Track Panel */}
       <Card className="animate-in fade-in-0 duration-200">
-        <CardHeader className="flex flex-row items-start justify-between gap-[18px] border-b border-border">
+        <CardHeader divided layout="row">
           <div className="min-w-0">
             <CardTitle>{t("UI_LyricMatchSearchCriteria")}</CardTitle>
             <CardDescription className="mt-1">
@@ -954,7 +944,7 @@ export function LyricDiagnosticsPage() {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {capturedAt ? (
-              <span className="text-[11px] whitespace-nowrap text-subtle">
+              <span className="ui-caption whitespace-nowrap text-subtle">
                 {formatText("UI_CapturedAt", capturedAt)}
               </span>
             ) : null}
@@ -963,10 +953,10 @@ export function LyricDiagnosticsPage() {
                 id="resetLyricDiagnosticsQueryButton"
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="compact"
                 disabled={isBusy}
                 onClick={handleSyncToCurrentTrack}
-                className="h-7 rounded-[var(--radius-sm)] px-2 text-[11px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+                className="px-2 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
               >
                 <RotateCcw className="size-3" />
                 <span>{t("UI_LyricMatchResetToCurrentTrack")}</span>
@@ -980,7 +970,7 @@ export function LyricDiagnosticsPage() {
             <div
               role="status"
               aria-live="polite"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-secondary/55 px-3 py-2 text-[11px]"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-secondary/55 px-3 py-2 ui-feedback"
             >
               <span className="min-w-0 text-foreground">
                 {formatText("UI_LyricMatchTrackChangedNotice", formatTrackDisplayLabel(liveTrack))}
@@ -989,10 +979,10 @@ export function LyricDiagnosticsPage() {
                 id="syncLyricDiagnosticsTrackButton"
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="compact"
                 disabled={isBusy}
                 onClick={handleSyncToCurrentTrack}
-                className="h-7 rounded-[var(--radius-sm)] border border-input bg-background px-2.5 text-[11px] font-semibold text-foreground hover:bg-surface-hover"
+                className="border border-input bg-background px-2.5 font-semibold text-foreground hover:bg-surface-hover"
               >
                 {t("UI_LyricMatchSyncCurrentTrack")}
               </Button>
@@ -1022,7 +1012,7 @@ export function LyricDiagnosticsPage() {
                 onKeyDown={handleInputKeyDown}
               />
               {titleError ? (
-                <small id="lyricDiagnosticsTitleError" className="text-[11px] text-destructive">
+                <small id="lyricDiagnosticsTitleError" className="ui-feedback text-destructive">
                   {t("UI_LyricMatchTitleRequired")}
                 </small>
               ) : null}
@@ -1070,7 +1060,7 @@ export function LyricDiagnosticsPage() {
           </div>
 
           {isCustomDraft && liveTrack ? (
-            <p className="m-0 text-[11px] leading-[1.5] text-muted-foreground">
+            <p className="m-0 ui-description text-muted-foreground">
               {formatText("UI_LyricMatchCustomQueryNotice", formatTrackDisplayLabel(liveTrack))}
             </p>
           ) : null}
@@ -1088,7 +1078,7 @@ export function LyricDiagnosticsPage() {
               />
             </dl>
           ) : (
-            <p className="m-0 text-[11px] leading-[1.5] text-muted-foreground">
+            <p className="m-0 ui-description text-muted-foreground">
               {t("UI_LyricMatchNoPlayingTrackHint")}
             </p>
           )}
@@ -1098,20 +1088,20 @@ export function LyricDiagnosticsPage() {
       {/* Matching Results Panel */}
       {showReport && report ? (
         <Card className="animate-in fade-in-0 duration-200">
-          <CardHeader className="flex flex-row items-start justify-between gap-[18px] border-b border-border">
+          <CardHeader divided layout="row">
             <div className="min-w-0">
               <CardTitle>{t("UI_MatchingResults")}</CardTitle>
               <CardDescription className="mt-1">
                 {t("UI_CandidatesAreGroupedBySourceWithMetadataIdentityScores")}
               </CardDescription>
             </div>
-            <span className="shrink-0 text-[11px] whitespace-nowrap text-subtle">
+            <span className="shrink-0 ui-caption whitespace-nowrap text-subtle">
               {formatText("UI_LyricSources", providers.length)}
             </span>
           </CardHeader>
 
           <CardContent className="p-0">
-            <div className="flex flex-wrap gap-x-3.5 gap-y-1 px-[18px] pt-2.5 text-[10px] text-muted-foreground">
+            <div className="flex flex-wrap gap-x-3.5 gap-y-1 px-[18px] pt-2.5 ui-caption text-muted-foreground">
               <span>{musicKind}</span>
               <span>
                 {t("UI_PreferredSource")}
@@ -1132,7 +1122,7 @@ export function LyricDiagnosticsPage() {
                   <strong className="text-[12px] text-foreground">
                     {t("UI_NoLyricSourceResultsReceived")}
                   </strong>
-                  <small className="text-[11px]">
+                  <small className="ui-description">
                     {t("UI_NoTerminalSourceStatusIsAvailableForThisRun")}
                   </small>
                 </div>
@@ -1155,7 +1145,7 @@ export function LyricDiagnosticsPage() {
       {/* Search Variants Panel */}
       {showReport && variants.length > 0 ? (
         <Card className="animate-in fade-in-0 duration-200">
-          <CardHeader className="border-b border-border">
+          <CardHeader divided>
             <CardTitle>{t("UI_SearchVariants")}</CardTitle>
             <CardDescription>
               {t("UI_SearchCriteriaAreRelaxedInOrderIfStrictIdentity")}
@@ -1172,20 +1162,20 @@ export function LyricDiagnosticsPage() {
                   key={idx}
                   className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-[var(--radius-sm)] border border-border bg-background px-2.5 py-2"
                 >
-                  <span className="grid size-[22px] place-items-center rounded-full bg-secondary text-[10px] tabular-nums text-muted-foreground">
+                  <span className="grid size-[22px] place-items-center rounded-full bg-secondary ui-caption tabular-nums text-muted-foreground">
                     {idx + 1}
                   </span>
                   <div className="grid min-w-0 gap-0.5">
                     <strong className="truncate text-[11px] font-semibold">
                       {diagString(variant.title, t("UI_UnknownQuery"))}
                     </strong>
-                    <small className="truncate text-[10px] text-muted-foreground">
+                    <small className="truncate ui-caption text-muted-foreground">
                       {diagArtists(variant.artists, t("UI_UnknownArtist"))} ·{" "}
                       {diagString(variant.album)} ·{" "}
                       {formatDiagDuration(variant.durationSeconds ?? variant.duration)}
                     </small>
                   </div>
-                  <span className="text-right text-[10px] text-muted-foreground">
+                  <span className="text-right ui-caption text-muted-foreground">
                     {reasons.length > 0 ? reasons.join("、") : t("UI_StrictMatch")}
                   </span>
                 </div>
@@ -1198,7 +1188,7 @@ export function LyricDiagnosticsPage() {
       {/* Final Selection Panel */}
       {showReport && report ? (
         <Card className="animate-in fade-in-0 duration-200">
-          <CardHeader className="border-b border-border">
+          <CardHeader divided>
             <CardTitle>{t("UI_FinalResult")}</CardTitle>
             <CardDescription>{t("UI_LyricsSelectedByThisRunAnEmptyResultMeans")}</CardDescription>
           </CardHeader>
@@ -1209,7 +1199,7 @@ export function LyricDiagnosticsPage() {
                 <strong className="text-[12px] text-foreground">
                   {t("UI_NoUsableLyricsFound")}
                 </strong>
-                <small className="text-[11px]">
+                <small className="ui-description">
                   {diagString(report.error, t("UI_NoCandidatePassedAllChecks"))}
                 </small>
               </div>
@@ -1223,17 +1213,17 @@ export function LyricDiagnosticsPage() {
                   </strong>
                   <span
                     className={cn(
-                      "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[10px] font-semibold",
+                      "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[11px] font-medium",
                       diagBadgeStyle("selected")
                     )}
                   >
                     {t("UI_Selected")}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-[10px] text-muted-foreground">
+                <div className="flex flex-wrap gap-x-3.5 gap-y-1 ui-caption text-muted-foreground">
                   <span>
                     {t("UI_CandidateID")}
-                    <code className="font-mono text-[10px]">
+                    <code className="font-mono text-[10px] font-normal">
                       {diagString(report.selection.candidateId)}
                     </code>
                   </span>
@@ -1280,7 +1270,7 @@ export function LyricDiagnosticsPage() {
 function TrackMetaItem({ label, value }: { label: string; value: string }) {
   return (
     <div className="grid min-w-0 content-start gap-1">
-      <dt className="text-[10px] text-muted-foreground">{label}</dt>
+      <dt className="ui-status text-muted-foreground">{label}</dt>
       <dd className="m-0 min-w-0 truncate text-[12px] font-semibold" title={value}>
         {value}
       </dd>
@@ -1330,7 +1320,7 @@ function ProviderGroupCard({
               <strong className="text-[12px] font-semibold">{providerLabel}</strong>
               <span
                 className={cn(
-                  "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[10px] font-semibold",
+                  "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[11px] font-medium",
                   diagBadgeStyle(stateKind)
                 )}
               >
@@ -1339,7 +1329,7 @@ function ProviderGroupCard({
               {provider.selected ? (
                 <span
                   className={cn(
-                    "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[10px] font-semibold",
+                    "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[11px] font-medium",
                     diagBadgeStyle("selected")
                   )}
                 >
@@ -1348,13 +1338,13 @@ function ProviderGroupCard({
               ) : null}
             </div>
             {detail ? (
-              <span className="truncate text-[10px] text-muted-foreground" title={detail}>
+              <span className="truncate ui-caption text-muted-foreground" title={detail}>
                 {detail}
               </span>
             ) : null}
           </div>
 
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-[10px] tabular-nums whitespace-nowrap text-muted-foreground">
+          <span className="inline-flex shrink-0 items-center gap-1.5 ui-caption tabular-nums whitespace-nowrap text-muted-foreground">
             <span>
               {candidates.length} {t("UI_Candidates")}
             </span>
@@ -1366,9 +1356,9 @@ function ProviderGroupCard({
       </CollapsibleTrigger>
 
       <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
-        <div className="grid gap-[7px] px-3 pt-[9px] pb-3">
+        <div className="@container/results grid gap-[7px] px-3 pt-[9px] pb-3">
           {candidates.length === 0 ? (
-            <div className="px-2.5 py-3 text-[11px] text-muted-foreground">
+            <div className="px-2.5 py-3 ui-description text-muted-foreground">
               {t("UI_ThisSourceReturnedNoCandidates")}
             </div>
           ) : (
@@ -1450,10 +1440,13 @@ function CandidateCard({
       ? t("UI_Accepted")
       : t("UI_Rejected");
 
+  const title = diagString(candidate.title, t("UI_UnknownCandidate"));
+  const artists = diagArtists(candidate.artists, t("UI_UnknownArtist"));
+
   return (
     <article
       className={cn(
-        "grid min-w-0 grid-cols-1 gap-2.5 rounded-[var(--radius-sm)] border p-2.5 md:grid-cols-[minmax(0,1fr)_auto]",
+        "grid min-w-0 grid-cols-1 gap-2.5 rounded-[var(--radius-sm)] border p-2.5 @min-[640px]/results:grid-cols-[minmax(0,1fr)_auto]",
         isSelected
           ? "border-success/45 bg-success/[0.07]"
           : "border-border bg-card"
@@ -1461,15 +1454,15 @@ function CandidateCard({
     >
       <div className="grid min-w-0 gap-[5px]">
         <div className="flex min-w-0 items-baseline gap-[7px]">
-          <strong className="truncate text-[11px] font-semibold">
-            {diagString(candidate.title, t("UI_UnknownCandidate"))}
+          <strong title={title} className="min-w-0 truncate text-[11px] font-semibold">
+            {title}
           </strong>
-          <small className="min-w-0 flex-1 truncate text-[10px] text-muted-foreground">
-            {diagArtists(candidate.artists, t("UI_UnknownArtist"))}
+          <small title={artists} className="min-w-[25%] flex-1 truncate ui-caption text-muted-foreground">
+            {artists}
           </small>
         </div>
 
-        <div className="flex min-w-0 flex-wrap gap-x-2.5 gap-y-1 text-[10px] leading-[1.45] text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap gap-x-2.5 gap-y-1 ui-caption text-muted-foreground">
           <span>
             {t("UI_Album_12")}
             {diagString(candidate.album)}
@@ -1484,7 +1477,7 @@ function CandidateCard({
           </span>
           <span>
             {t("UI_CandidateID")}
-            <code className="font-mono text-[10px]">{diagString(candidateIdentifier)}</code>
+            <code className="font-mono text-[10px] font-normal">{diagString(candidateIdentifier)}</code>
           </span>
           {metadataKeys.length > 0 ? (
             <span>
@@ -1511,12 +1504,12 @@ function CandidateCard({
         ) : null}
       </div>
 
-      <div className="grid min-w-0 grid-cols-[136px_112px] items-center gap-2.5">
-        <div className="grid min-w-0 content-center justify-items-end gap-[5px]">
-          <div className="flex flex-wrap justify-end gap-x-[7px] gap-y-1">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 @min-[640px]/results:grid-cols-[136px_auto]">
+        <div className="grid min-w-0 content-center justify-items-start gap-[5px] @min-[640px]/results:justify-items-end">
+          <div className="flex flex-wrap gap-x-[7px] gap-y-1 @min-[640px]/results:justify-end">
             <span
               className={cn(
-                "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[10px] font-semibold",
+                "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[11px] font-medium",
                 diagBadgeStyle(statusKind)
               )}
             >
@@ -1525,7 +1518,7 @@ function CandidateCard({
             {admitted && candidate.isHighConfidence ? (
               <span
                 className={cn(
-                  "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[10px] font-semibold",
+                  "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[11px] font-medium",
                   diagBadgeStyle("high-confidence")
                 )}
               >
@@ -1539,12 +1532,12 @@ function CandidateCard({
         </div>
 
         {providerId && candidateIdentifier ? (
-          <div className="grid w-[112px] gap-1.5">
+          <div className="grid min-w-[112px] gap-1.5">
             <Button
               type="button"
               variant="secondary"
-              size="sm"
-              className="h-7 w-full rounded-[var(--radius-sm)] border border-input bg-secondary px-2 text-[11px] font-semibold text-foreground hover:bg-surface-hover"
+              size="compact"
+              className="w-full border border-input bg-secondary px-2 font-semibold text-foreground hover:bg-surface-hover"
               disabled={currentBtn.busy}
               aria-busy={currentBtn.running}
               onClick={() => onApply(providerId, candidateIdentifier, "current")}
@@ -1555,8 +1548,8 @@ function CandidateCard({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
-              className="h-7 w-full rounded-[var(--radius-sm)] px-2 text-[11px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
+              size="compact"
+              className="w-full px-2 font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
               disabled={rememberBtn.busy}
               aria-busy={rememberBtn.running}
               onClick={() => onApply(providerId, candidateIdentifier, "remember")}

@@ -180,4 +180,74 @@ public sealed class EmbeddedTaskbarLayoutCalculatorTests
                 parentIsValid));
     }
 
+    [Fact]
+    public void ResolveVisibleTaskbarRectClipsExpandedBottomShellTrayWndToWorkAreaStrip()
+    {
+        var monitor = new NativeRect(0, 0, 2560, 1600);
+        var workArea = new NativeRect(0, 0, 2560, 1504);
+        var expandedParent = new NativeRect(0, 1456, 2560, 1600);
+
+        var visible = EmbeddedTaskbarLayoutCalculator.ResolveVisibleTaskbarRect(
+            expandedParent, monitor, workArea);
+
+        Assert.Equal(new NativeRect(0, 1504, 2560, 1600), visible);
+    }
+
+    [Fact]
+    public void ResolveVisibleTaskbarRectPreservesNarrowWin10ReBarContainerAndCapsAtParent()
+    {
+        var monitor = new NativeRect(0, 0, 1920, 1080);
+        var workArea = new NativeRect(0, 0, 1920, 1002); // 48px taskbar + 30px stacked AppBar
+        var reBar = new NativeRect(48, 1032, 1600, 1080);
+
+        var visible = EmbeddedTaskbarLayoutCalculator.ResolveVisibleTaskbarRect(
+            reBar, monitor, workArea);
+
+        Assert.Equal(reBar, visible);
+    }
+
+    [Fact]
+    public void ResolveVisibleTaskbarRectFallsBackToParentForAutoHideEvenWithPerpendicularAppBar()
+    {
+        var monitor = new NativeRect(0, 0, 2560, 1600);
+        var autoHideWithLeftAppBar = new NativeRect(60, 0, 2560, 1600);
+        var autoHideBottomTaskbar = new NativeRect(0, 1504, 2560, 1600);
+
+        Assert.Equal(
+            autoHideBottomTaskbar,
+            EmbeddedTaskbarLayoutCalculator.ResolveVisibleTaskbarRect(
+                autoHideBottomTaskbar, monitor, monitor));
+        Assert.Equal(
+            autoHideBottomTaskbar,
+            EmbeddedTaskbarLayoutCalculator.ResolveVisibleTaskbarRect(
+                autoHideBottomTaskbar, monitor, autoHideWithLeftAppBar));
+    }
+
+    [Fact]
+    public void ResolveVisibleTaskbarRectClipsExpandedTopAndSideTaskbars()
+    {
+        var monitor = new NativeRect(0, 0, 1920, 1080);
+
+        Assert.Equal(
+            new NativeRect(0, 0, 1920, 48),
+            EmbeddedTaskbarLayoutCalculator.ResolveVisibleTaskbarRect(
+                new NativeRect(0, 0, 1920, 72),
+                monitor,
+                new NativeRect(0, 48, 1920, 1080)));
+
+        Assert.Equal(
+            new NativeRect(0, 0, 64, 1080),
+            EmbeddedTaskbarLayoutCalculator.ResolveVisibleTaskbarRect(
+                new NativeRect(0, 0, 88, 1080),
+                monitor,
+                new NativeRect(64, 0, 1920, 1080)));
+
+        Assert.Equal(
+            new NativeRect(1856, 0, 1920, 1080),
+            EmbeddedTaskbarLayoutCalculator.ResolveVisibleTaskbarRect(
+                new NativeRect(1832, 0, 1920, 1080),
+                monitor,
+                new NativeRect(0, 0, 1856, 1080)));
+    }
+
 }

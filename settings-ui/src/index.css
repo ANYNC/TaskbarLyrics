@@ -3,14 +3,17 @@
 
 @font-face {
   font-family: "TaskbarLyrics Source Han Sans SC";
-  src: url("/Assets/Fonts/SourceHanSansSC-Regular.otf") format("opentype");
-  font-weight: 400;
+  src: url("/Assets/Fonts/SourceHanSansSC-VF.ttf.woff2") format("woff2");
+  font-weight: 250 900;
   font-style: normal;
   font-display: swap;
 }
 
 :root {
   color-scheme: dark;
+  --popover-shadow: 0 12px 32px rgb(0 0 0 / 32%), 0 2px 8px rgb(0 0 0 / 18%);
+  --dialog-shadow: 0 28px 80px rgb(0 0 0 / 60%);
+  --dialog-overlay: rgb(0 0 0 / 55%);
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -41,12 +44,21 @@
   --editor-bg: oklch(0.175 0 0);
   --seg-track: oklch(0.165 0 0);
   --seg-active: oklch(0.285 0 0);
+  --choice-border: var(--input);
+  --choice-bg: var(--card);
+  --choice-hover-border: color-mix(in oklch, var(--primary) 28%, var(--input));
+  --choice-hover-bg: var(--nav-hover);
+  --choice-selected-border: color-mix(in oklch, var(--primary) 55%, var(--input));
+  --choice-selected-bg: color-mix(in oklch, var(--primary) 5%, var(--card));
   --radius: 0.625rem;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
+    --popover-shadow: 0 12px 32px rgb(0 0 0 / 14%), 0 2px 8px rgb(0 0 0 / 8%);
+    --dialog-shadow: 0 28px 80px rgb(0 0 0 / 22%);
+    --dialog-overlay: rgb(0 0 0 / 34%);
     --background: oklch(0.985 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
@@ -111,6 +123,12 @@
   --color-editor-bg: var(--editor-bg);
   --color-seg-track: var(--seg-track);
   --color-seg-active: var(--seg-active);
+  --color-choice-border: var(--choice-border);
+  --color-choice-bg: var(--choice-bg);
+  --color-choice-hover-border: var(--choice-hover-border);
+  --color-choice-hover-bg: var(--choice-hover-bg);
+  --color-choice-selected-border: var(--choice-selected-border);
+  --color-choice-selected-bg: var(--choice-selected-bg);
   --radius-sm: calc(var(--radius) - 3px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
@@ -157,6 +175,25 @@
 
   input[type="search"]::-webkit-search-cancel-button {
     -webkit-appearance: none;
+  }
+}
+
+/* Settings typography follows the role of the text, including nested labels. */
+@layer components {
+  .ui-description {
+    @apply text-[12px] leading-[1.5] font-normal;
+  }
+
+  .ui-caption {
+    @apply text-[11px] leading-[1.5] font-[450];
+  }
+
+  .ui-status {
+    @apply text-[11px] leading-[1.45] font-medium;
+  }
+
+  .ui-feedback {
+    @apply text-[12px] leading-[1.5] font-medium;
   }
 }
 

@@ -46,6 +46,12 @@ import {
 import type { TrackOffsetEntry, TrackOffsetKey } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+// The header and rows share column widths. Narrow cards put source and date on a second line.
+const trackColumns =
+  "grid grid-cols-[minmax(0,1fr)_94px_64px] items-center gap-x-2 gap-y-1 px-[18px] " +
+  "@[520px]:grid-cols-[minmax(0,1.5fr)_minmax(114px,1fr)_84px_90px_64px] " +
+  "@[700px]:grid-cols-[minmax(0,1.6fr)_minmax(114px,0.8fr)_110px_116px_72px] @[700px]:gap-x-3";
+
 function trackOffsetKeyId(key: TrackOffsetKey): string {
   return JSON.stringify([
     key?.normalizedTitle ?? "",
@@ -78,6 +84,13 @@ export function TrackOffsetsPage() {
 
   const currentInputRef = useRef<HTMLInputElement | null>(null);
   const listTopRef = useRef<HTMLDivElement | null>(null);
+  const returnToSearch = useRef(false);
+  const focusAfterRemoval = (event: Event) => {
+    if (!returnToSearch.current) return;
+    returnToSearch.current = false;
+    event.preventDefault();
+    listTopRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+  };
 
   useEffect(() => {
     if (focusCurrentTrackToken > 0 && currentTrackOffset?.lyricSourceReady) {
@@ -157,14 +170,14 @@ export function TrackOffsetsPage() {
     <div className="flex flex-col gap-4">
       {/* Current Track Panel */}
       <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-[18px] border-b border-border">
+        <CardHeader divided layout="row">
           <div className="min-w-0">
             <CardTitle>{t("UI_CurrentTrack")}</CardTitle>
             <CardDescription className="mt-1">
               {t("UI_OffsetsAreSavedPerTrackAndLyricSourceAnd")}
             </CardDescription>
           </div>
-          <span className="shrink-0 text-[11px] whitespace-nowrap text-subtle">
+          <span className="shrink-0 ui-status whitespace-nowrap text-subtle">
             {currentBadgeLabel}
           </span>
         </CardHeader>
@@ -177,7 +190,7 @@ export function TrackOffsetsPage() {
                 <strong className="text-[12px] font-semibold">
                   {t("UI_NoTrackAvailableToAdjust")}
                 </strong>
-                <small className="max-w-[420px] text-[11px] leading-[1.55] text-muted-foreground">
+                <small className="max-w-[420px] ui-description text-muted-foreground">
                   {t("UI_PlayATrackAndLoadLyricsToAdjustIts")}
                 </small>
               </div>
@@ -189,7 +202,7 @@ export function TrackOffsetsPage() {
                 <strong className="text-[12px] font-semibold">
                   {currentTrackOffset.title || t("UI_CurrentTrack")}
                 </strong>
-                <small className="max-w-[420px] text-[11px] leading-[1.55] text-muted-foreground">
+                <small className="max-w-[420px] ui-description text-muted-foreground">
                   {t("UI_TrackOffsetsBecomeAvailableOnceALyricSourceIs")}
                 </small>
               </div>
@@ -204,17 +217,17 @@ export function TrackOffsetsPage() {
                   {currentTrackOffset.title || t("UI_UnknownSong")}
                 </strong>
                 <small
-                  className="truncate text-[11px] text-muted-foreground"
+                  className="truncate ui-caption text-muted-foreground"
                   title={currentTrackOffset.artist}
                 >
                   {currentTrackOffset.artist || t("UI_UnknownArtist")} ·{" "}
                   {formatTrackDuration(currentTrackOffset.durationSeconds)}
                 </small>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex min-h-[22px] items-center rounded-full border border-border bg-secondary px-2 text-[10px] font-semibold text-secondary-foreground">
+                  <span className="inline-flex min-h-[22px] items-center rounded-full border border-border bg-secondary px-2 text-[11px] font-medium text-secondary-foreground">
                     {sourceDisplayName(currentTrackOffset.sourceApp)}
                   </span>
-                  <span className="inline-flex min-h-[22px] items-center rounded-full border border-border bg-secondary px-2 text-[10px] font-semibold text-secondary-foreground">
+                  <span className="inline-flex min-h-[22px] items-center rounded-full border border-border bg-secondary px-2 text-[11px] font-medium text-secondary-foreground">
                     {t("UI_LyricSource")} {lyricProviderDisplayName(currentTrackOffset.lyricSource)}
                   </span>
                 </div>
@@ -223,7 +236,7 @@ export function TrackOffsetsPage() {
               <div className="grid min-w-0 content-center gap-[11px] px-[18px] py-3.5">
                 <div className="grid grid-cols-3">
                   <div className="grid min-w-0 gap-[3px] border-r border-border pr-3">
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="ui-status text-muted-foreground">
                       {t("UI_PlayerOffset")}
                     </span>
                     <strong className="truncate text-[12px] font-semibold">
@@ -231,7 +244,7 @@ export function TrackOffsetsPage() {
                     </strong>
                   </div>
                   <div className="grid min-w-0 gap-[3px] border-r border-border px-3">
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="ui-status text-muted-foreground">
                       {t("UI_TrackOffsets")}
                     </span>
                     <strong className="truncate text-[12px] font-semibold">
@@ -239,7 +252,7 @@ export function TrackOffsetsPage() {
                     </strong>
                   </div>
                   <div className="grid min-w-0 gap-[3px] pl-3">
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="ui-status text-muted-foreground">
                       {t("UI_EffectiveOffset")}
                     </span>
                     <strong className="truncate text-[12px] font-semibold">
@@ -267,9 +280,9 @@ export function TrackOffsetsPage() {
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
+                    size="compact"
                     disabled={trackOffset === 0}
-                    className="h-7 px-[9px] text-[11px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    className="px-[9px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
                     onClick={() => commitCurrentTrackOffset(0)}
                   >
                     {t("UI_ResetTo0")}
@@ -283,19 +296,19 @@ export function TrackOffsetsPage() {
 
       {/* Configured Tracks Panel */}
       <Card ref={listTopRef}>
-        <CardHeader className="flex flex-row items-start justify-between gap-[18px] border-b border-border">
+        <CardHeader divided layout="row">
           <div className="min-w-0">
             <CardTitle>{t("UI_ConfiguredTracks")}</CardTitle>
             <CardDescription className="mt-1">
               {t("UI_SearchAdjustOrDeleteSavedTrackLyricOffsets")}
             </CardDescription>
           </div>
-          <span className="shrink-0 text-[11px] whitespace-nowrap text-subtle">{countLabel}</span>
+          <span className="shrink-0 ui-caption whitespace-nowrap text-subtle">{countLabel}</span>
         </CardHeader>
 
-        <CardContent className="p-0">
+        <CardContent className="@container p-0">
           {/* Toolbar */}
-          <div className="grid grid-cols-1 gap-2 border-b border-border px-[18px] py-3 sm:grid-cols-[minmax(220px,1fr)_150px_150px]">
+          <div className="grid grid-cols-1 gap-2 border-b border-border px-[18px] py-3 @[520px]:grid-cols-[minmax(0,1fr)_150px_150px]">
             <SearchInput
               value={search}
               onChange={setSearch}
@@ -359,7 +372,7 @@ export function TrackOffsetsPage() {
                       ? t("UI_NoMatchingTracks")
                       : t("UI_NoTrackOffsetsConfiguredYet")}
                   </strong>
-                  <small className="max-w-[420px] text-[11px] leading-[1.55] text-muted-foreground">
+                  <small className="max-w-[420px] ui-description text-muted-foreground">
                     {unfilteredCount > 0
                       ? t("UI_TryAnotherSearchOrLyricSourceFilter")
                       : t("UI_MakeYourFirstAdjustmentAboveOrFromTheTray")}
@@ -368,7 +381,7 @@ export function TrackOffsetsPage() {
               </div>
             ) : (
               <div>
-                <div className="grid min-h-[34px] grid-cols-[minmax(190px,1.6fr)_minmax(110px,0.8fr)_110px_116px_72px] items-center gap-3 border-b border-border bg-muted px-[18px] text-[10px] text-muted-foreground">
+                <div className={cn(trackColumns, "min-h-[34px] border-b border-border bg-muted ui-status text-muted-foreground @max-[520px]:hidden")}>
                   <span>{t("UI_Track")}</span>
                   <span>{t("UI_LyricSource_9")}</span>
                   <span>{t("UI_TrackOffsets")}</span>
@@ -397,8 +410,8 @@ export function TrackOffsetsPage() {
           </div>
 
           {/* Footer */}
-          <div className="grid min-h-[48px] grid-cols-1 items-center gap-4 border-t border-border px-[18px] py-[9px] sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-            <p className="m-0 text-[10px] leading-[1.5] text-muted-foreground">
+          <div className="grid min-h-[48px] grid-cols-1 items-center gap-4 border-t border-border px-[18px] py-[9px] @[520px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+            <p className="m-0 ui-description text-muted-foreground">
               {t("UI_TrackOffsetsAreUserDataRestoringDefaultsOrClearing")}
             </p>
 
@@ -416,7 +429,7 @@ export function TrackOffsetsPage() {
                 <ChevronLeft className="size-3.5" />
               </button>
               <span
-                className="min-w-[48px] text-center text-[10px] tabular-nums text-muted-foreground"
+                className="min-w-[48px] text-center ui-caption tabular-nums text-muted-foreground"
                 aria-live="polite"
               >
                 {activePageNum} / {pageCount}
@@ -436,9 +449,9 @@ export function TrackOffsetsPage() {
               <Button
                 type="button"
                 variant="destructive"
-                size="sm"
+                size="compact"
                 disabled={unfilteredCount === 0}
-                className="h-7 rounded-[var(--radius-sm)] px-[9px] text-[11px] font-semibold"
+                className="px-[9px] font-semibold"
                 onClick={() => setClearAllDialogOpen(true)}
               >
                 {t("UI_ClearAllOffsets")}
@@ -455,7 +468,7 @@ export function TrackOffsetsPage() {
           if (!open) setPendingDeleteKey(null);
         }}
       >
-        <DialogContent className="sm:max-w-[420px]">
+        <DialogContent className="sm:max-w-[420px]" onCloseAutoFocus={focusAfterRemoval}>
           <DialogHeader>
             <DialogTitle>{t("UI_DeleteThisTrackOffset")}</DialogTitle>
             <DialogDescription>
@@ -470,6 +483,7 @@ export function TrackOffsetsPage() {
               type="button"
               variant="destructive"
               onClick={() => {
+                returnToSearch.current = true;
                 if (pendingDeleteKey) deleteTrackOffset(pendingDeleteKey);
                 setPendingDeleteKey(null);
               }}
@@ -482,7 +496,7 @@ export function TrackOffsetsPage() {
 
       {/* Clear All Track Offsets Dialog */}
       <Dialog open={clearAllDialogOpen} onOpenChange={setClearAllDialogOpen}>
-        <DialogContent className="sm:max-w-[420px]">
+        <DialogContent className="sm:max-w-[420px]" onCloseAutoFocus={focusAfterRemoval}>
           <DialogHeader>
             <DialogTitle>{t("UI_ClearAllTrackOffsets")}</DialogTitle>
             <DialogDescription>
@@ -497,6 +511,7 @@ export function TrackOffsetsPage() {
               type="button"
               variant="destructive"
               onClick={() => {
+                returnToSearch.current = true;
                 clearTrackOffsets();
                 setClearAllDialogOpen(false);
               }}
@@ -524,31 +539,36 @@ function TrackOffsetRow({
   onDelete: () => void;
 }) {
   const offset = Number(entry.offsetMilliseconds) || 0;
+  const provider = lyricProviderDisplayName(entry.lyricSource);
+  const detail = [
+    entry.artist || t("UI_UnknownArtist"),
+    sourceDisplayName(entry.sourceApp),
+    formatTrackDuration(entry.durationSeconds),
+  ].join(" · ");
 
   return (
     <Collapsible open={isExpanded} onOpenChange={onToggleExpand}>
-      <div className="grid min-h-[58px] grid-cols-[minmax(190px,1.6fr)_minmax(110px,0.8fr)_110px_116px_72px] items-center gap-3 px-[18px] py-2 transition-colors hover:bg-nav-hover">
+      <div className={cn(trackColumns, "min-h-[58px] py-2 transition-colors hover:bg-nav-hover")}>
         <div className="grid min-w-0 gap-[3px]">
           <strong className="truncate text-[12px] font-semibold" title={entry.title}>
             {entry.title || t("UI_UnknownSong")}
           </strong>
-          <small className="truncate text-[10px] text-muted-foreground" title={entry.artist}>
-            {entry.artist || t("UI_UnknownArtist")} · {sourceDisplayName(entry.sourceApp)} ·{" "}
-            {formatTrackDuration(entry.durationSeconds)}
+          <small className="truncate ui-caption text-muted-foreground" title={detail}>
+            {detail}
           </small>
         </div>
 
-        <span className="truncate text-[10px] text-muted-foreground">
-          {lyricProviderDisplayName(entry.lyricSource)}
+        <span className="truncate ui-caption text-muted-foreground @max-[520px]:col-start-1 @max-[520px]:row-start-2" title={provider}>
+          {provider}
         </span>
 
         <span className="text-[11px] font-semibold">{formatPlayerOffset(offset)}</span>
 
-        <span className="truncate text-[10px] text-muted-foreground">
+        <span className="truncate ui-caption text-muted-foreground">
           {formatTrackOffsetDate(entry.updatedAtUtc)}
         </span>
 
-        <div className="flex justify-end gap-[3px]">
+        <div className="flex justify-end gap-[3px] @max-[520px]:col-start-3 @max-[520px]:row-span-2 @max-[520px]:row-start-1">
           <button
             type="button"
             aria-expanded={isExpanded}
@@ -573,8 +593,8 @@ function TrackOffsetRow({
       </div>
 
       <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(220px,320px)] items-center gap-3 border-t border-border bg-muted px-[18px] py-[11px]">
-          <span className="text-[11px] text-muted-foreground">
+        <div className="grid grid-cols-1 items-center gap-3 border-t border-border bg-muted px-[18px] py-[11px] @[520px]:grid-cols-[minmax(0,1fr)_minmax(220px,320px)]">
+          <span className="ui-description text-muted-foreground">
             {t("UI_PositiveValuesAdvanceLyricsNegativeValuesDelayThem")}
           </span>
           <NumberStepper

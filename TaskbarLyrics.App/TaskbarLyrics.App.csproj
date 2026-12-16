@@ -11,16 +11,17 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Assets\AppIcon\TaskbarLyrics.ico</ApplicationIcon>
     <Version>1.7.6</Version>
     <StartupObject>TaskbarLyrics.App.Program</StartupObject>
+    <SatelliteResourceLanguages>en;zh-Hans;zh-Hant</SatelliteResourceLanguages>
+    <AllowedReferenceRelatedFileExtensions Condition="'$(Configuration)' == 'Release'">none</AllowedReferenceRelatedFileExtensions>
+    <WebView2NeverCopyLoaderDllToOutputDirectory Condition="'$(RuntimeIdentifier)' != ''">true</WebView2NeverCopyLoaderDllToOutputDirectory>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <PackageReference Include="YamlDotNet" Version="12.0.2" />
-    <PackageReference Include="WPF-UI" Version="4.2.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -31,13 +32,13 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Remove="Web\SettingsApp\**\*" />
+    <None Remove="Web\Prototypes\**\*" />
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="Assets\Icons\Lucide\**\*">
+    <None Update="Assets\Icons\Lucide\LICENSE">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Update="Assets\ThirdParty\AF-Media-Bar.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\AppIcon\*.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
@@ -47,7 +48,7 @@
     <Content Include="Assets\PlayerIcons\Presets\*.svg">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="Assets\Fonts\*.otf">
+    <Content Include="Assets\Fonts\*.woff2">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
@@ -79,6 +80,13 @@
       <None Include="@(_BuiltSettingsAppFiles)">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ExcludeUnusedPublishArtifacts" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(Filename)%(Extension)' == 'TaskbarLyrics.Updater.runtimeconfig.json'" />
     </ItemGroup>
   </Target>
 

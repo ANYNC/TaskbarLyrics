@@ -20,6 +20,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { SettingRow } from "@/components/SettingRow";
 import { Switch } from "@/components/ui/switch";
 import { useSettings } from "@/context/SettingsContext";
 import { useSortableFlip } from "@/hooks/useSortableFlip";
@@ -51,11 +52,48 @@ export function SourcesPage() {
   const [sheetMode, setSheetMode] = useState<"edit" | "add">("edit");
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
   const [orderAnnouncement, setOrderAnnouncement] = useState("");
-  const [gridHeight, setGridHeight] = useState<number>(200);
+  const [customHeight, setCustomHeight] = useState<number | null>(null);
+  const [defaultHeight, setDefaultHeight] = useState(266);
+  const [playersBelow, setPlayersBelow] = useState(0);
+  const gridHeight = customHeight ?? defaultHeight;
   const gridRef = useRef<HTMLDivElement | null>(null);
   const resizeStateRef = useRef<{ startY: number; startHeight: number; maxHeight: number } | null>(
     null
   );
+
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const updateCount = () => {
+      const bottom = grid.scrollTop + grid.clientHeight;
+      const cards = Array.from(grid.querySelectorAll<HTMLElement>("[data-player-card]"));
+      setPlayersBelow(cards.filter((card) => card.offsetTop + card.offsetHeight > bottom + 1).length);
+    };
+    const updateVisibleRows = () => {
+      // Measure layout positions, ignoring temporary transforms during drag sorting.
+      const count = window.innerHeight < 640 ? 2 : 3;
+      const rows = new Set<number>();
+      for (const card of grid.querySelectorAll<HTMLElement>("[data-player-card]")) {
+        rows.add(card.offsetTop);
+        if (rows.size === count) {
+          setDefaultHeight(Math.min(640, card.offsetTop + card.offsetHeight));
+          break;
+        }
+      }
+      if (rows.size < count) setDefaultHeight(count === 2 ? 174 : 266);
+      updateCount();
+    };
+    const observer = new ResizeObserver(updateVisibleRows);
+    observer.observe(grid);
+    for (const card of grid.children) observer.observe(card);
+    window.addEventListener("resize", updateVisibleRows);
+    grid.addEventListener("scroll", updateCount);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateVisibleRows);
+      grid.removeEventListener("scroll", updateCount);
+    };
+  }, [sourceCatalog.length]);
 
   const handleGridResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -78,7 +116,7 @@ export function SourcesPage() {
     const next = Math.round(
       Math.max(96, Math.min(state.maxHeight, state.startHeight + (event.clientY - state.startY)))
     );
-    setGridHeight(next);
+    setCustomHeight(next);
   };
 
   const handleGridResizePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -91,8 +129,8 @@ export function SourcesPage() {
 
   const handleGridResizeDoubleClick = () => {
     const grid = gridRef.current;
-    const fullHeight = grid ? Math.min(640, Math.max(200, grid.scrollHeight + 4)) : 200;
-    setGridHeight((prev) => (prev <= 204 && fullHeight > 204 ? fullHeight : 200));
+    const fullHeight = Math.min(640, grid?.scrollHeight ?? defaultHeight);
+    setCustomHeight(customHeight === null && fullHeight > defaultHeight ? fullHeight : null);
   };
 
   const enableLocalLyrics = Boolean(settings?.enableLocalLyrics);
@@ -163,7 +201,7 @@ export function SourcesPage() {
     <div className="flex flex-col gap-4">
       {/* Players Panel */}
       <Card className="relative">
-        <CardHeader className="flex flex-row items-start justify-between gap-[18px] border-b border-border">
+        <CardHeader divided layout="row">
           <div className="min-w-0">
             <CardTitle>{t("UI_Players")}</CardTitle>
             <CardDescription className="mt-1">
@@ -171,14 +209,14 @@ export function SourcesPage() {
             </CardDescription>
           </div>
           <div className="flex shrink-0 items-center gap-2.5">
-            <span className="text-[11px] whitespace-nowrap text-subtle">
+            <span className="ui-caption whitespace-nowrap text-subtle">
               {formatText("UI_Enabled_6", enabledCount, sourceCatalog.length)}
             </span>
             <Button
               type="button"
               variant="secondary"
-              size="sm"
-              className="h-7 rounded-[var(--radius-sm)] border border-input bg-secondary px-[9px] text-[11px] font-semibold text-foreground hover:bg-surface-hover"
+              size="compact"
+              className="border border-input bg-secondary px-[9px] font-semibold text-foreground hover:bg-surface-hover"
               onClick={() => {
                 setSheetMode("add");
                 setActiveSourceId(null);
@@ -194,7 +232,7 @@ export function SourcesPage() {
           <div
             ref={gridRef}
             style={{ maxHeight: `${gridHeight}px` }}
-            className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] content-start gap-[10px] overflow-x-hidden overflow-y-auto pr-0.5"
+            className="relative grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] content-start gap-[10px] overflow-x-hidden overflow-y-auto pr-0.5"
           >
             {sourceSortable.displayItems.map((source, idx) => {
               const offsetLabel = formatPlayerOffset(getPlayerOffset(settings, source));
@@ -263,7 +301,7 @@ export function SourcesPage() {
                                   : t("UI_PlayerExtensionsGlobalSetting")
                               }
                               className={cn(
-                                "inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-medium",
+                                "inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[11px] leading-none font-medium",
                                 extensionsEnabledInMode &&
                                   extensions.capabilities.some(({ settingKey }) => !settingKey || settings?.[settingKey] !== false)
                                   ? "border-input bg-background/80 text-foreground"
@@ -275,7 +313,7 @@ export function SourcesPage() {
                           );
                         })() : null}
                       </span>
-                      <small className="break-words text-[11px] text-subtle">
+                      <small className="break-words ui-status text-subtle">
                         {source.enabled ? t("UI_Enabled") : t("UI_Disabled")} · {offsetLabel}
                       </small>
                     </span>
@@ -298,17 +336,36 @@ export function SourcesPage() {
           </span>
         </CardContent>
 
+        {playersBelow > 0 && (
+          <span className="pointer-events-none absolute bottom-0.5 left-1/2 -translate-x-1/2 text-[10px] leading-3 text-muted-foreground">
+            {formatText("UI_MorePlayersBelow", playersBelow)}
+          </span>
+        )}
+
         {/* Bottom-right resize grip matching textarea resize handle */}
         <div
           role="separator"
+          tabIndex={0}
           aria-orientation="horizontal"
+          aria-valuemin={96}
+          aria-valuemax={640}
+          aria-valuenow={gridHeight}
+          onKeyDown={(event) => {
+            if (event.key === "Home") setCustomHeight(96);
+            else if (event.key === "End") setCustomHeight(Math.min(640, gridRef.current?.scrollHeight ?? 640));
+            else if (event.key === "Enter") handleGridResizeDoubleClick();
+            else if (event.key === "ArrowDown") setCustomHeight(Math.min(640, gridHeight + 16));
+            else if (event.key === "ArrowUp") setCustomHeight(Math.max(96, gridHeight - 16));
+            else return;
+            event.preventDefault();
+          }}
           aria-label={t("UI_Players")}
           onPointerDown={handleGridResizePointerDown}
           onPointerMove={handleGridResizePointerMove}
           onPointerUp={handleGridResizePointerUp}
           onPointerCancel={handleGridResizePointerUp}
           onDoubleClick={handleGridResizeDoubleClick}
-          className="absolute right-0.5 bottom-0.5 grid size-4 cursor-ns-resize touch-none place-items-end p-0.5 text-muted-foreground/55 transition-colors select-none hover:text-foreground"
+          className="absolute right-0.5 bottom-0.5 grid size-4 cursor-ns-resize touch-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring place-items-end p-0.5 text-muted-foreground/55 transition-colors select-none hover:text-foreground"
         >
           <svg
             viewBox="0 0 12 12"
@@ -327,18 +384,18 @@ export function SourcesPage() {
 
       {/* Local Lyrics Panel */}
       <Card>
-        <CardHeader className="border-b border-border">
+        <CardHeader divided>
           <CardTitle>{t("UI_LocalLyrics")}</CardTitle>
           <CardDescription>{t("UI_PreferMatchingLyricFilesInTheSameFolderAs")}</CardDescription>
         </CardHeader>
 
         <CardContent className="grid p-0">
-          <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] items-center gap-6 border-b border-border px-[18px] py-2.5">
+          <SettingRow>
             <div className="grid min-w-0 gap-[3px]">
               <strong className="text-[13px] font-semibold text-foreground">
                 {t("UI_PreferLocalLyrics")}
               </strong>
-              <small className="text-[11px] leading-[1.45] text-muted-foreground">
+              <small className="ui-description text-muted-foreground">
                 {t("UI_SupportsLrcQrcAndKrcFiles")}
               </small>
             </div>
@@ -347,20 +404,15 @@ export function SourcesPage() {
               onCheckedChange={(checked) => commitSetting("enableLocalLyrics", checked)}
               aria-label={t("UI_PreferLocalLyrics")}
             />
-          </div>
+          </SettingRow>
 
-          <div
-            className={cn(
-              "grid gap-3 px-[18px] py-3.5 transition-opacity",
-              !enableLocalLyrics && "opacity-[0.46]"
-            )}
-          >
+          <div className="grid gap-3 px-[18px] py-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="grid min-w-0 gap-[3px]">
-                <strong className="text-[13px] font-semibold text-foreground">
+                <strong className={cn("text-[13px] font-semibold transition-opacity", !enableLocalLyrics && "opacity-65")}>
                   {t("UI_LocalMusicFolders")}
                 </strong>
-                <small className="text-[11px] leading-[1.45] text-muted-foreground">
+                <small className="ui-description text-muted-foreground">
                   {t("UI_LocalFoldersRetainedWhenOff")}
                 </small>
               </div>
@@ -378,13 +430,16 @@ export function SourcesPage() {
             </div>
 
             {localMusicFolders.length === 0 ? (
-              <div className="rounded-[var(--radius-sm)] border border-dashed border-border px-3 py-4 text-center text-[11px] text-muted-foreground">
+              <div className={cn(
+                "rounded-[var(--radius-sm)] border border-dashed border-border px-3 py-4 text-center ui-description text-muted-foreground transition-opacity",
+                !enableLocalLyrics && "opacity-80"
+              )}>
                 {t("UI_NoLocalFoldersAdded")}
               </div>
             ) : (
               <ul
                 aria-label={t("UI_LocalMusicFolders")}
-                className="m-0 grid list-none gap-1.5 p-0"
+                className={cn("m-0 grid list-none gap-1.5 p-0 transition-opacity", !enableLocalLyrics && "opacity-80")}
               >
                 {localMusicFolders.map((folder, idx) => (
                   <li
@@ -452,7 +507,7 @@ export function SourcesPage() {
                   <strong className="break-words text-[12px] font-semibold text-foreground">
                     {activeOverlaySource.name}
                   </strong>
-                  <small className="break-words text-[11px] text-subtle">
+                  <small className="break-words ui-status text-subtle">
                     {activeOverlaySource.enabled ? t("UI_Enabled") : t("UI_Disabled")} ·{" "}
                     {formatPlayerOffset(getPlayerOffset(settings, activeOverlaySource))}
                   </small>

@@ -81,7 +81,6 @@ export function LyricsPage() {
 
   const [openFallbackKey, setOpenFallbackKey] = useState<FallbackStateKey | null>(null);
   const [enteringMode, setEnteringMode] = useState<PrimaryDisplayMode | null>(null);
-  const [rollCurveOpen, setRollCurveOpen] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const prevModeRef = useRef<PrimaryDisplayMode | null>(null);
@@ -91,7 +90,7 @@ export function LyricsPage() {
   const primaryMode = fallbackRules.primaryMode;
   const isLyricsMode = primaryMode === "Lyrics";
   const singleLine = settings?.singleLineLyrics === true;
-  const isEnglish = getLocale() === "en";
+  const isEnglish = getLocale().toLowerCase().split("-")[0] === "en";
   const singleLineRollEasing = normalizeRollEasing(
     settings?.singleLineRollEasing,
     3,
@@ -215,9 +214,9 @@ export function LyricsPage() {
     <div className="space-y-4">
       {/* Layer 1 & 2: Playback Display Card */}
       <Card className="gap-0 overflow-hidden py-0">
-        <CardHeader className="items-center border-b border-border px-[18px] py-3.5">
+        <CardHeader divided className="items-center px-[18px] py-3.5">
           <CardTitle className="text-sm font-bold">{t("UI_PlaybackDisplayHeading")}</CardTitle>
-          <CardDescription className="text-[11px]">
+          <CardDescription>
             {t("UI_PlaybackDisplayDescription")}
           </CardDescription>
           <CardAction className="self-center">
@@ -255,10 +254,10 @@ export function LyricsPage() {
                 htmlFor={radioId}
                 data-primary-mode={id}
                 className={cn(
-                  "grid cursor-pointer content-start gap-1 rounded-[var(--radius)] border p-3 text-left transition-all",
+                  "grid cursor-pointer content-start gap-1 rounded-[var(--radius)] border p-3 text-left transition-[background-color,border-color,transform] duration-150 active:scale-[0.995]",
                   active
-                    ? "border-ring bg-seg-active text-foreground shadow-xs"
-                    : "border-border bg-background text-muted-foreground hover:border-input hover:bg-nav-hover hover:text-foreground"
+                    ? "border-choice-selected-border bg-choice-selected-bg text-foreground"
+                    : "border-choice-border bg-choice-bg text-foreground hover:border-choice-hover-border hover:bg-choice-hover-bg"
                 )}
               >
                 <span className="flex items-center justify-between gap-2">
@@ -266,9 +265,9 @@ export function LyricsPage() {
                     <Icon className={cn("size-3.5 shrink-0", active ? "opacity-100" : "opacity-75")} />
                     <span>{t(titleKey)}</span>
                   </span>
-                  <RadioGroupItem id={radioId} value={id} className="size-3.5" />
+                  <RadioGroupItem id={radioId} value={id} />
                 </span>
-                <span className="text-[11px] leading-snug text-muted-foreground">{t(descKey)}</span>
+                <span className="ui-caption leading-snug text-muted-foreground">{t(descKey)}</span>
               </label>
             );
           })}
@@ -293,12 +292,12 @@ export function LyricsPage() {
                 <strong className="text-xs font-semibold text-foreground">
                   {t("UI_FallbackSectionHeading")}
                 </strong>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="ui-description text-muted-foreground">
                   {t("UI_FallbackSectionDescription")}
                 </span>
               </div>
 
-              <div id="lyricsFallbackRules" className="grid gap-2.5">
+              <div id="lyricsFallbackRules" className="@container/fallback grid gap-2.5">
                 {FALLBACK_STATES.map(({ key, labelKey }) => {
                   const rule = fallbackRules[key];
                   const stateLabel = t(labelKey);
@@ -325,15 +324,16 @@ export function LyricsPage() {
                           className={cn(
                             "grid items-center gap-3 px-3.5 py-2.5",
                             isEnglish
-                              ? "grid-cols-[minmax(86px,114px)_minmax(0,1fr)_158px_88px]"
-                              : "grid-cols-[minmax(86px,114px)_minmax(0,1fr)_120px_66px]"
+                              ? "grid-cols-[minmax(0,1fr)_164px_88px] @min-[600px]/fallback:grid-cols-[minmax(86px,114px)_minmax(0,1fr)_164px_88px]"
+                              : "grid-cols-[minmax(0,1fr)_120px_66px] @min-[600px]/fallback:grid-cols-[minmax(86px,114px)_minmax(0,1fr)_120px_66px]"
                           )}
                         >
-                          <strong className="truncate text-[13px] font-semibold text-foreground">
+                          <strong className="text-[13px] font-semibold text-foreground [overflow-wrap:anywhere]">
                             {stateLabel}
                           </strong>
 
                           <TaskbarMiniPreview
+                            className="@max-[600px]/fallback:col-span-full @max-[600px]/fallback:row-start-2"
                             rule={rule}
                             stateKey={key}
                             singleLine={singleLine}
@@ -439,7 +439,7 @@ export function LyricsPage() {
                 <strong className="text-xs font-semibold text-foreground">
                   {t("UI_SpectrumModeSectionHeading")}
                 </strong>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="ui-description text-muted-foreground">
                   {t("UI_SpectrumModeSectionDescription")}
                 </span>
               </div>
@@ -478,7 +478,7 @@ export function LyricsPage() {
                 <strong className="text-xs font-semibold text-foreground">
                   {t("UI_TextModeSectionHeading")}
                 </strong>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="ui-description text-muted-foreground">
                   {t("UI_TextModeSectionDescription")}
                 </span>
               </div>
@@ -605,8 +605,8 @@ export function LyricsPage() {
                     id="retrySpectrumAudioAccessButton"
                     type="button"
                     variant="secondary"
-                    size="sm"
-                    className="h-7 rounded-[var(--radius-sm)] border border-input px-2.5 text-xs"
+                    size="compact"
+                    className="border border-input px-2.5 text-xs"
                     onClick={retrySpectrumCapture}
                   >
                     {t("UI_Retry")}
@@ -617,8 +617,8 @@ export function LyricsPage() {
                     id="openSpectrumTuningFromLyricsButton"
                     type="button"
                     variant="secondary"
-                    size="sm"
-                    className="h-7 gap-1.5 rounded-[var(--radius-sm)] border border-input bg-secondary px-2.5 text-xs font-semibold text-foreground hover:bg-surface-hover"
+                    size="compact"
+                    className="gap-1.5 border border-input bg-secondary px-2.5 text-xs font-semibold text-foreground hover:bg-surface-hover"
                     onClick={() => postHostMessage({ type: "openSpectrumTuning" })}
                   >
                     <SlidersHorizontal className="size-3 shrink-0" />
@@ -630,8 +630,8 @@ export function LyricsPage() {
                     id="revokeSpectrumAudioAccessButton"
                     type="button"
                     variant="outline"
-                    size="sm"
-                    className="h-7 rounded-[var(--radius-sm)] border-destructive/30 bg-transparent px-2.5 text-xs font-semibold text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
+                    size="compact"
+                    className="border-destructive/30 bg-transparent px-2.5 text-xs font-semibold text-destructive hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
                     onClick={revokeSpectrumAudioAccess}
                   >
                     {t("UI_StopAndRevoke")}
@@ -643,90 +643,31 @@ export function LyricsPage() {
         </Card>
       </div>
 
-      {/* Layer 4: Collapsible Lyric Roll Animation Curve Editor */}
-      <Collapsible open={rollCurveOpen} onOpenChange={setRollCurveOpen}>
-        <Card>
-          <CollapsibleTrigger asChild>
-            <button
-              id="rollAnimationToggleButton"
-              type="button"
-              className="flex w-full items-center justify-between gap-4 px-[18px] py-3.5 text-left transition-colors outline-none hover:bg-nav-hover/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-            >
-              <div className="min-w-0 space-y-0.5">
-                <div className="text-sm leading-snug font-bold text-foreground">
-                  {t("UI_RollAnimationTitle")}
-                </div>
-                <div className="text-[11px] leading-[1.5] text-muted-foreground">
-                  {t("UI_RollAnimationDescription")}
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2.5">
-                <span
-                  data-roll-summary=""
-                  className="inline-flex flex-wrap items-center justify-end gap-2 rounded-[var(--radius-sm)] border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
-                >
-                  <span className="inline-flex items-center gap-1">
-                    <span className="text-foreground">{t("UI_RollModeSingle")}</span>
-                    <span className="font-mono tabular-nums">{singleRollDurationMs}ms</span>
-                  </span>
-                  <span aria-hidden="true" className="opacity-35">
-                    ·
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="text-foreground">{t("UI_RollModeDouble")}</span>
-                    <span className="font-mono tabular-nums">{doubleRollDurationMs}ms</span>
-                  </span>
-                  <span aria-hidden="true" className="opacity-35">
-                    ·
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="text-foreground">{t("UI_RollModeSingleLine")}</span>
-                    <span className="font-mono tabular-nums">{singleLineRollDurationMs}ms</span>
-                  </span>
-                </span>
-                <ChevronDown
-                  className={cn(
-                    "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
-                    rollCurveOpen && "rotate-180"
-                  )}
-                />
-              </div>
-            </button>
-          </CollapsibleTrigger>
-
-          <CollapsibleContent>
-            <Separator />
-            <CardContent className="px-[18px] py-4">
-              <RollCurveEditor
-                initialMode={singleLine ? "singleLine" : "single"}
-                singleLineEasing={singleLineRollEasing}
-                singleLineDurationMs={singleLineRollDurationMs}
-                singleEasing={singleRollEasing}
-                singleDurationMs={singleRollDurationMs}
-                doubleEasing={doubleRollEasing}
-                doubleDurationMs={doubleRollDurationMs}
-                onCommitSingleLineEasing={(next) => commitSetting("singleLineRollEasing", next)}
-                onCommitSingleLineDurationMs={(next) =>
-                  commitSetting("singleLineRollDurationMs", next)
-                }
-                onCommitSingleEasing={(next) => commitSetting("lyricRollEasing", next)}
-                onCommitSingleDurationMs={(next) => commitSetting("lyricRollDurationMs", next)}
-                onCommitDoubleEasing={(next) => commitSetting("translationRollEasing", next)}
-                onCommitDoubleDurationMs={(next) =>
-                  commitSetting("translationRollDurationMs", next)
-                }
-              />
-            </CardContent>
-          </CollapsibleContent>
-        </Card>
-      </Collapsible>
+      <RollCurveEditor
+        initialMode={singleLine ? "singleLine" : "single"}
+        singleLineEasing={singleLineRollEasing}
+        singleLineDurationMs={singleLineRollDurationMs}
+        singleEasing={singleRollEasing}
+        singleDurationMs={singleRollDurationMs}
+        doubleEasing={doubleRollEasing}
+        doubleDurationMs={doubleRollDurationMs}
+        onCommitSingleLineEasing={(next) => commitSetting("singleLineRollEasing", next)}
+        onCommitSingleLineDurationMs={(next) =>
+          commitSetting("singleLineRollDurationMs", next)
+        }
+        onCommitSingleEasing={(next) => commitSetting("lyricRollEasing", next)}
+        onCommitSingleDurationMs={(next) => commitSetting("lyricRollDurationMs", next)}
+        onCommitDoubleEasing={(next) => commitSetting("translationRollEasing", next)}
+        onCommitDoubleDurationMs={(next) =>
+          commitSetting("translationRollDurationMs", next)
+        }
+      />
 
       {/* Bottom Panel: Cross-mode Window Visibility */}
       <Card className="gap-0 overflow-hidden py-0">
-        <CardHeader className="border-b border-border px-[18px] py-3.5">
+        <CardHeader divided className="px-[18px] py-3.5">
           <CardTitle className="text-sm font-bold">{t("UI_WindowVisibilityTitle")}</CardTitle>
-          <CardDescription className="text-[11px]">
+          <CardDescription>
             {t("UI_ChooseWhenLyricsAppearAndHowTranslationsAndWord")}
           </CardDescription>
         </CardHeader>
@@ -751,7 +692,7 @@ export function LyricsPage() {
               >
                 {t("UI_HideWhenNoMediaIsActive")}
               </label>
-              <p className="m-0 text-[11px] text-muted-foreground">
+              <p className="m-0 ui-description text-muted-foreground">
                 {t("UI_HideTheLyricAreaWhenNoMediaIsDetected")}
               </p>
             </div>

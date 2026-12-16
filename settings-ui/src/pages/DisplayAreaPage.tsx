@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { ChevronDown, RotateCcw } from "lucide-react";
 import { ColorPickerPopover, fromArgb, toArgb } from "@/components/ColorPickerPopover";
 import { ModeDemoPreview } from "@/components/ModeDemoPreview";
@@ -50,6 +52,18 @@ const ECHO_GUARDED_KEYS = new Set([
 function clamp(val: number, min: number, max: number): number {
   if (!Number.isFinite(val)) return min;
   return Math.min(max, Math.max(min, val));
+}
+
+function roundToStep(val: number, step: number): number {
+  if (!Number.isFinite(val)) return 0;
+  if (!Number.isFinite(step) || step <= 0) return val;
+  const decimals = (String(step).split(".")[1] ?? "").length;
+  const factor = 10 ** decimals;
+  return Math.round(val * factor) / factor;
+}
+
+function roundAnchorPercent(val: number): number {
+  return roundToStep(clamp(val, 0, 100), 0.01);
 }
 
 function formatMetric(value: unknown): string {
@@ -447,14 +461,10 @@ export function DisplayAreaPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Live Apply Note (matches legacy .live-note) */}
-      <div className="flex min-h-[52px] w-full flex-wrap items-center justify-between gap-[18px] rounded-[var(--radius)] border border-border bg-muted px-3.5 py-2.5">
-        <div className="grid min-w-0 gap-0.5">
-          <strong className="text-[11px] font-semibold">{t("UI_SettingsApplyImmediately")}</strong>
-          <small className="text-[11px] text-muted-foreground">
-            {t("UI_CheckTheLyricWindowToSeeChangesAsYou")}
-          </small>
-        </div>
+      <div className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-[var(--radius)] border border-border bg-muted px-3.5 py-2">
+        <small className="ui-description text-muted-foreground">
+          {t("UI_CheckTheLyricWindowToSeeChangesAsYou")}
+        </small>
         <Button
           type="button"
           variant="ghost"
@@ -467,8 +477,8 @@ export function DisplayAreaPage() {
       </div>
 
       {/* Display Presentation Mode Card */}
-      <Card className="overflow-visible">
-        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-[18px] border-b border-border">
+      <Card className="@container/modes overflow-visible">
+        <CardHeader divided layout="row" className="flex-wrap">
           <div className="min-w-0">
             <CardTitle>{t("UI_DisplayMode")}</CardTitle>
             <CardDescription className="mt-1">
@@ -480,8 +490,8 @@ export function DisplayAreaPage() {
             <Button
               type="button"
               variant="ghost"
-              size="sm"
-              className="h-7 gap-1.5 px-[9px] text-[11px] font-semibold whitespace-nowrap text-muted-foreground hover:bg-secondary hover:text-foreground"
+              size="compact"
+              className="gap-1.5 px-[9px] font-semibold whitespace-nowrap text-muted-foreground hover:bg-secondary hover:text-foreground"
               onClick={handleResetModeDefaults}
               aria-label={
                 isFloating
@@ -496,30 +506,29 @@ export function DisplayAreaPage() {
         </CardHeader>
 
         {/* 2-Card Mode Picker (matches .window-mode-picker) */}
-        <div
-          role="radiogroup"
+        <RadioGroup
+          value={presentationMode}
+          onValueChange={(value) => commitSetting("useFloatingWindow", value === "floating")}
           aria-label={t("UI_LyricWindowDisplayMode")}
-          className="grid grid-cols-1 gap-3 border-b border-border p-[18px] sm:grid-cols-2"
+          className="grid grid-cols-1 gap-3 border-b border-border p-[18px] @min-[660px]/modes:grid-cols-2"
         >
           <ModeCard
             selected={!isFloating}
             title={t("UI_TaskbarEmbedded")}
             description={t("UI_KeepLyricsVisibleInsideTheTaskbar")}
             variant="embedded"
-            onSelect={() => commitSetting("useFloatingWindow", false)}
           />
           <ModeCard
             selected={isFloating}
             title={t("UI_FloatingWindow")}
             description={t("UI_DisplayIndependentlyWithFreePositioningAndResizing")}
             variant="floating"
-            onSelect={() => commitSetting("useFloatingWindow", true)}
           />
-        </div>
+        </RadioGroup>
 
         {!isFloating && settings?.taskbarEmbeddingStatus?.trim() ? (
           <div className="mx-[18px] pt-3">
-            <small role="status" className="text-[11px] leading-[1.45] text-muted-foreground">
+            <small role="status" className="ui-description text-muted-foreground">
               {settings.taskbarEmbeddingStatus.trim()}
             </small>
           </div>
@@ -736,8 +745,8 @@ export function DisplayAreaPage() {
                       <Button
                         type="button"
                         variant="ghost"
-                        size="sm"
-                        className="h-7 px-[9px] text-[11px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
+                        size="compact"
+                        className="px-[9px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
                         onClick={() => {
                           markApplying();
                           postHostMessage({ type: "resetLyricsLayoutBase" });
@@ -894,12 +903,12 @@ export function DisplayAreaPage() {
                       value={taskbarXAnchor}
                       min={0}
                       max={100}
-                      step={1}
+                      step={0.01}
                       unit="%"
                       sliderAriaLabel={t("UI_XAnchorPositionSlider")}
                       inputAriaLabel={t("UI_XAnchorPositionValue")}
-                      onPreview={(v) => schedulePreview("taskbarXAnchorPercent", Math.round(v))}
-                      onCommit={(v) => commitRangeSetting("taskbarXAnchorPercent", Math.round(v))}
+                      onPreview={(v) => schedulePreview("taskbarXAnchorPercent", roundAnchorPercent(v))}
+                      onCommit={(v) => commitRangeSetting("taskbarXAnchorPercent", roundAnchorPercent(v))}
                     />
                   </div>
 
@@ -909,12 +918,12 @@ export function DisplayAreaPage() {
                       value={taskbarYAnchor}
                       min={0}
                       max={100}
-                      step={1}
+                      step={0.01}
                       unit="%"
                       sliderAriaLabel={t("UI_YAnchorPositionSlider")}
                       inputAriaLabel={t("UI_YAnchorPositionValue")}
-                      onPreview={(v) => schedulePreview("taskbarYAnchorPercent", Math.round(v))}
-                      onCommit={(v) => commitRangeSetting("taskbarYAnchorPercent", Math.round(v))}
+                      onPreview={(v) => schedulePreview("taskbarYAnchorPercent", roundAnchorPercent(v))}
+                      onCommit={(v) => commitRangeSetting("taskbarYAnchorPercent", roundAnchorPercent(v))}
                     />
                   </div>
                 </>
@@ -965,7 +974,7 @@ export function DisplayAreaPage() {
                     <h3 className="m-0 text-[14px] leading-[1.4] font-semibold">
                       {t("UI_PlaybackControlPanel")}
                     </h3>
-                    <small className="truncate text-[11px] text-muted-foreground">
+                    <small className="truncate ui-caption text-muted-foreground">
                       {enableControlPanel
                         ? `${triggerMethod === "Hover" ? t("UI_Hover") : t("UI_Click")} · ${t("UI_Blur")} ${embeddedBlur}px · ${t("UI_Opacity")} ${Math.round(embeddedTintOpacity * 100)}%`
                         : t("UI_Off")}
@@ -1051,7 +1060,7 @@ export function DisplayAreaPage() {
                   >
                     <div className="grid gap-0.5">
                       <span className="text-[13px] font-semibold">{t("UI_PlayerExtensions")}</span>
-                      <small className="text-[11px] text-muted-foreground">{t("UI_PlayerExtensionsDescription")}</small>
+                      <small className="ui-description text-muted-foreground">{t("UI_PlayerExtensionsDescription")}</small>
                     </div>
                     <Switch
                       ref={playerExtensionsSwitchRef}
@@ -1157,7 +1166,7 @@ export function DisplayAreaPage() {
                 >
                   <div className="grid gap-0.5">
                     <span className="text-[13px] font-semibold">{t("UI_PlayerExtensions")}</span>
-                    <small className="text-[11px] text-muted-foreground">{t("UI_PlayerExtensionsDescription")}</small>
+                    <small className="ui-description text-muted-foreground">{t("UI_PlayerExtensionsDescription")}</small>
                   </div>
                   <Switch
                     ref={playerExtensionsSwitchRef}
@@ -1310,7 +1319,7 @@ export function DisplayAreaPage() {
 
       {/* Shared Lyric Layout Card (compact 3-column grid shared by both display modes) */}
       <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border">
+        <CardHeader divided layout="row" className="flex-wrap items-center gap-3">
           <div className="min-w-0">
             <CardTitle>{t("UI_LyricLayout")}</CardTitle>
             <CardDescription className="mt-1">
@@ -1388,7 +1397,7 @@ export function DisplayAreaPage() {
 
       {/* Displays Card (deduplicated header with mode segmented control + full-width grid) */}
       <Card>
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-4 border-b border-border">
+        <CardHeader divided layout="row" className="flex-wrap items-center gap-4">
           <div className="min-w-0">
             <CardTitle>{t("UI_Displays")}</CardTitle>
             <CardDescription className="mt-1">
@@ -1408,7 +1417,7 @@ export function DisplayAreaPage() {
 
         <CardContent className="grid gap-3 px-[18px] py-4">
           {availableDisplays.length === 0 ? (
-            <div className="py-3 text-center text-[11px] text-muted-foreground">
+            <div className="py-3 text-center ui-description text-muted-foreground">
               {t("UI_NoDisplaysDetected")}
             </div>
           ) : (
@@ -1426,12 +1435,12 @@ export function DisplayAreaPage() {
                         {display.name}
                       </strong>
                       {display.isPrimary ? (
-                        <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                        <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                           {t("UI_PrimaryDisplay")}
                         </span>
                       ) : null}
                     </div>
-                    <small className="truncate text-[11px] text-muted-foreground">
+                    <small className="truncate ui-caption text-muted-foreground">
                       {Number(display.width) || 0} × {Number(display.height) || 0}
                     </small>
                   </div>
@@ -1452,10 +1461,10 @@ export function DisplayAreaPage() {
                   <label
                     key={display.id}
                     className={cn(
-                      "flex min-h-[54px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-3 py-[9px] transition-colors",
+                      "flex min-h-[54px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-3 py-[9px] transition-[background-color,border-color] duration-150",
                       checked
-                        ? "border-primary bg-accent"
-                        : "border-border bg-background hover:bg-surface-hover"
+                        ? "border-choice-selected-border bg-choice-selected-bg"
+                        : "border-choice-border bg-choice-bg hover:border-choice-hover-border hover:bg-choice-hover-bg"
                     )}
                   >
                     {content}
@@ -1475,7 +1484,7 @@ export function DisplayAreaPage() {
             </div>
           )}
 
-          <small className="text-[11px] text-muted-foreground" role="status">
+          <small className="ui-description text-muted-foreground" role="status">
             {displayHint}
           </small>
         </CardContent>
@@ -1491,25 +1500,20 @@ function ModeCard({
   title,
   description,
   variant,
-  onSelect,
 }: {
   selected: boolean;
   title: string;
   description: string;
   variant: "embedded" | "floating";
-  onSelect: () => void;
 }) {
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
+    <RadioGroupPrimitive.Item
+      value={variant}
       className={cn(
         "grid min-h-[96px] min-w-0 grid-cols-[72px_minmax(0,1fr)_16px] items-center gap-3.5 rounded-[var(--radius)] border p-3.5 text-left transition-[background-color,border-color,transform] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.995]",
         selected
-          ? "border-[color-mix(in_oklch,var(--primary)_55%,var(--input))] bg-[color-mix(in_oklch,var(--primary)_5%,var(--card))]"
-          : "border-input bg-card hover:border-[color-mix(in_oklch,var(--primary)_28%,var(--input))] hover:bg-nav-hover"
+          ? "border-choice-selected-border bg-choice-selected-bg"
+          : "border-choice-border bg-choice-bg hover:border-choice-hover-border hover:bg-choice-hover-bg"
       )}
     >
       <svg viewBox="0 0 72 48" aria-hidden="true" className="h-12 w-[72px] shrink-0">
@@ -1571,7 +1575,7 @@ function ModeCard({
           )}
         />
       </span>
-    </button>
+    </RadioGroupPrimitive.Item>
   );
 }
 
@@ -1626,9 +1630,13 @@ function SliderNumberInline({
   onCommit: (value: number) => void;
 }) {
   const [draft, setDraft] = useState(String(value));
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setDraft(String(value));
+    const isFocused = typeof document !== "undefined" && document.activeElement === inputRef.current;
+    if (!isFocused || draft === "" || !Number.isFinite(Number(draft)) || Number(draft) !== value) {
+      setDraft(String(value));
+    }
   }, [value]);
 
   return (
@@ -1650,14 +1658,16 @@ function SliderNumberInline({
       <label
         className={cn(
           "relative block",
-          unit === "px" ? "w-[86px]" : "w-[72px]"
+          unit === "px" || step < 1 ? "w-[86px]" : "w-[72px]"
         )}
       >
         <input
+          ref={inputRef}
           type="number"
           min={min}
           max={max}
           step={step}
+          inputMode={step < 1 ? "decimal" : "numeric"}
           disabled={disabled}
           value={draft}
           aria-label={inputAriaLabel}
@@ -1669,13 +1679,15 @@ function SliderNumberInline({
             }
           }}
           onBlur={() => {
-            const n = clamp(Number(draft), min, max);
+            const raw = clamp(Number(draft), min, max);
+            const n = step < 1 ? roundToStep(raw, step) : raw;
             setDraft(String(n));
             onCommit(n);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
-              const n = clamp(Number(draft), min, max);
+              const raw = clamp(Number(draft), min, max);
+              const n = step < 1 ? roundToStep(raw, step) : raw;
               setDraft(String(n));
               onCommit(n);
             }

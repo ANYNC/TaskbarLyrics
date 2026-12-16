@@ -1,13 +1,12 @@
 using System.Drawing;
 using System.Windows;
-using Forms = System.Windows.Forms;
 
 namespace TaskbarLyrics.App;
 
 public sealed class TrayService : IDisposable
 {
     private readonly Icon _icon;
-    private readonly Forms.NotifyIcon _notifyIcon;
+    private readonly NativeTrayIcon _notifyIcon;
     private TrayMenuWindow? _menuWindow;
     private Action? _notificationClick;
 
@@ -29,68 +28,55 @@ public sealed class TrayService : IDisposable
         Func<bool> getUseFloatingWindow)
     {
         _icon = AppIconProvider.LoadTrayIcon();
-        _notifyIcon = new Forms.NotifyIcon
-        {
-            Text = "TaskbarLyrics",
-            Icon = _icon,
-            Visible = true
-        };
+        _notifyIcon = new NativeTrayIcon(_icon, "TaskbarLyrics");
 
-        _notifyIcon.DoubleClick += (_, _) => toggleLyricsWindow();
-        _notifyIcon.BalloonTipClicked += (_, _) =>
+        _notifyIcon.DoubleClicked += toggleLyricsWindow;
+        _notifyIcon.BalloonTipClicked += () =>
         {
             var onClick = _notificationClick;
             _notificationClick = null;
-            if (onClick is not null) System.Windows.Application.Current.Dispatcher.BeginInvoke(onClick);
+            if (onClick is not null) Application.Current.Dispatcher.BeginInvoke(onClick);
         };
-        _notifyIcon.MouseUp += (_, e) =>
+        _notifyIcon.RightClicked += invocationPoint =>
         {
-            if (e.Button == Forms.MouseButtons.Right)
-            {
-                var invocationPoint = Forms.Cursor.Position;
-                System.Windows.Application.Current.Dispatcher.BeginInvoke(() =>
-                    ShowMenu(
-                        toggleLyricsWindow,
-                        getToggleLyricsHotkey(),
-                        toggleTranslation,
-                        getToggleTranslationHotkey(),
-                        toggleWordScanning,
-                        getToggleWordScanningHotkey(),
-                        setSpectrumDisplayMode,
-                        getSpectrumDisplayMode(),
-                        openCurrentTrackOffsetSettings,
-                        openSettings,
-                        openSmtcMonitor,
-                        openSpectrumTuning,
-                        exitApp,
-                        setUseFloatingWindow,
-                        getUseFloatingWindow(),
-                        invocationPoint));
-            }
+            Application.Current.Dispatcher.BeginInvoke(() =>
+                ShowMenu(
+                    toggleLyricsWindow,
+                    getToggleLyricsHotkey(),
+                    toggleTranslation,
+                    getToggleTranslationHotkey(),
+                    toggleWordScanning,
+                    getToggleWordScanningHotkey(),
+                    setSpectrumDisplayMode,
+                    getSpectrumDisplayMode(),
+                    openCurrentTrackOffsetSettings,
+                    openSettings,
+                    openSmtcMonitor,
+                    openSpectrumTuning,
+                    exitApp,
+                    setUseFloatingWindow,
+                    getUseFloatingWindow(),
+                    invocationPoint));
         };
     }
 
     public void Dispose()
     {
-        _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
         _menuWindow?.Close();
         _icon.Dispose();
     }
 
-    public void ShowNotification(string title, string message, Forms.ToolTipIcon icon = Forms.ToolTipIcon.Info,
+    public void ShowNotification(string title, string message, TrayNotificationIcon icon = TrayNotificationIcon.Info,
         Action? onClick = null)
     {
-        if (!_notifyIcon.Visible)
+        if (!_notifyIcon.IsVisible)
         {
             return;
         }
 
         _notificationClick = onClick;
-        _notifyIcon.BalloonTipTitle = title;
-        _notifyIcon.BalloonTipText = message;
-        _notifyIcon.BalloonTipIcon = icon;
-        _notifyIcon.ShowBalloonTip(7000);
+        _notifyIcon.ShowBalloonTip(title, message, icon);
     }
 
     private void ShowMenu(

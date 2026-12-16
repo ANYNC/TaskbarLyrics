@@ -36,7 +36,7 @@ public sealed partial class FloatingPanelInputTests
                 using var anchor = new EmbeddedTaskbarAnchor(provider);
                 var display = new DisplayMonitor("side", "side", false,
                     new NativeRect(left, top, left + 2000, top + 2000),
-                    new NativeRect(left + 60, top, left + 2000, top + 2000), scale);
+                    new NativeRect(left + (int)(60 * scale), top, left + 2000, top + 2000), scale);
                 var settings = new AppSettings
                 {
                     UseFloatingWindow = false,
@@ -182,6 +182,69 @@ public sealed partial class FloatingPanelInputTests
                 main.Close();
                 parent.Close();
             }
+        });
+    }
+
+    [Fact]
+    public void EmbeddedPositionCentersInsideVisibleTaskbarWhenShellTrayWndExtendsAboveWorkArea()
+    {
+        RunSta(() =>
+        {
+            var parent = CreateTaskbarSpaceWindow();
+            var child = CreateTaskbarSpaceWindow();
+            try
+            {
+                const double scale = 2.0;
+                const int monitorLeft = -4000;
+                const int monitorTop = -2000;
+                const int monitorWidth = 2560;
+                const int monitorHeight = 1600;
+                const int visibleTaskbarHeight = 96; // 48 DIP at 200%
+                const int expandedTaskbarHeight = 144; // 72 DIP at 200% (24 DIP above WorkArea.Bottom)
+                var visibleTop = monitorTop + monitorHeight - visibleTaskbarHeight;
+                var expandedTop = monitorTop + monitorHeight - expandedTaskbarHeight;
+
+                var parentHandle = new WindowInteropHelper(parent).Handle;
+                var childHandle = new WindowInteropHelper(child).Handle;
+                Assert.True(TaskbarNativeMethods.SetWindowPos(parentHandle, IntPtr.Zero,
+                    monitorLeft, expandedTop, monitorWidth, expandedTaskbarHeight,
+                    TaskbarNativeMethods.SWP_NOZORDER | TaskbarNativeMethods.SWP_NOACTIVATE));
+                SetTaskbarSpaceParent(childHandle, parentHandle);
+                var style = TaskbarNativeMethods.GetWindowLongPtr(childHandle, -16).ToInt64();
+                TaskbarNativeMethods.SetWindowLongPtr(childHandle, -16, new IntPtr((style & ~0x80000000L) | 0x40000000L));
+
+                using var anchor = new EmbeddedTaskbarAnchor();
+                var display = new DisplayMonitor("win11-22h2", "Win11 22H2", true,
+                    new NativeRect(monitorLeft, monitorTop, monitorLeft + monitorWidth, monitorTop + monitorHeight),
+                    new NativeRect(monitorLeft, monitorTop, monitorLeft + monitorWidth, visibleTop),
+                    scale);
+                var settings = new AppSettings
+                {
+                    UseFloatingWindow = false,
+                    TaskbarAvoidanceEnabled = false,
+                    LyricsLayoutScalePercent = 85,
+                    TaskbarXAnchorPercent = 50,
+                    TaskbarYAnchorPercent = 50
+                };
+
+                Assert.True(anchor.Position(childHandle, parentHandle, child, settings, display));
+                var centered = FloatingLyricsPanelController.GetBounds(child);
+                var expectedCenteredTop = visibleTop + Math.Round(
+                    (visibleTaskbarHeight - centered.Height) / 2.0,
+                    MidpointRounding.AwayFromZero);
+                Assert.Equal(expectedCenteredTop, centered.Top);
+
+                settings.TaskbarYAnchorPercent = 0;
+                Assert.True(anchor.Position(childHandle, parentHandle, child, settings, display));
+                var alignedTop = FloatingLyricsPanelController.GetBounds(child);
+                Assert.Equal(visibleTop, alignedTop.Top);
+
+                settings.TaskbarYAnchorPercent = 100;
+                Assert.True(anchor.Position(childHandle, parentHandle, child, settings, display));
+                var alignedBottom = FloatingLyricsPanelController.GetBounds(child);
+                Assert.Equal(monitorTop + monitorHeight, alignedBottom.Bottom);
+            }
+            finally { child.Close(); parent.Close(); }
         });
     }
 

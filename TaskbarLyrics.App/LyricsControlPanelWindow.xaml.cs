@@ -73,8 +73,7 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
         _seek = seek;
         _extensions = extensions ?? new PlayerExtensionController(PlayerExtensionRegistry.Empty);
         _extensions.Changed += PaintPlayerExtensions;
-        var fontFolder = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts") + Path.DirectorySeparatorChar);
-        FontFamily = new FontFamily(fontFolder, $"./#{AppSettings.BundledFontFamily}");
+        BundledWpfFontService.ApplyTo(this);
         _hoverTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(50) };
         _hoverTimer.Tick += OnHoverTick;
         SourceInitialized += OnSourceInitialized;
@@ -261,8 +260,9 @@ public partial class LyricsControlPanelWindow : Window, IDisposable
             logicalHeight = double.IsFinite(Height) ? Height : ActualHeight;
             var size = new Size(logicalWidth * scale, logicalHeight * scale);
             var position = LyricsControlPanelPlacement.Place(anchor, area, size, scale, coverPosition);
-            TaskbarNativeMethods.SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(position.X), (int)Math.Round(position.Y),
-                (int)Math.Round(size.Width), (int)Math.Round(size.Height), TaskbarNativeMethods.SWP_NOZORDER | TaskbarNativeMethods.SWP_NOACTIVATE);
+            var zOrderTarget = Topmost ? TaskbarNativeMethods.HWND_TOPMOST : TaskbarNativeMethods.HWND_TOP;
+            TaskbarNativeMethods.SetWindowPos(hwnd, zOrderTarget, (int)Math.Round(position.X), (int)Math.Round(position.Y),
+                (int)Math.Round(size.Width), (int)Math.Round(size.Height), TaskbarNativeMethods.SWP_NOACTIVATE);
             if (_retryMaterialOnNextOpen)
             {
                 _material?.Dispose();

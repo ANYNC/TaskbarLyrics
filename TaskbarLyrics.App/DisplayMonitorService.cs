@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using Forms = System.Windows.Forms;
 
 namespace TaskbarLyrics.App;
 
@@ -7,33 +6,40 @@ internal static class DisplayMonitorService
 {
     public static IReadOnlyList<DisplayMonitor> GetDisplays()
     {
-        var screens = Forms.Screen.AllScreens
-            .OrderByDescending(screen => screen.Primary)
+        var rawMonitors = new List<EnumeratedMonitor>();
+        DisplayMonitorNativeMethods.EnumDisplayMonitors(
+            IntPtr.Zero,
+            IntPtr.Zero,
+            (monitor, _, _, _) =>
+            {
+                var info = new DisplayMonitorNativeMethods.MonitorInfoEx
+                {
+                    Size = Marshal.SizeOf<DisplayMonitorNativeMethods.MonitorInfoEx>()
+                };
+                if (DisplayMonitorNativeMethods.GetMonitorInfoW(monitor, ref info))
+                {
+                    var bounds = new NativeRect(info.Monitor.Left, info.Monitor.Top, info.Monitor.Right, info.Monitor.Bottom);
+                    var workArea = new NativeRect(info.WorkArea.Left, info.WorkArea.Top, info.WorkArea.Right, info.WorkArea.Bottom);
+                    var isPrimary = (info.Flags & DisplayMonitorNativeMethods.MonitorInfoFPrimary) != 0;
+                    rawMonitors.Add(new EnumeratedMonitor(monitor, info.DeviceName ?? string.Empty, isPrimary, bounds, workArea));
+                }
+
+                return true;
+            },
+            IntPtr.Zero);
+
+        var ordered = rawMonitors
+            .OrderByDescending(screen => screen.IsPrimary)
             .ThenBy(screen => screen.Bounds.Top)
             .ThenBy(screen => screen.Bounds.Left)
             .ToList();
 
-        return screens.Select((screen, index) => CreateDisplay(screen, index + 1)).ToList();
+        return ordered.Select((screen, index) => CreateDisplay(screen, index + 1)).ToList();
     }
 
-    private static DisplayMonitor CreateDisplay(Forms.Screen screen, int displayNumber)
+    private static DisplayMonitor CreateDisplay(EnumeratedMonitor screen, int displayNumber)
     {
-        var bounds = NativeRect.FromRectangle(screen.Bounds);
-        var workArea = NativeRect.FromRectangle(screen.WorkingArea);
-        var center = new TaskbarNativeMethods.NativePoint(
-            bounds.Left + (bounds.Width / 2),
-            bounds.Top + (bounds.Height / 2));
-        var monitor = TaskbarNativeMethods.MonitorFromPoint(
-            center,
-            TaskbarNativeMethods.MONITOR_DEFAULTTONEAREST);
-        var monitorInfo = new TaskbarNativeMethods.MonitorInfo { Size = Marshal.SizeOf<TaskbarNativeMethods.MonitorInfo>() };
-        if (monitor != IntPtr.Zero && TaskbarNativeMethods.GetMonitorInfo(monitor, ref monitorInfo))
-        {
-            // Screen.WorkingArea can still hold the previous taskbar size during a settings notification.
-            bounds = new NativeRect(monitorInfo.Monitor.Left, monitorInfo.Monitor.Top, monitorInfo.Monitor.Right, monitorInfo.Monitor.Bottom);
-            workArea = new NativeRect(monitorInfo.WorkArea.Left, monitorInfo.WorkArea.Top, monitorInfo.WorkArea.Right, monitorInfo.WorkArea.Bottom);
-        }
-        var pixelsPerDip = GetPixelsPerDip(monitor);
+        var pixelsPerDip = GetPixelsPerDip(screen.Handle);
         var device = GetDisplayDevice(screen.DeviceName);
         var displayName = Text.Format("Display_Name", GetWindowsDisplayNumber(screen.DeviceName, displayNumber));
         if (!string.IsNullOrWhiteSpace(device.FriendlyName))
@@ -44,11 +50,18 @@ internal static class DisplayMonitorService
         return new DisplayMonitor(
             device.Id,
             displayName,
-            screen.Primary,
-            bounds,
-            workArea,
+            screen.IsPrimary,
+            screen.Bounds,
+            screen.WorkArea,
             pixelsPerDip);
     }
+
+    private readonly record struct EnumeratedMonitor(
+        IntPtr Handle,
+        string DeviceName,
+        bool IsPrimary,
+        NativeRect Bounds,
+        NativeRect WorkArea);
 
     private static DisplayDeviceIdentity GetDisplayDevice(string screenDeviceName)
     {
@@ -164,6 +177,42 @@ internal static class DisplayMonitorNativeMethods
 {
     internal const int MDT_EFFECTIVE_DPI = 0;
     internal const uint EDD_GET_DEVICE_INTERFACE_NAME = 0x00000001;
+    internal const uint MonitorInfoFPrimary = 0x00000001;
+
+    internal delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, IntPtr lprcMonitor, IntPtr dwData);
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct RectStruct
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    internal struct MonitorInfoEx
+    {
+        public int Size;
+        public RectStruct Monitor;
+        public RectStruct WorkArea;
+        public uint Flags;
+
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string DeviceName;
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool EnumDisplayMonitors(
+        IntPtr hdc,
+        IntPtr lprcClip,
+        MonitorEnumProc lpfnEnum,
+        IntPtr dwData);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetMonitorInfoW(IntPtr hMonitor, ref MonitorInfoEx monitorInfo);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     internal struct DisplayDevice

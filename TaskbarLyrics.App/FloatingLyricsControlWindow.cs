@@ -100,8 +100,7 @@ internal partial class FloatingLyricsControlWindow : Window
         TimeProvider? timeProvider = null)
     {
         InitializeComponent();
-        var fontFolder = new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts") + Path.DirectorySeparatorChar);
-        FontFamily = new System.Windows.Media.FontFamily(fontFolder, $"./#{AppSettings.BundledFontFamily}");
+        BundledWpfFontService.ApplyTo(this);
         _execute = execute;
         _seek = seek;
         _timeProvider = timeProvider ?? TimeProvider.System;

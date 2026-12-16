@@ -28,7 +28,8 @@ $outputDirectory = Join-Path $publishRoot $packageName
 $archivePath = Join-Path $publishRoot "$packageName.zip"
 $installerName = "$packageName-Setup.exe"
 $installerPath = Join-Path $publishRoot $installerName
-$buildInstaller = $Installer.IsPresent -or -not [string]::IsNullOrWhiteSpace($InnoSetupCompiler)
+$useLegacyInno = -not [string]::IsNullOrWhiteSpace($InnoSetupCompiler)
+$buildInstaller = $Installer.IsPresent -or $useLegacyInno
 $releaseTargets = @($outputDirectory, $archivePath)
 if ($buildInstaller) {
     $releaseTargets += $installerPath
@@ -38,18 +39,9 @@ if (-not $Force -and ($releaseTargets | Where-Object { Test-Path -LiteralPath $_
     throw "Release artifacts for version $Version already exist. Use -Force to replace them."
 }
 
-if ($buildInstaller) {
-    if ([string]::IsNullOrWhiteSpace($InnoSetupCompiler)) {
-        $InnoSetupCompiler = (Get-Command ISCC.exe -CommandType Application -ErrorAction SilentlyContinue |
-            Select-Object -First 1).Source
-        if (-not $InnoSetupCompiler) {
-            $InnoSetupCompiler = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) | Where-Object { $_ } |
-                ForEach-Object { Join-Path $_ "Inno Setup 7\ISCC.exe" } |
-                Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-        }
-    }
-    if (-not $InnoSetupCompiler -or -not (Test-Path -LiteralPath $InnoSetupCompiler -PathType Leaf)) {
-        throw "Inno Setup 7 ISCC.exe is required. Install it or specify -InnoSetupCompiler."
+if ($useLegacyInno) {
+    if (-not (Test-Path -LiteralPath $InnoSetupCompiler -PathType Leaf)) {
+        throw "Specified Inno Setup compiler was not found: $InnoSetupCompiler"
     }
     $InnoSetupCompiler = (Resolve-Path -LiteralPath $InnoSetupCompiler).ProviderPath
 }
@@ -103,11 +95,40 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Release package validation failed: $LASTEXITCODE" }
 
     if ($buildInstaller) {
-        Write-Host "Building the Windows installer..." -ForegroundColor Cyan
-        & $InnoSetupCompiler "/DAppVersion=$Version" "/DPayloadDir=$stagingPackage" "/O$stagingRoot" `
-            (Join-Path $repoRoot "installer\TaskbarLyrics.iss")
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $stagingInstaller -PathType Leaf)) {
-            throw "Installer build failed: $LASTEXITCODE. Expected $stagingInstaller."
+        if ($useLegacyInno) {
+            Write-Host "Building the legacy Inno Setup installer..." -ForegroundColor Cyan
+            & $InnoSetupCompiler "/DAppVersion=$Version" "/DPayloadDir=$stagingPackage" "/O$stagingRoot" `
+                (Join-Path $repoRoot "installer\TaskbarLyrics.iss")
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $stagingInstaller -PathType Leaf)) {
+                throw "Installer build failed: $LASTEXITCODE. Expected $stagingInstaller."
+            }
+        }
+        else {
+            Write-Host "Building the native Windows installer..." -ForegroundColor Cyan
+            $installerStubOutput = Join-Path $stagingRoot "installer-stub"
+            & dotnet publish (Join-Path $repoRoot "TaskbarLyrics.Installer\TaskbarLyrics.Installer.csproj") `
+                -c Release -r win-x64 -p:PublishAot=true -p:TreatWarningsAsErrors=true `
+                -p:DebugType=None -p:DebugSymbols=false "-p:Version=$Version" -o $installerStubOutput
+            if ($LASTEXITCODE -ne 0) { throw "Native installer publish failed: $LASTEXITCODE" }
+
+            $installerStub = Join-Path $installerStubOutput "TaskbarLyrics.Installer.exe"
+            if (-not (Test-Path -LiteralPath $installerStub -PathType Leaf)) {
+                throw "Missing native installer stub: $installerStub"
+            }
+
+            $packProc = Start-Process -FilePath $installerStub -ArgumentList @(
+                "--pack", "--zip", "`"$stagingArchive`"", "--version", $Version, "--output", "`"$stagingInstaller`""
+            ) -Wait -PassThru -NoNewWindow
+            if ($packProc.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $stagingInstaller -PathType Leaf)) {
+                throw "Native installer packaging failed: $($packProc.ExitCode). Expected $stagingInstaller."
+            }
+
+            $verifyProc = Start-Process -FilePath $installerStub -ArgumentList @(
+                "--verify-setup", "`"$stagingInstaller`"", "--version", $Version
+            ) -Wait -PassThru -NoNewWindow
+            if ($verifyProc.ExitCode -ne 0) {
+                throw "Native installer verification failed: $($verifyProc.ExitCode)"
+            }
         }
     }
 

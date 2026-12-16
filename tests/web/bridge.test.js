@@ -2963,19 +2963,19 @@ describe("settings WebView bridge", () => {
 
     expect(xNumber.value).toBe("30.42");
     expect(yNumber.value).toBe("20");
-    for (const control of [xNumber, xSlider, yNumber, ySlider]) expect(control.step).toBe("1");
+    for (const control of [xNumber, xSlider, yNumber, ySlider]) expect(control.step).toBe("0.01");
     expect(sent.filter(message => ["update", "previewUpdate"].includes(message.type))).toHaveLength(0);
 
     xSlider.value = "72";
     xSlider.stepUp();
     xSlider.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
 
-    expect(xNumber.value).toBe("73");
+    expect(xNumber.value).toBe("72.01");
     expect(yNumber.value).toBe("20");
     expect(sent.at(-1)).toEqual({
       version: 1,
       type: "previewUpdate",
-      payload: { key: "taskbarXAnchorPercent", value: 73 }
+      payload: { key: "taskbarXAnchorPercent", value: 72.01 }
     });
 
     xSlider.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
@@ -2983,30 +2983,30 @@ describe("settings WebView bridge", () => {
     expect(sent.at(-1)).toEqual({
       version: 1,
       type: "update",
-      payload: { key: "taskbarXAnchorPercent", value: 73 }
+      payload: { key: "taskbarXAnchorPercent", value: 72.01 }
     });
 
     yNumber.value = "12";
     yNumber.stepUp();
     yNumber.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-    expect(ySlider.value).toBe("13");
-    expect(xNumber.value).toBe("73");
+    expect(ySlider.value).toBe("12.01");
+    expect(xNumber.value).toBe("72.01");
 
     expect(sent.at(-1)).toEqual({
       version: 1,
       type: "previewUpdate",
-      payload: { key: "taskbarYAnchorPercent", value: 13 }
+      payload: { key: "taskbarYAnchorPercent", value: 12.01 }
     });
 
-    yNumber.value = "13.5";
+    yNumber.value = "13.567";
     yNumber.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
 
-    expect(yNumber.value).toBe("14");
-    expect(ySlider.value).toBe("14");
+    expect(yNumber.value).toBe("13.57");
+    expect(ySlider.value).toBe("13.57");
     expect(sent.at(-1)).toEqual({
       version: 1,
       type: "update",
-      payload: { key: "taskbarYAnchorPercent", value: 14 }
+      payload: { key: "taskbarYAnchorPercent", value: 13.57 }
     });
 
     yNumber.value = "120";
