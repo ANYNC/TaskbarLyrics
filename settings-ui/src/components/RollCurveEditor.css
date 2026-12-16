@@ -223,20 +223,30 @@
   background: var(--card);
 }
 
+@media (forced-colors: none) {
+  .roll-coordinates input[data-pointer-focus]:focus,
+  .roll-ms:has(input[data-pointer-focus]:focus) {
+    outline: 1px solid color-mix(in oklch, var(--foreground) 38%, transparent);
+    outline-offset: 0;
+  }
+}
+
 @media (forced-colors: active) {
   .roll-duration input[type="range"] {
     appearance: auto;
   }
 }
 
-@container roll (width < 615px) {
+@container roll (width < 720px) {
   .roll-coordinates {
     width: 100%;
     flex-wrap: wrap;
     row-gap: 4px;
     column-gap: 0;
   }
+}
 
+@container roll (width < 615px) {
   .roll-header {
     display: grid;
     gap: 12px;

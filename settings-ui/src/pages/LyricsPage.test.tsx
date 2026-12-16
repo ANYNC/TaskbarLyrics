@@ -61,7 +61,7 @@ const TEST_STRINGS: Record<string, string> = {
   UI_WordHighlighting: "逐字扫描",
   UI_RollAnimationTitle: "翻滚动画",
   UI_RollAnimationDescription: "调整歌词切换时的缓动曲线与翻滚时长。",
-  UI_RollAnimationDuration: "翻滚时长",
+  UI_RollAnimationDuration: "时长",
   UI_RollCurvePresets: "曲线预设",
   UI_RollPresetDefault: "默认",
   UI_RollPresetSnappy: "利落",
@@ -281,7 +281,8 @@ describe("shadcn/ui Settings LyricsPage", () => {
     expect(screen.getAllByRole("button", { name: "重试" }).length).toBeGreaterThan(0);
   });
 
-  it("uses the initial lyrics layout when the host sends its settings after mount", () => {
+  it("uses the initial lyrics layout when the host sends its settings after mount", async () => {
+    const user = userEvent.setup();
     render(<App />);
     act(() => {
       window.settingsApp?.receive({
@@ -290,14 +291,19 @@ describe("shadcn/ui Settings LyricsPage", () => {
         payload: { settings: { singleLineLyrics: true } },
       });
     });
+    await user.click(document.querySelector("#rollAnimationToggleButton")!);
     expect(document.querySelector('[data-roll-curve-active="singleLine"]')).toBeInTheDocument();
   });
 
-  it("opens the editor by default and lets dashed references switch modes without saving", async () => {
+  it("starts collapsed and lets dashed references switch modes without saving", async () => {
     const user = userEvent.setup();
     render(<App />);
 
     const toggle = document.querySelector("#rollAnimationToggleButton")!;
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(document.querySelector("#rollCurveEditor")).not.toBeInTheDocument();
+    const messages = sent.length;
+    await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     const canvas = document.querySelector("[data-roll-curve-canvas]")!;
     const active = canvas.querySelector('[data-roll-curve-active="single"]')!;
@@ -307,17 +313,39 @@ describe("shadcn/ui Settings LyricsPage", () => {
     const singleLine = canvas.querySelector('[data-roll-curve-inactive="singleLine"] path[stroke-dasharray]')!;
     const originalPath = active.getAttribute("d");
     const referencePath = singleLine.getAttribute("d");
-    const messages = sent.length;
     await user.click(singleLine);
     expect(canvas.querySelector('[data-roll-curve-active="singleLine"]')).toHaveAttribute(
       "d", referencePath
     );
     const previous = canvas.querySelector('[data-roll-curve-inactive="single"] path[stroke-dasharray]');
     expect(previous).toHaveAttribute("d", originalPath);
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(document.querySelector("[data-roll-summary]")).toBeInTheDocument();
     expect(sent).toHaveLength(messages);
   });
 
-  it("edits roll presets, anchor coordinates and duration independently after reopening", async () => {
+  it("restores keyboard focus styling after editing roll values with the pointer", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(document.querySelector("#rollAnimationToggleButton")!);
+
+    const coordinate = document.querySelector<HTMLInputElement>('[data-roll-coord="x1"]')!;
+    const duration = screen.getByRole("textbox", { name: "时长 (ms)" });
+    const messagesBeforeEdit = sent.length;
+    for (const input of [coordinate, duration]) {
+      await user.click(input);
+      expect(input).toHaveFocus();
+      expect(input).toHaveAttribute("data-pointer-focus");
+      await user.tab({ shift: true });
+      await user.tab();
+      expect(input).toHaveFocus();
+      expect(input).not.toHaveAttribute("data-pointer-focus");
+    }
+    expect(sent).toHaveLength(messagesBeforeEdit);
+  });
+
+  it("edits roll presets, anchor coordinates and duration independently after expanding", async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -338,8 +366,6 @@ describe("shadcn/ui Settings LyricsPage", () => {
       });
     });
 
-    expect(document.querySelector("#rollCurveEditor")).toBeInTheDocument();
-    await user.click(document.querySelector("#rollAnimationToggleButton")!);
     const summary = document.querySelector("[data-roll-summary]")!;
     expect(summary).toHaveTextContent("单行歌词");
     expect(summary).toHaveTextContent("双行逐行");
@@ -392,7 +418,7 @@ describe("shadcn/ui Settings LyricsPage", () => {
       key: "singleLineRollEasing",
       value: { x1: 0.42, y1: 0, x2: 0.58, y2: 1 },
     });
-    const duration = screen.getByRole("slider", { name: "翻滚时长" });
+    const duration = screen.getByRole("slider", { name: "时长" });
     const beforeDrag = sent.length;
     fireEvent.change(duration, { target: { value: "580" } });
     expect(sent).toHaveLength(beforeDrag);
@@ -453,8 +479,8 @@ describe("shadcn/ui Settings LyricsPage", () => {
     expect(presets).toHaveFocus();
     expect(presets).toHaveTextContent("自定义");
 
-    // Adjust duration via NumberStepper (+) on double mode (600 -> 620)
-    const ms = screen.getByRole("textbox", { name: "翻滚时长 (ms)" });
+    // Edit duration directly on double mode (600 -> 620).
+    const ms = screen.getByRole("textbox", { name: "时长 (ms)" });
     await user.clear(ms);
     await user.type(ms, "620{Enter}");
     expect(sent.at(-1)?.payload).toEqual({

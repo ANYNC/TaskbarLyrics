@@ -184,6 +184,8 @@ function RollValue({
   onCommit: (value: number) => void;
 }) {
   const [editing, setEditing] = React.useState<string | null>(null);
+  // WebView2 also matches :focus-visible on text fields focused by mouse.
+  const [pointerFocus, setPointerFocus] = React.useState(false);
   const cancelled = React.useRef(false);
   const format = (v: number) => field ? v.toFixed(2) : String(v);
   const normalize = (v: number) => field ? clampUnit(v, value, 3) : clampRollDurationMs(v, value);
@@ -194,6 +196,11 @@ function RollValue({
       aria-label={label}
       inputMode={field ? "decimal" : "numeric"}
       data-roll-coord={field}
+      data-pointer-focus={pointerFocus || undefined}
+      onPointerDown={(event) => {
+        if (event.button === 0) setPointerFocus(true);
+      }}
+      onPointerCancel={() => setPointerFocus(false)}
       spellCheck={false}
       value={editing ?? format(value)}
       onFocus={(event) => {
@@ -204,6 +211,7 @@ function RollValue({
       onChange={(event) => setEditing(event.target.value)}
       onBlur={(event) => {
         const raw = event.currentTarget.value.trim();
+        setPointerFocus(false);
         setEditing(null);
         if (cancelled.current || !raw || !Number.isFinite(Number(raw))) return;
         const next = normalize(Number(raw));
@@ -236,7 +244,7 @@ function RollDuration({ value, onCommit }: { value: number; onCommit: (next: num
 
   return (
     <div className="roll-duration">
-      <label htmlFor="rollDuration" className="shrink-0 text-[11px] font-semibold">
+      <label htmlFor="rollDuration" className="shrink-0 text-[11px] font-medium">
         {label}
       </label>
       <input
@@ -280,7 +288,7 @@ export function RollCurveEditor({
   onCommitDoubleDurationMs,
 }: RollCurveEditorProps) {
   const svgRef = React.useRef<SVGSVGElement | null>(null);
-  const [open, setOpen] = React.useState(true);
+  const [open, setOpen] = React.useState(false);
   const [plot, setPlot] = React.useState({ width: 900, height: 220 });
 
   React.useLayoutEffect(() => {
@@ -296,7 +304,7 @@ export function RollCurveEditor({
     return () => observer.disconnect();
   }, [open]);
 
-  // The settings snapshot may arrive after this initially expanded editor mounts.
+  // The settings snapshot may arrive after the editor mounts.
   const [selectedMode, setSelectedMode] = React.useState<RollCurveMode | null>(null);
   const activeMode = selectedMode ?? initialMode;
   const [hoveredHandle, setHoveredHandle] = React.useState<"p1" | "p2" | null>(null);
