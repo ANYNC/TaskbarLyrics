@@ -3,8 +3,10 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
@@ -14,7 +16,6 @@ using TaskbarLyrics.Core.Abstractions;
 using TaskbarLyrics.Core.Services;
 using TaskbarLyrics.Core.Utilities;
 using Drawing = System.Drawing;
-using Forms = System.Windows.Forms;
 
 namespace TaskbarLyrics.App;
 
@@ -2283,24 +2284,22 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
             .Select(x => x!));
     }
 
+    private static readonly int[] NativeColorDialogCustomColors = new int[16];
+
     private async Task PickForegroundColorAsync()
     {
-        using var dialog = new Forms.ColorDialog
-        {
-            FullOpen = true
-        };
-
+        Drawing.Color? initialColor = null;
         if (TryParseMediaColor(_settings.GetForegroundColor(), out var currentColor))
         {
-            dialog.Color = Drawing.Color.FromArgb(currentColor.R, currentColor.G, currentColor.B);
+            initialColor = Drawing.Color.FromArgb(currentColor.R, currentColor.G, currentColor.B);
         }
 
-        if (dialog.ShowDialog() != Forms.DialogResult.OK)
+        if (!TryPickNativeColor(initialColor, out var pickedColor))
         {
             return;
         }
 
-        var selectedHex = $"#FF{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}";
+        var selectedHex = $"#FF{pickedColor.R:X2}{pickedColor.G:X2}{pickedColor.B:X2}";
         if (_settings.UseFloatingWindow)
         {
             _settings.FloatingForegroundColor = selectedHex;
@@ -2315,28 +2314,81 @@ public partial class SettingsWindow : Wpf.Ui.Controls.FluentWindow
         await PushSettingsToWebAsync();
     }
 
+    private bool TryPickNativeColor(Drawing.Color? initialColor, out Drawing.Color selectedColor)
+    {
+        selectedColor = default;
+        var customColorsHandle = GCHandle.Alloc(NativeColorDialogCustomColors, GCHandleType.Pinned);
+        try
+        {
+            const uint ccRgbInit = 0x00000001;
+            const uint ccFullOpen = 0x00000002;
+            var rgbResult = initialColor is { } c
+                ? (uint)(c.R | (c.G << 8) | (c.B << 16))
+                : 0u;
+            var chooseColor = new NativeChooseColor
+            {
+                Size = (uint)Marshal.SizeOf<NativeChooseColor>(),
+                OwnerHandle = new WindowInteropHelper(this).Handle,
+                RgbResult = rgbResult,
+                CustomColors = customColorsHandle.AddrOfPinnedObject(),
+                Flags = ccFullOpen | (initialColor.HasValue ? ccRgbInit : 0u)
+            };
+
+            if (!ChooseColorW(ref chooseColor))
+            {
+                return false;
+            }
+
+            var r = (byte)(chooseColor.RgbResult & 0xFF);
+            var g = (byte)((chooseColor.RgbResult >> 8) & 0xFF);
+            var b = (byte)((chooseColor.RgbResult >> 16) & 0xFF);
+            selectedColor = Drawing.Color.FromArgb(r, g, b);
+            return true;
+        }
+        finally
+        {
+            customColorsHandle.Free();
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct NativeChooseColor
+    {
+        public uint Size;
+        public IntPtr OwnerHandle;
+        public IntPtr InstanceHandle;
+        public uint RgbResult;
+        public IntPtr CustomColors;
+        public uint Flags;
+        public IntPtr CustomData;
+        public IntPtr HookProc;
+        public string? TemplateName;
+    }
+
+    [DllImport("comdlg32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ChooseColorW(ref NativeChooseColor chooseColor);
+
     private async Task PickLocalFolderAsync()
     {
-        using var dialog = new Forms.FolderBrowserDialog
+        var dialog = new OpenFolderDialog
         {
-            Description = Text.T("UI_ChooseALocalMusicFolder"),
-            UseDescriptionForTitle = true,
-            ShowNewFolderButton = true
+            Title = Text.T("UI_ChooseALocalMusicFolder")
         };
 
         var initialFolder = _settings.LocalMusicFolders.FirstOrDefault(Directory.Exists);
         if (!string.IsNullOrWhiteSpace(initialFolder))
         {
-            dialog.SelectedPath = initialFolder;
+            dialog.InitialDirectory = initialFolder;
         }
 
-        if (dialog.ShowDialog() != Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
+        if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FolderName))
         {
             return;
         }
 
         _settings.LocalMusicFolders = NormalizeLocalMusicFolders(
-            _settings.LocalMusicFolders.Append(dialog.SelectedPath));
+            _settings.LocalMusicFolders.Append(dialog.FolderName));
         await SaveSettingsAndNotifyWebAsync();
         await PushSettingsToWebAsync();
     }

@@ -89,7 +89,7 @@ internal sealed class LyricBackgroundSampler(Func<string, Task?> publish)
             var capture = Drawing.Rectangle.Intersect(Drawing.Rectangle.FromLTRB(
                 (int)Math.Floor(region.Left), (int)Math.Floor(region.Top),
                 (int)Math.Ceiling(region.Right), (int)Math.Ceiling(region.Bottom)),
-                System.Windows.Forms.SystemInformation.VirtualScreen);
+                GetVirtualScreenBounds());
             var text = request.Text.Select(line => line with { Bounds = ToScreen(line.Bounds, host) }).ToArray();
             var ink = request.InkBounds.Select(bounds => ToScreen(bounds, host)).ToArray();
             var scale = System.Windows.Media.VisualTreeHelper.GetDpi(webView).PixelsPerDip;
@@ -264,6 +264,20 @@ internal sealed class LyricBackgroundSampler(Func<string, Task?> publish)
             _ = ReleaseDC(IntPtr.Zero, screen);
         }
     }
+
+    private const int SmXVirtualScreen = 76;
+    private const int SmYVirtualScreen = 77;
+    private const int SmCxVirtualScreen = 78;
+    private const int SmCyVirtualScreen = 79;
+
+    private static Drawing.Rectangle GetVirtualScreenBounds() => new(
+        GetSystemMetrics(SmXVirtualScreen),
+        GetSystemMetrics(SmYVirtualScreen),
+        GetSystemMetrics(SmCxVirtualScreen),
+        GetSystemMetrics(SmCyVirtualScreen));
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern int GetSystemMetrics(int index);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern IntPtr GetDC(IntPtr window);

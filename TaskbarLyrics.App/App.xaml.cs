@@ -481,7 +481,7 @@ public partial class App : System.Windows.Application, IDisposable
         if (next.UseFloatingWindow != Settings.UseFloatingWindow && !SaveSettings(next))
             Log.Warn("Display mode could not be saved.");
         if (!string.IsNullOrEmpty(message))
-            _trayService?.ShowNotification(Text.T("UI_DisplayMode_23"), message, System.Windows.Forms.ToolTipIcon.Info);
+            _trayService?.ShowNotification(Text.T("UI_DisplayMode_23"), message, TrayNotificationIcon.Info);
     }
 
     private void SetSpectrumDisplayMode(SpectrumDisplayMode mode)
