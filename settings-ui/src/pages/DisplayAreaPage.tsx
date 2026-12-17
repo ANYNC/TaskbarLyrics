@@ -556,9 +556,7 @@ export function DisplayAreaPage() {
             >
             {/* SIZE GROUP */}
             <section className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]">
-              <div className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-3">
-                <h3 className="m-0 text-[14px] leading-[1.5] font-semibold">{t("UI_Size")}</h3>
-              </div>
+              <DisplayGroupHeader title={t("UI_Size")} />
 
               {!isFloating ? (
                 <>
@@ -778,11 +776,7 @@ export function DisplayAreaPage() {
               data-display-group="text-style"
               className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]"
             >
-              <div className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-3">
-                <h3 className="m-0 text-[14px] leading-[1.5] font-semibold">
-                  {t("UI_TextStyle")}
-                </h3>
-              </div>
+              <DisplayGroupHeader title={t("UI_TextStyle")} />
 
               <div className="grid gap-3 border-t border-border px-4 py-3">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
@@ -893,9 +887,7 @@ export function DisplayAreaPage() {
 
             {/* POSITION GROUP */}
             <section className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]">
-              <div className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-3">
-                <h3 className="m-0 text-[14px] leading-[1.5] font-semibold">{t("UI_Position")}</h3>
-              </div>
+              <DisplayGroupHeader title={t("UI_Position")} />
 
               {!isFloating ? (
                 <>
@@ -979,12 +971,12 @@ export function DisplayAreaPage() {
                   ref={controlPanelHeaderRef}
                   data-highlight={highlightedTarget === "controlPanel" ? "true" : undefined}
                   className={cn(
-                    "grid min-h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--radius-sm)] px-4 py-3 transition-[background-color,box-shadow] duration-300",
+                    "grid min-h-[62px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--radius-sm)] px-4 py-3 transition-[background-color,box-shadow] duration-300",
                     highlightedTarget === "controlPanel" && "bg-accent/70 ring-1 ring-inset ring-ring/45"
                   )}
                 >
                   <div className="grid min-w-0 gap-0.5">
-                    <h3 className="m-0 text-[14px] leading-[1.4] font-semibold">
+                    <h3 className="ui-card-title m-0 font-semibold">
                       {t("UI_PlaybackControlPanel")}
                     </h3>
                     <small className="truncate ui-caption text-muted-foreground">
@@ -1139,11 +1131,7 @@ export function DisplayAreaPage() {
             {/* FLOATING APPEARANCE & INTERACTION GROUP (consolidated) */}
             {isFloating ? (
               <section className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]">
-                <div className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-3">
-                  <h3 className="m-0 text-[14px] leading-[1.5] font-semibold">
-                    {t("UI_FloatingBackground")}
-                  </h3>
-                </div>
+                <DisplayGroupHeader title={t("UI_FloatingBackground")} />
 
                 <div
                   ref={controlPanelHeaderRef}
@@ -1438,6 +1426,14 @@ export function DisplayAreaPage() {
 }
 
 /* ── Subcomponents matching legacy settings.css ───────────────────── */
+
+function DisplayGroupHeader({ title }: { title: string }) {
+  return (
+    <div className="flex min-h-[44px] items-center px-4 py-[11px]">
+      <h3 className="ui-card-title m-0 font-semibold">{title}</h3>
+    </div>
+  );
+}
 
 function ModeCard({
   selected,

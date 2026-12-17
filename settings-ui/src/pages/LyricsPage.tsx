@@ -215,7 +215,7 @@ export function LyricsPage() {
     <div className="space-y-4">
       {/* Layer 1 & 2: Playback Display Card */}
       <Card className="@container/playback">
-        <CardHeader divided className="items-center py-3.5 @max-[349px]/playback:flex @max-[349px]/playback:flex-col @max-[349px]/playback:items-start">
+        <CardHeader divided className="items-center @max-[349px]/playback:flex @max-[349px]/playback:flex-col @max-[349px]/playback:items-start">
           <CardTitle role="heading" aria-level={2}>{t("UI_PlaybackDisplayHeading")}</CardTitle>
           <CardDescription>
             {t("UI_PlaybackDisplayDescription")}
@@ -487,7 +487,7 @@ export function LyricsPage() {
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Card>
           <CardHeader className="items-center px-[18px] pt-3.5 pb-2">
-            <CardTitle className="text-[13px] font-bold">{t("UI_LyricsBehaviorTitle")}</CardTitle>
+            <CardTitle compact>{t("UI_LyricsBehaviorTitle")}</CardTitle>
             <CardAction className="self-center">
               <Badge
                 id="lyricsBehaviorModeBadge"
@@ -541,7 +541,7 @@ export function LyricsPage() {
 
         <Card>
           <CardHeader className="items-center px-[18px] pt-3.5 pb-2">
-            <CardTitle className="text-[13px] font-bold">{t("UI_SystemAudioAccess")}</CardTitle>
+            <CardTitle compact>{t("UI_SystemAudioAccess")}</CardTitle>
             <CardAction className="self-center">
               <Badge
                 id="spectrumUsageBadge"

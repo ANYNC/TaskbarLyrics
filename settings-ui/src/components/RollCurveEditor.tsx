@@ -584,8 +584,8 @@ export function RollCurveEditor({
         <div className="roll-header">
           <CollapsibleTrigger asChild>
             <button id="rollAnimationToggleButton" type="button" className="roll-heading">
-              <span className="block text-sm leading-snug font-bold">{t("UI_RollAnimationTitle")}</span>
-              <span className="ui-description mt-0.5 block text-muted-foreground">
+              <span className="ui-card-title block font-bold">{t("UI_RollAnimationTitle")}</span>
+              <span className="ui-description mt-1 block text-muted-foreground">
                 {t("UI_RollAnimationDescription")}
               </span>
               <ChevronDown aria-hidden className="roll-chevron size-4 text-muted-foreground" />

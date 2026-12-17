@@ -27,7 +27,7 @@ function CardHeader({
     <div
       data-slot="card-header"
       className={cn(
-        "@container/card-header items-start px-[18px] pt-[15px] pb-[13px]",
+        "@container/card-header items-start px-[18px] pt-3.5 pb-[13px]",
         layout === "row"
           ? "flex justify-between gap-[18px]"
           : "grid auto-rows-min grid-rows-[auto_auto] gap-1 has-data-[slot=card-action]:grid-cols-[1fr_auto]",
@@ -39,11 +39,13 @@ function CardHeader({
   )
 }
 
-function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
+function CardTitle({ className, compact = false, ...props }: React.ComponentProps<"div"> & {
+  compact?: boolean
+}) {
   return (
     <div
       data-slot="card-title"
-      className={cn("text-[14px] leading-snug font-bold text-foreground", className)}
+      className={cn(compact ? "ui-compact-title" : "ui-card-title", "font-bold text-foreground", className)}
       {...props}
     />
   )

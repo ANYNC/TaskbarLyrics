@@ -171,22 +171,51 @@
   }
 }
 
-/* Settings typography follows the role of the text, including nested labels. */
+/* Keep the size pair intact through minification. Unitless line heights scale with text. */
 @layer components {
+  .ui-card-title,
+  .ui-compact-title,
+  .ui-description,
+  .ui-feedback,
+  .ui-caption,
+  .ui-status {
+    font-size: calc(var(--ui-type-size) * 1px);
+    line-height: calc(var(--ui-type-line) / var(--ui-type-size));
+  }
+
+  .ui-card-title {
+    --ui-type-size: 14;
+    --ui-type-line: 20;
+  }
+
+  .ui-compact-title {
+    --ui-type-size: 13;
+    --ui-type-line: 18;
+  }
+
+  .ui-description,
+  .ui-feedback {
+    --ui-type-size: 12;
+    --ui-type-line: 18;
+  }
+
+  .ui-caption,
+  .ui-status {
+    --ui-type-size: 11;
+    --ui-type-line: 16;
+  }
+
   .ui-description {
-    @apply text-[12px] leading-[1.5] font-normal;
+    @apply font-normal;
   }
 
   .ui-caption {
-    @apply text-[11px] leading-[1.5] font-[450];
+    @apply font-[450];
   }
 
-  .ui-status {
-    @apply text-[11px] leading-[1.45] font-medium;
-  }
-
+  .ui-status,
   .ui-feedback {
-    @apply text-[12px] leading-[1.5] font-medium;
+    @apply font-medium;
   }
 }
 
