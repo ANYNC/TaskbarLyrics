@@ -32,6 +32,9 @@ const TEST_STRINGS: Record<string, string> = {
   UI_LyricMatching: "歌词匹配",
   UI_About: "关于",
   UI_StartWithWindows: "开机自启动",
+  UI_StartWithWindowsDescription: "登录 Windows 后自动运行 TaskbarLyrics。",
+  UI_DiagnosticTools: "诊断工具",
+  UI_DataMaintenance: "数据维护",
   UI_InterfaceTheme: "界面主题",
   UI_FollowSystem: "跟随系统",
   UI_Light: "浅色",
@@ -100,7 +103,11 @@ const TEST_STRINGS: Record<string, string> = {
   UI_Artist: "歌手",
   UI_Album: "专辑",
   UI_Points: "分",
-  UI_LyricMatchSearchCriteria: "搜索信息",
+  UI_MatchSearchTitle: "搜索与匹配",
+  UI_MatchDetails: "匹配依据",
+  UI_MatchAutoPick: "自动选中",
+  UI_MatchSaved: "已记住",
+  UI_Applied: "已应用",
   UI_LyricMatchTitleRequired: "请输入歌曲名称后再查找。",
   UI_LyricMatchResetToCurrentTrack: "还原为当前歌曲",
   UI_LyricMatchCustomQueryNotice: "当前使用自定义搜索条件，应用和记住的歌词仍会绑定到「{0}」。",
@@ -111,7 +118,12 @@ const TEST_STRINGS: Record<string, string> = {
   UI_LyricMatchPreferredInputLabel: "优选分数线数值",
   UI_LyricMatchThresholdReset: "恢复默认",
   UI_LyricMatchThresholdSummary: "准入 {0} 分 · 优选 {1} 分",
-  UI_LyricMatchThresholdChangedHint: "阈值已更新为 准入 {0} / 优选 {1} 分，点击「重新查找」可按新阈值刷新结果。",
+  UI_LyricMatchThresholdIntro: "自动匹配和本页查找共用这组分数线。",
+  UI_LyricMatchIdle: "尚未查找",
+  UI_LyricMatchResultsStale: "分数线已更改，重新查找后更新匹配结果。",
+  UI_LyricMatchAdmitReadout: "准入 {0}",
+  UI_LyricMatchPreferredReadout: "优选 {0}",
+  UI_LyricMatchEqualReadout: "同分 {0}",
   UI_LyricMatchPresetLoose: "宽松",
   UI_LyricMatchPresetBalanced: "均衡",
   UI_LyricMatchPresetStrict: "严格",
@@ -122,7 +134,7 @@ const TEST_STRINGS: Record<string, string> = {
   UI_LyricMatchZonePreferred: "高置信优选",
   UI_LyricMatchZoneNone: "无（仅接受优选）",
   UI_LyricMatchCrossScriptCap: "跨语种上限 {0} 分",
-  UI_LyricMatchEqualThresholdHint: "当前准入线等于优选线（{0} 分）：仅自动接受高置信候选，跨语种歌手（上限 {1} 分）不会自动准入。",
+  UI_LyricMatchEqualNotice: "两条线同为 {0} 分，仅自动接受高置信候选。跨语种歌手无法自动准入。",
   UI_Players: "播放器",
   UI_Enabled_6: "已启用 {0} / {1}",
   UI_Open: "打开",
@@ -371,6 +383,9 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(screen.queryByRole("combobox", { name: "语言" })).not.toBeInTheDocument();
 
     // General: toggle startWithWindows & switch theme
+    expect(screen.getByRole("switch", { name: "开机自启动" })).toHaveAccessibleDescription(
+      TEST_STRINGS.UI_StartWithWindowsDescription
+    );
     await user.click(screen.getByRole("switch", { name: "开机自启动" }));
     expect(sent.at(-1)).toMatchObject({
       type: "update",
@@ -391,6 +406,12 @@ describe("shadcn/ui Settings Pages Integration", () => {
         payload: { page: "advanced" },
       });
     });
+    expect(screen.getByRole("region", { name: "诊断工具" })).toContainElement(
+      screen.getByRole("button", { name: "打开调优" })
+    );
+    expect(screen.getByRole("region", { name: "数据维护" })).toContainElement(
+      screen.getByRole("button", { name: "清理缓存" })
+    );
     expect(screen.getByRole("button", { name: "打开调优" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "打开监控" }));
     expect(sent.at(-1)?.type).toBe("openSmtcMonitor");
@@ -877,6 +898,30 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(qqCard.querySelector("[data-player-extensions-badge]")).toBeNull();
     await user.click(within(qqCard).getAllByRole("button")[1]);
     const editSheet = screen.getByRole("dialog");
+    const offset = within(editSheet).getByRole("spinbutton") as HTMLInputElement;
+    const previousOffset = offset.value;
+    const beforeEdit = sent.length;
+    await user.clear(offset);
+    await user.tab();
+    expect(offset.value).toBe(previousOffset);
+    await user.clear(offset);
+    await user.type(offset, "235{Escape}");
+    expect(editSheet).toBeInTheDocument();
+    expect(offset.value).toBe(previousOffset);
+    await user.tab();
+    expect(sent).toHaveLength(beforeEdit);
+
+    await user.clear(offset);
+    await user.type(offset, "-235{Enter}");
+    await user.tab();
+    expect(sent).toHaveLength(beforeEdit + 1);
+    expect(sent.at(-1)).toMatchObject({
+      type: "update", payload: { key: "playerLyricOffset:QQMusic", value: -235 },
+    });
+    await user.clear(offset);
+    await user.type(offset, "0");
+    await user.tab();
+    expect(sent.at(-1)?.payload).toEqual({ key: "playerLyricOffset:QQMusic", value: 0 });
     const skipSearch = within(editSheet).getByRole("switch", { name: "UI_SkipLyricSearch" });
     expect(skipSearch).toBeChecked();
     await user.click(skipSearch);
@@ -1105,11 +1150,13 @@ describe("shadcn/ui Settings Pages Integration", () => {
     await user.click(extensions);
     expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "showPlayerExtensions", value: false } });
 
-    // Compact Layout & Text Style card omits redundant preview and shows hidden-cover badge when cover is hidden
+    // Hiding the cover keeps the compact layout header and the last cover position.
     expect(document.querySelector("[data-style-preview]")).toBeNull();
     expect(screen.queryByText("封面已隐藏 · 封面相关尺寸不生效")).not.toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "隐藏" }));
-    expect(screen.getByText("封面已隐藏 · 封面相关尺寸不生效")).toBeInTheDocument();
+    expect(screen.queryByText("封面已隐藏 · 封面相关尺寸不生效")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "歌词布局" })).toBeInTheDocument();
+    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "showCover", value: false } });
 
     // Embedded Text Style lives inside the Display Mode card and updates embedded keys
     const embeddedTextStyleGroup = document.querySelector('[data-display-group="text-style"]');
@@ -1143,7 +1190,17 @@ describe("shadcn/ui Settings Pages Integration", () => {
     const colorPickerTrigger = screen.getByRole("button", { name: /UI_OpenCustomColorPicker/i });
     expect(colorPickerTrigger).toBeEnabled();
     await user.click(colorPickerTrigger);
+    const hue = screen.getByRole("spinbutton", { name: "UI_HueValue" }) as HTMLInputElement;
+    const previousHue = hue.value;
+    await user.clear(hue);
+    await user.type(hue, "123{Escape}");
+    expect(hue.value).toBe(previousHue);
     const hexInput = screen.getByRole("textbox", { name: /UI_HexColorValue/i });
+    await user.clear(hexInput);
+    await user.type(hexInput, "#3B82F6");
+    await user.clear(hue);
+    await user.type(hue, "75{Escape}");
+    expect(hexInput).toHaveValue("#3B82F6");
     await user.clear(hexInput);
     await user.type(hexInput, "#22C55E");
     await user.click(screen.getByRole("button", { name: "应用" }));
@@ -1237,6 +1294,55 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(screen.getByRole("switch", { name: "UI_PlayerExtensions" })).toBeDisabled();
   });
 
+  it("keeps automatic, temporary and remembered matches distinct within a search", async () => {
+    const sent = setupHostMock("lyricDiagnostics");
+    const user = userEvent.setup();
+    render(<App />);
+    const receive = (data: Record<string, unknown>) => act(() => {
+      window.settingsApp?.receive({ version: 1, type: "lyricDiagnosticsState", payload: { status: "success", ...data } });
+    });
+    const report = {
+      providers: [
+        { providerId: "QQMusic", state: "Succeeded", candidates: [
+          { candidateId: 1, title: "A", isAdmitted: true, score: 97 },
+          { candidateId: 2, title: "B", score: 64, rejectionReasons: ["duration-difference"] },
+        ] },
+        { providerId: "Kugou", state: "NoLyrics" },
+      ],
+      selection: { providerId: "QQMusic", candidateId: 1, lineCount: 42 },
+    };
+    receive({ report });
+    const rows = screen.getAllByRole("article");
+    expect(rows[0]).toHaveTextContent("自动选中");
+    expect(screen.queryByText("已应用")).not.toBeInTheDocument();
+    expect(document.querySelectorAll(".match-provider-head")[1]).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("搜索与匹配").compareDocumentPosition(screen.getByText("匹配分数阈值"))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector(".match-query-fields")?.closest("[data-slot=card]"))
+      .toContainElement(document.getElementById("runLyricDiagnosticsButton"));
+    expect(screen.queryByText("duration-difference")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "匹配依据" }));
+    expect(screen.getByText("duration-difference")).toBeVisible();
+    await user.click(within(rows[0]).getByRole("button", { name: "使用并记住" }));
+    const apply = { providerId: "QQMusic", candidateId: "1", mode: "remember", status: "success" };
+    receive({ apply });
+    expect(rows[0]).toHaveTextContent("已记住");
+    expect(rows[0]).toHaveTextContent("已应用");
+    await user.click(within(rows[1]).getByRole("button", { name: "本次使用" }));
+    expect(sent.at(-1)?.payload).toMatchObject({ candidateId: "2", mode: "current" });
+    receive({ apply: { ...apply, candidateId: "2", mode: "current" } });
+    expect(rows[1]).toHaveTextContent("已应用");
+    expect(rows[0]).not.toHaveTextContent("已应用");
+    expect(rows[0]).toHaveTextContent("已记住");
+    await user.click(within(rows[1]).getByRole("button", { name: "使用并记住" }));
+    receive({ apply: { ...apply, candidateId: "2", status: "error", message: "失败" } });
+    expect(rows[1]).not.toHaveTextContent("已记住");
+    expect(rows[0]).toHaveTextContent("已记住");
+    receive({ report: { ...report } });
+    expect(screen.queryByText("已记住")).not.toBeInTheDocument();
+    expect(screen.queryByText("已应用")).not.toBeInTheDocument();
+  });
+
   it("supports prefilled custom query editing, track-switch guard, and score threshold on LyricDiagnosticsPage", async () => {
     const sent = setupHostMock("lyricDiagnostics");
     const user = userEvent.setup();
@@ -1272,6 +1378,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
     const titleInput = screen.getByLabelText("曲目") as HTMLInputElement;
     const artistInput = screen.getByLabelText("歌手") as HTMLInputElement;
     const albumInput = screen.getByLabelText("专辑") as HTMLInputElement;
+    expect(screen.getByText("尚未查找")).toBeInTheDocument();
     expect(titleInput.value).toBe("Sunny Day");
     expect(artistInput.value).toBe("Jay Chou");
     expect(albumInput.value).toBe("Ye Hui Mei");
@@ -1349,7 +1456,26 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(admitInput.value).toBe("80");
     expect(preferredInput.value).toBe("95");
 
+    const beforeEdit = sent.length;
+    await user.clear(preferredInput);
+    await user.tab();
+    expect(preferredInput).toHaveValue(95);
+    await user.clear(preferredInput);
+    await user.type(preferredInput, "50");
+    expect(admitInput).toHaveValue(50);
+    await user.keyboard("{Escape}");
+    expect(admitInput).toHaveValue(80);
+    expect(preferredInput).toHaveValue(95);
+    await user.clear(admitInput);
+    await user.keyboard("{Enter}");
+    expect(admitInput).toHaveValue(80);
+    expect(sent).toHaveLength(beforeEdit);
+
     fireEvent.change(admitInput, { target: { value: "35" } });
+    expect(sent).toHaveLength(beforeEdit);
+    fireEvent.keyDown(admitInput, { key: "Enter" });
+    fireEvent.blur(admitInput);
+    expect(sent).toHaveLength(beforeEdit + 1);
     expect(sent.at(-1)).toMatchObject({
       type: "update",
       payload: {
@@ -1357,12 +1483,11 @@ describe("shadcn/ui Settings Pages Integration", () => {
         value: { minScore: 35, preferredScore: 95 },
       },
     });
-    expect(
-      screen.getByText("阈值已更新为 准入 35 / 优选 95 分，点击「重新查找」可按新阈值刷新结果。")
-    ).toBeInTheDocument();
+    expect(screen.getByText("分数线已更改，重新查找后更新匹配结果。")).toBeInTheDocument();
 
     // Lowering preferred below admit pulls admit down cleanly
     fireEvent.change(preferredInput, { target: { value: "30" } });
+    fireEvent.blur(preferredInput);
     expect(sent.at(-1)).toMatchObject({
       type: "update",
       payload: {
@@ -1370,11 +1495,11 @@ describe("shadcn/ui Settings Pages Integration", () => {
         value: { minScore: 30, preferredScore: 30 },
       },
     });
-    expect(
-      screen.getByText(
-        "当前准入线等于优选线（30 分）：仅自动接受高置信候选，跨语种歌手（上限 29 分）不会自动准入。"
-      )
-    ).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("两条线同为 30 分，仅自动接受高置信候选。跨语种歌手无法自动准入。");
+    const preferredThumb = screen.getByRole("slider", { name: "优选分数线" });
+    fireEvent.focus(preferredThumb);
+    expect(screen.getByText("同分 30")).toBeInTheDocument();
+    fireEvent.blur(preferredThumb);
 
     // Preset pill applies paired thresholds
     await user.click(screen.getByRole("button", { name: /宽松/ }));
@@ -1425,9 +1550,11 @@ describe("shadcn/ui Settings Pages Integration", () => {
     dispatchPointer(dualSlider, "pointermove", 400);
     expect(admitThumb).toHaveAttribute("aria-valuenow", "70");
     expect(admitInput.value).toBe("70");
+    expect(screen.getByText("准入 70")).toBeInTheDocument();
     expect(sent.length).toBe(sentBeforeDrag);
 
     dispatchPointer(dualSlider, "pointerup", 400);
+    expect(screen.queryByText("准入 70")).not.toBeInTheDocument();
     expect(sent.length).toBe(sentBeforeDrag + 1);
     expect(sent.at(-1)).toMatchObject({
       type: "update",
@@ -1436,6 +1563,23 @@ describe("shadcn/ui Settings Pages Integration", () => {
         value: { minScore: 70, preferredScore: 95 },
       },
     });
+    fireEvent.keyDown(admitThumb, { key: "ArrowRight" });
+    expect(screen.getByText("准入 71")).toBeInTheDocument();
+    expect(admitInput).toHaveValue(71);
+    fireEvent.blur(admitThumb);
+    expect(screen.queryByText("准入 71")).not.toBeInTheDocument();
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "lyricDiagnosticsState",
+        payload: { status: "success", apply: { status: "success", message: "已应用当前歌词。" } },
+      });
+    });
+    expect(screen.getByText("已应用当前歌词。")).toBeInTheDocument();
+    expect(screen.getByText("分数线已更改，重新查找后更新匹配结果。")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "恢复默认" }));
+    expect(screen.queryByText("分数线已更改，重新查找后更新匹配结果。")).not.toBeInTheDocument();
   });
 
   it("uses 0.01% step and precision for horizontal and vertical taskbar anchors on DisplayAreaPage", async () => {
@@ -1465,6 +1609,28 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(xInput).toHaveAttribute("step", "0.01");
     expect(yInput).toHaveAttribute("step", "0.01");
 
+    const beforeEdit = sent.length;
+    await user.clear(xInput);
+    await user.tab();
+    expect(xInput).toHaveValue(30.42);
+    expect(sent).toHaveLength(beforeEdit);
+    await user.clear(xInput);
+    await user.type(xInput, "65");
+    await waitFor(() => expect(sent.at(-1)).toMatchObject({
+      type: "previewUpdate", payload: { key: "taskbarXAnchorPercent", value: 65 },
+    }));
+    await user.keyboard("{Escape}");
+    expect(xInput).toHaveValue(30.42);
+    expect(sent.at(-1)).toMatchObject({
+      type: "previewUpdate", payload: { key: "taskbarXAnchorPercent", value: 30.42 },
+    });
+    await user.clear(xInput);
+    await user.type(xInput, "75");
+    await user.clear(xInput);
+    await user.tab();
+    expect(xInput).toHaveValue(30.42);
+    expect(sent.slice(beforeEdit).some((m) => m.type === "update")).toBe(false);
+
     await user.clear(xInput);
     await user.type(xInput, "72.05{Enter}");
     expect(xInput).toHaveValue(72.05);
@@ -1474,6 +1640,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
     });
 
     await user.clear(yInput);
+    expect(sent.slice(beforeEdit).filter((m) => m.type === "update")).toHaveLength(1);
     await user.type(yInput, "13.567{Enter}");
     expect(yInput).toHaveValue(13.57);
     expect(sent.at(-1)).toMatchObject({

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AlignLeft, AudioLines, ChevronDown, Music2, SlidersHorizontal } from "lucide-react";
 import {
   FallbackLineEditor,
-  SpectrumBarsPreview,
+  SpectrumPreview,
   TaskbarMiniPreview,
 } from "@/components/FallbackLineEditor";
 import {
@@ -27,7 +27,8 @@ import {
 } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Separator } from "@/components/ui/separator";
+import { SettingRow } from "@/components/SettingRow";
+import { SettingsGroup } from "@/components/SettingsGroup";
 import { Switch } from "@/components/ui/switch";
 import { useSettings } from "@/context/SettingsContext";
 import { postHostMessage } from "@/lib/bridge";
@@ -213,17 +214,17 @@ export function LyricsPage() {
   return (
     <div className="space-y-4">
       {/* Layer 1 & 2: Playback Display Card */}
-      <Card className="gap-0 overflow-hidden py-0">
-        <CardHeader divided className="items-center px-[18px] py-3.5">
-          <CardTitle className="text-sm font-bold">{t("UI_PlaybackDisplayHeading")}</CardTitle>
+      <Card className="@container/playback">
+        <CardHeader divided className="items-center py-3.5 @max-[349px]/playback:flex @max-[349px]/playback:flex-col @max-[349px]/playback:items-start">
+          <CardTitle role="heading" aria-level={2}>{t("UI_PlaybackDisplayHeading")}</CardTitle>
           <CardDescription>
             {t("UI_PlaybackDisplayDescription")}
           </CardDescription>
-          <CardAction className="self-center">
+          <CardAction className="self-center @max-[349px]/playback:self-start">
             <span
               id="lyricSearchStatusBadge"
               data-active={isLyricsMode}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-muted-foreground"
+              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground @min-[468px]/playback:whitespace-nowrap"
             >
               <span
                 aria-hidden="true"
@@ -243,7 +244,7 @@ export function LyricsPage() {
           value={primaryMode}
           onValueChange={handleSelectPrimaryMode}
           aria-label={t("UI_PlaybackDisplayHeading")}
-          className="grid grid-cols-1 gap-2.5 border-b border-border px-[18px] py-3.5 sm:grid-cols-3"
+          className="grid grid-cols-1 gap-1.5 border-b border-border px-[18px] py-3.5 @min-[468px]/playback:grid-cols-3 @min-[468px]/playback:gap-2.5"
         >
           {PRIMARY_MODES.map(({ id, titleKey, descKey, icon: Icon }) => {
             const active = primaryMode === id;
@@ -254,10 +255,10 @@ export function LyricsPage() {
                 htmlFor={radioId}
                 data-primary-mode={id}
                 className={cn(
-                  "grid cursor-pointer content-start gap-1 rounded-[var(--radius)] border p-3 text-left transition-[background-color,border-color,transform] duration-150 active:scale-[0.995]",
+                  "grid cursor-pointer content-start gap-1 rounded-[var(--radius)] border px-2.5 py-2 text-left transition-[background-color,border-color,transform] duration-150 active:scale-[0.995] @min-[468px]/playback:p-3",
                   active
                     ? "border-choice-selected-border bg-choice-selected-bg text-foreground"
-                    : "border-choice-border bg-choice-bg text-foreground hover:border-choice-hover-border hover:bg-choice-hover-bg"
+                    : "border-choice-border bg-choice-bg text-foreground hover:border-[var(--choice-hover-border)] hover:bg-choice-hover-bg"
                 )}
               >
                 <span className="flex items-center justify-between gap-2">
@@ -279,25 +280,21 @@ export function LyricsPage() {
             <div
               data-primary-panel="Lyrics"
               className={cn(
-                "space-y-2.5 px-[18px] pt-3.5 pb-4",
+                "@container/fallback space-y-3 px-[18px] pt-3.5 pb-4",
                 enteringMode === "Lyrics" && "animate-in fade-in-0 slide-in-from-top-1 duration-200"
               )}
               onKeyDown={(event) => {
                 if (event.key === "Escape" && openFallbackKey) {
+                  event.currentTarget.querySelector<HTMLButtonElement>(
+                    '[data-fallback-change="' + openFallbackKey + '"]'
+                  )?.focus({ preventScroll: true });
                   setOpenFallbackKey(null);
                 }
               }}
             >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <strong className="text-xs font-semibold text-foreground">
-                  {t("UI_FallbackSectionHeading")}
-                </strong>
-                <span className="ui-description text-muted-foreground">
-                  {t("UI_FallbackSectionDescription")}
-                </span>
-              </div>
+              <h3 className="text-[13px] font-semibold">{t("UI_FallbackSectionHeading")}</h3>
 
-              <div id="lyricsFallbackRules" className="@container/fallback grid gap-2.5">
+              <div id="lyricsFallbackRules" className="grid gap-2.5">
                 {FALLBACK_STATES.map(({ key, labelKey }) => {
                   const rule = fallbackRules[key];
                   const stateLabel = t(labelKey);
@@ -315,29 +312,40 @@ export function LyricsPage() {
                     >
                       <section
                         data-fallback-state={key}
-                        className={cn(
-                          "overflow-hidden rounded-[var(--radius)] border bg-background transition-all",
-                          isOpen ? "border-input shadow-xs" : "border-border hover:border-input"
-                        )}
+                        className="rounded-[7px] border border-border bg-[color-mix(in_srgb,var(--preview-bg)_56%,var(--card))] px-[11px] py-2 @max-[370px]/fallback:px-2"
                       >
                         <div
                           className={cn(
-                            "grid items-center gap-3 px-3.5 py-2.5",
+                            "grid items-center gap-x-3 gap-y-2 @max-[345px]/fallback:gap-x-1.5",
                             isEnglish
                               ? "grid-cols-[minmax(0,1fr)_164px_88px] @min-[600px]/fallback:grid-cols-[minmax(86px,114px)_minmax(0,1fr)_164px_88px]"
-                              : "grid-cols-[minmax(0,1fr)_120px_66px] @min-[600px]/fallback:grid-cols-[minmax(86px,114px)_minmax(0,1fr)_120px_66px]"
+                              : "grid-cols-[minmax(0,1fr)_120px_66px] @min-[600px]/fallback:grid-cols-[88px_minmax(0,1fr)_120px_66px]",
+                            "@max-[345px]/fallback:grid-cols-[minmax(0,1fr)_auto]"
                           )}
                         >
-                          <strong className="text-[13px] font-semibold text-foreground [overflow-wrap:anywhere]">
+                          <strong className="text-[13px] font-semibold text-foreground [overflow-wrap:anywhere] @max-[345px]/fallback:col-span-full">
                             {stateLabel}
                           </strong>
 
-                          <TaskbarMiniPreview
-                            className="@max-[600px]/fallback:col-span-full @max-[600px]/fallback:row-start-2"
-                            rule={rule}
-                            stateKey={key}
-                            singleLine={singleLine}
-                          />
+                          {rule.useSpectrum ? (
+                            <SpectrumPreview className="@max-[600px]/fallback:col-span-full @max-[600px]/fallback:row-start-2" />
+                          ) : (
+                            <CollapsibleTrigger asChild>
+                              <button
+                                type="button"
+                                data-fallback-preview={key}
+                                aria-label={`${t("UI_Preview")} · ${t(isOpen ? "UI_FallbackCollapse" : "UI_FallbackChange")} ${stateLabel}`}
+                                className="min-w-0 rounded-[7px] text-left outline-none focus-visible:ring-2 focus-visible:ring-ring @max-[600px]/fallback:col-span-full @max-[600px]/fallback:row-start-2"
+                              >
+                                <TaskbarMiniPreview
+                                  className={cn("transition-colors hover:border-[var(--choice-hover-border)]", isOpen && "border-input")}
+                                  rule={rule}
+                                  stateKey={key}
+                                  singleLine={singleLine}
+                                />
+                              </button>
+                            </CollapsibleTrigger>
+                          )}
 
                           {key === "searching" ? (
                             <span className="justify-self-center text-[11px] font-medium whitespace-nowrap text-subtle">
@@ -385,11 +393,11 @@ export function LyricsPage() {
                               <button
                                 type="button"
                                 data-fallback-change={key}
-                                aria-label={`${t("UI_FallbackChange")} ${stateLabel}`}
+                                aria-label={`${t(isOpen ? "UI_FallbackCollapse" : "UI_FallbackChange")} ${stateLabel}`}
                                 className={cn(
                                   "inline-flex min-h-[28px] items-center justify-self-end gap-1 rounded-[7px] border px-2 text-xs font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                   isOpen
-                                    ? "border-border bg-card text-foreground"
+                                    ? "border-input bg-secondary text-foreground hover:bg-surface-hover"
                                     : "border-transparent text-muted-foreground hover:bg-nav-hover hover:text-foreground"
                                 )}
                               >
@@ -405,7 +413,7 @@ export function LyricsPage() {
                           )}
                         </div>
 
-                        <CollapsibleContent>
+                        <CollapsibleContent className="pt-3 pb-[3px]">
                           <FallbackLineEditor
                             stateKey={key}
                             stateLabel={stateLabel}
@@ -435,34 +443,10 @@ export function LyricsPage() {
                   "animate-in fade-in-0 slide-in-from-top-1 duration-200"
               )}
             >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <strong className="text-xs font-semibold text-foreground">
-                  {t("UI_SpectrumModeSectionHeading")}
-                </strong>
-                <span className="ui-description text-muted-foreground">
-                  {t("UI_SpectrumModeSectionDescription")}
-                </span>
+              <h3 className="text-[13px] font-semibold">{t("UI_SpectrumModeSectionHeading")}</h3>
+              <div id="playbackSpectrumPreview" role="img" aria-label={t("UI_AudioSpectrumLabel")}>
+                <SpectrumPreview />
               </div>
-
-              <article
-                id="playbackSpectrumPreview"
-                className="overflow-hidden rounded-[var(--radius)] border border-border bg-background"
-              >
-                <div className="grid grid-cols-[minmax(86px,114px)_minmax(0,1fr)] items-center gap-3 px-3.5 py-2.5">
-                  <strong className="truncate text-[13px] font-semibold text-foreground">
-                    {t("UI_AudioSpectrumLabel")}
-                  </strong>
-                  <div className="flex min-w-0 items-center gap-2.5 rounded-[7px] border border-border bg-preview-bg py-[5px] pr-2.5 pl-1.5">
-                    <span
-                      aria-hidden="true"
-                      className="grid size-[30px] shrink-0 place-items-center rounded-[6px] border border-input bg-secondary text-[11px] font-bold tracking-[0.02em] text-foreground"
-                    >
-                      TL
-                    </span>
-                    <SpectrumBarsPreview />
-                  </div>
-                </div>
-              </article>
             </div>
           )}
 
@@ -474,30 +458,13 @@ export function LyricsPage() {
                 enteringMode === "Text" && "animate-in fade-in-0 slide-in-from-top-1 duration-200"
               )}
             >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <strong className="text-xs font-semibold text-foreground">
-                  {t("UI_TextModeSectionHeading")}
-                </strong>
-                <span className="ui-description text-muted-foreground">
-                  {t("UI_TextModeSectionDescription")}
-                </span>
-              </div>
-
-              <section
-                id="playbackTextRule"
-                data-fallback-state="textMode"
-                className="overflow-hidden rounded-[var(--radius)] border border-input bg-background shadow-xs"
-              >
-                <div className="grid grid-cols-[minmax(86px,114px)_minmax(0,1fr)] items-center gap-3 px-3.5 py-2.5">
-                  <strong className="truncate text-[13px] font-semibold text-foreground">
-                    {t("UI_PlaybackPreviewLabel")}
-                  </strong>
-                  <TaskbarMiniPreview
-                    rule={fallbackRules.textMode}
-                    stateKey="textMode"
-                    singleLine={singleLine}
-                  />
-                </div>
+              <h3 className="text-[13px] font-semibold">{t("UI_TextModeSectionHeading")}</h3>
+              <section id="playbackTextRule" data-fallback-state="textMode">
+                <TaskbarMiniPreview
+                  rule={fallbackRules.textMode}
+                  stateKey="textMode"
+                  singleLine={singleLine}
+                />
 
                 <FallbackLineEditor
                   stateKey="textMode"
@@ -663,48 +630,38 @@ export function LyricsPage() {
         }
       />
 
-      {/* Bottom Panel: Cross-mode Window Visibility */}
-      <Card className="gap-0 overflow-hidden py-0">
-        <CardHeader divided className="px-[18px] py-3.5">
-          <CardTitle className="text-sm font-bold">{t("UI_WindowVisibilityTitle")}</CardTitle>
-          <CardDescription>
-            {t("UI_ChooseWhenLyricsAppearAndHowTranslationsAndWord")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="flex min-h-[54px] items-center justify-between gap-4 px-[18px] py-2.5">
-            <label htmlFor="showLyricsOnStartupSwitch" className="text-[13px] font-semibold">
-              {t("UI_ShowLyricsOnStartup")}
+      <SettingsGroup title={t("UI_WindowVisibilityTitle")}>
+        <SettingRow>
+          <label htmlFor="showLyricsOnStartupSwitch" className="text-[13px] font-semibold">
+            {t("UI_ShowLyricsOnStartup")}
+          </label>
+          <Switch
+            id="showLyricsOnStartupSwitch"
+            checked={settings?.showLyricsOnStartup !== false}
+            aria-label={t("UI_ShowLyricsOnStartup")}
+            onCheckedChange={(checked) => commitSetting("showLyricsOnStartup", checked)}
+          />
+        </SettingRow>
+        <SettingRow>
+          <div className="min-w-0 space-y-0.5">
+            <label
+              htmlFor="autoHideWhenNoPlaybackSwitch"
+              className="block text-[13px] font-semibold"
+            >
+              {t("UI_HideWhenNoMediaIsActive")}
             </label>
-            <Switch
-              id="showLyricsOnStartupSwitch"
-              checked={settings?.showLyricsOnStartup !== false}
-              aria-label={t("UI_ShowLyricsOnStartup")}
-              onCheckedChange={(checked) => commitSetting("showLyricsOnStartup", checked)}
-            />
+            <p className="m-0 ui-description text-muted-foreground">
+              {t("UI_HideTheLyricAreaWhenNoMediaIsDetected")}
+            </p>
           </div>
-          <Separator />
-          <div className="flex min-h-[54px] items-center justify-between gap-4 px-[18px] py-2.5">
-            <div className="min-w-0 space-y-0.5">
-              <label
-                htmlFor="autoHideWhenNoPlaybackSwitch"
-                className="block text-[13px] font-semibold"
-              >
-                {t("UI_HideWhenNoMediaIsActive")}
-              </label>
-              <p className="m-0 ui-description text-muted-foreground">
-                {t("UI_HideTheLyricAreaWhenNoMediaIsDetected")}
-              </p>
-            </div>
-            <Switch
-              id="autoHideWhenNoPlaybackSwitch"
-              checked={Boolean(settings?.autoHideWhenNoPlayback)}
-              aria-label={t("UI_HideWhenNoMediaIsActive")}
-              onCheckedChange={(checked) => commitSetting("autoHideWhenNoPlayback", checked)}
-            />
-          </div>
-        </CardContent>
-      </Card>
+          <Switch
+            id="autoHideWhenNoPlaybackSwitch"
+            checked={Boolean(settings?.autoHideWhenNoPlayback)}
+            aria-label={t("UI_HideWhenNoMediaIsActive")}
+            onCheckedChange={(checked) => commitSetting("autoHideWhenNoPlayback", checked)}
+          />
+        </SettingRow>
+      </SettingsGroup>
     </div>
   );
 }

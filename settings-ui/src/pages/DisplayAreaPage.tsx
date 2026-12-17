@@ -1,4 +1,6 @@
+import { LyricLayoutGroup } from "@/components/LyricLayoutGroup";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useNumberDraft } from "@/hooks/useNumberDraft";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { ChevronDown, RotateCcw } from "lucide-react";
@@ -312,24 +314,7 @@ export function DisplayAreaPage() {
           ? lastCustomHex
           : incomingHex;
 
-  const schedulePreview = useCallback(
-    (key: string, value: number) => {
-      liveRangeValuesRef.current.set(key, { value, editing: true });
-      updateLocalSettings((prev) => ({ ...prev, [key]: value }));
-      pendingPreviewsRef.current.set(key, value);
-      if (rafRef.current) return;
-      rafRef.current = requestAnimationFrame(() => {
-        rafRef.current = 0;
-        pendingPreviewsRef.current.forEach((val, k) => {
-          postHostMessage({ type: "previewUpdate", key: k, value: val });
-        });
-        pendingPreviewsRef.current.clear();
-      });
-    },
-    [liveRangeValuesRef, updateLocalSettings]
-  );
-
-  const commitRangeSetting = useCallback(
+  const finishRangeEdit = useCallback(
     (key: string, value: number) => {
       pendingPreviewsRef.current.delete(key);
       if (ECHO_GUARDED_KEYS.has(key)) {
@@ -343,7 +328,35 @@ export function DisplayAreaPage() {
       } else {
         liveRangeValuesRef.current.delete(key);
       }
+    },
+    [liveRangeValuesRef]
+  );
 
+  const previewFor = (key: string, convert?: (input: number) => number) =>
+    (input: number, restoring = false) => {
+      const value = convert ? convert(input) : input;
+      updateLocalSettings((prev) => ({ ...prev, [key]: value }));
+      if (restoring) {
+        // A pending frame must not reapply the cancelled value after navigation.
+        finishRangeEdit(key, value);
+        postHostMessage({ type: "previewUpdate", key, value });
+        return;
+      }
+      liveRangeValuesRef.current.set(key, { value, editing: true });
+      pendingPreviewsRef.current.set(key, value);
+      if (rafRef.current) return;
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = 0;
+        pendingPreviewsRef.current.forEach((val, k) => {
+          postHostMessage({ type: "previewUpdate", key: k, value: val });
+        });
+        pendingPreviewsRef.current.clear();
+      });
+    };
+
+  const commitRangeSetting = useCallback(
+    (key: string, value: number) => {
+      finishRangeEdit(key, value);
       if (key === "coverSize") {
         const clampedRadius = Math.min(coverCornerRadius, value / 2);
         commitSetting("coverSize", value);
@@ -355,7 +368,7 @@ export function DisplayAreaPage() {
 
       commitSetting(key, value);
     },
-    [commitSetting, coverCornerRadius, liveRangeValuesRef]
+    [commitSetting, coverCornerRadius, finishRangeEdit]
   );
 
   const handleResetModeDefaults = () => {
@@ -560,7 +573,7 @@ export function DisplayAreaPage() {
                       unit="px"
                       sliderAriaLabel={t("UI_EmbeddedWindowLengthSlider")}
                       inputAriaLabel={t("UI_EmbeddedWindowLengthValue")}
-                      onPreview={(v) => schedulePreview("windowWidth", v)}
+                      onPreview={previewFor("windowWidth")}
                       onCommit={(v) => commitRangeSetting("windowWidth", v)}
                     />
                   </div>
@@ -581,7 +594,7 @@ export function DisplayAreaPage() {
                         unit="%"
                         sliderAriaLabel={t("UI_LyricAreaScale")}
                         inputAriaLabel={t("UI_LyricAreaScalePercentage")}
-                        onPreview={(v) => schedulePreview("lyricsLayoutScalePercent", v)}
+                        onPreview={previewFor("lyricsLayoutScalePercent")}
                         onCommit={(v) => commitRangeSetting("lyricsLayoutScalePercent", v)}
                       />
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -719,7 +732,7 @@ export function DisplayAreaPage() {
                         disabled={!showCover}
                         sliderAriaLabel={t("UI_BaseCoverSpacingSlider")}
                         inputAriaLabel={t("UI_BaseCoverSpacingValue")}
-                        onPreview={(v) => schedulePreview("coverGap", v)}
+                        onPreview={previewFor("coverGap")}
                         onCommit={(v) => commitRangeSetting("coverGap", v)}
                       />
                     </div>
@@ -736,7 +749,7 @@ export function DisplayAreaPage() {
                         disabled={!showCover}
                         sliderAriaLabel={t("UI_BaseCoverCornerRadiusSlider")}
                         inputAriaLabel={t("UI_BaseCoverCornerRadiusValue")}
-                        onPreview={(v) => schedulePreview("coverCornerRadius", v)}
+                        onPreview={previewFor("coverCornerRadius")}
                         onCommit={(v) => commitRangeSetting("coverCornerRadius", v)}
                       />
                     </div>
@@ -907,7 +920,7 @@ export function DisplayAreaPage() {
                       unit="%"
                       sliderAriaLabel={t("UI_XAnchorPositionSlider")}
                       inputAriaLabel={t("UI_XAnchorPositionValue")}
-                      onPreview={(v) => schedulePreview("taskbarXAnchorPercent", roundAnchorPercent(v))}
+                      onPreview={previewFor("taskbarXAnchorPercent", roundAnchorPercent)}
                       onCommit={(v) => commitRangeSetting("taskbarXAnchorPercent", roundAnchorPercent(v))}
                     />
                   </div>
@@ -922,7 +935,7 @@ export function DisplayAreaPage() {
                       unit="%"
                       sliderAriaLabel={t("UI_YAnchorPositionSlider")}
                       inputAriaLabel={t("UI_YAnchorPositionValue")}
-                      onPreview={(v) => schedulePreview("taskbarYAnchorPercent", roundAnchorPercent(v))}
+                      onPreview={previewFor("taskbarYAnchorPercent", roundAnchorPercent)}
                       onCommit={(v) => commitRangeSetting("taskbarYAnchorPercent", roundAnchorPercent(v))}
                     />
                   </div>
@@ -1083,7 +1096,7 @@ export function DisplayAreaPage() {
                       disabled={!enableControlPanel}
                       sliderAriaLabel={t("UI_TaskbarPanelBlur")}
                       inputAriaLabel={t("UI_TaskbarPanelBlurValue")}
-                      onPreview={(v) => schedulePreview("embeddedPanelBlurAmount", v)}
+                      onPreview={previewFor("embeddedPanelBlurAmount")}
                       onCommit={(v) => commitRangeSetting("embeddedPanelBlurAmount", v)}
                     />
                   </div>
@@ -1099,7 +1112,7 @@ export function DisplayAreaPage() {
                       disabled={!enableControlPanel}
                       sliderAriaLabel={t("UI_TaskbarPanelBrightness")}
                       inputAriaLabel={t("UI_TaskbarPanelBrightnessPercentage")}
-                      onPreview={(v) => schedulePreview("embeddedPanelBrightness", v / 100)}
+                      onPreview={previewFor("embeddedPanelBrightness", (v) => v / 100)}
                       onCommit={(v) => commitRangeSetting("embeddedPanelBrightness", v / 100)}
                     />
                   </div>
@@ -1115,7 +1128,7 @@ export function DisplayAreaPage() {
                       disabled={!enableControlPanel}
                       sliderAriaLabel={t("UI_TaskbarPanelOpacity")}
                       inputAriaLabel={t("UI_TaskbarPanelOpacityPercentage")}
-                      onPreview={(v) => schedulePreview("embeddedPanelTintOpacity", v / 100)}
+                      onPreview={previewFor("embeddedPanelTintOpacity", (v) => v / 100)}
                       onCommit={(v) => commitRangeSetting("embeddedPanelTintOpacity", v / 100)}
                     />
                   </div>
@@ -1210,7 +1223,7 @@ export function DisplayAreaPage() {
                     unit="px"
                     sliderAriaLabel={t("UI_FloatingCardBlur")}
                     inputAriaLabel={t("UI_FloatingCardBlurValue")}
-                    onPreview={(v) => schedulePreview("floatingPanelBlurAmount", v)}
+                    onPreview={previewFor("floatingPanelBlurAmount")}
                     onCommit={(v) => commitRangeSetting("floatingPanelBlurAmount", v)}
                   />
                 </div>
@@ -1225,7 +1238,7 @@ export function DisplayAreaPage() {
                     unit="%"
                     sliderAriaLabel={t("UI_FloatingCardBrightness")}
                     inputAriaLabel={t("UI_FloatingCardBrightnessPercentage")}
-                    onPreview={(v) => schedulePreview("floatingPanelBrightness", v / 100)}
+                    onPreview={previewFor("floatingPanelBrightness", (v) => v / 100)}
                     onCommit={(v) => commitRangeSetting("floatingPanelBrightness", v / 100)}
                   />
                 </div>
@@ -1240,7 +1253,7 @@ export function DisplayAreaPage() {
                     unit="%"
                     sliderAriaLabel={t("UI_FloatingCardOpacity")}
                     inputAriaLabel={t("UI_FloatingCardOpacityPercentage")}
-                    onPreview={(v) => schedulePreview("floatingPanelTintOpacity", v / 100)}
+                    onPreview={previewFor("floatingPanelTintOpacity", (v) => v / 100)}
                     onCommit={(v) => commitRangeSetting("floatingPanelTintOpacity", v / 100)}
                   />
                 </div>
@@ -1292,7 +1305,7 @@ export function DisplayAreaPage() {
                         disabled={!showBackground}
                         sliderAriaLabel={t("UI_BackgroundOpacitySlider")}
                         inputAriaLabel={t("UI_BackgroundOpacityPercentage")}
-                        onPreview={(v) => schedulePreview("backgroundOpacity", v / 100)}
+                        onPreview={previewFor("backgroundOpacity", (v) => v / 100)}
                         onCommit={(v) => commitRangeSetting("backgroundOpacity", v / 100)}
                       />
                     </div>
@@ -1317,83 +1330,14 @@ export function DisplayAreaPage() {
         </div>
       </Card>
 
-      {/* Shared Lyric Layout Card (compact 3-column grid shared by both display modes) */}
-      <Card>
-        <CardHeader divided layout="row" className="flex-wrap items-center gap-3">
-          <div className="min-w-0">
-            <CardTitle>{t("UI_LyricLayout")}</CardTitle>
-            <CardDescription className="mt-1">
-              {t("UI_BothDisplayModesShareLineCountAlignmentAndCover")}
-            </CardDescription>
-          </div>
-          {!showCover ? (
-            <span className="inline-flex shrink-0 items-center rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-muted-foreground">
-              {t("UI_CoverHiddenDimensionsInactive")}
-            </span>
-          ) : null}
-        </CardHeader>
-
-        <CardContent className="grid gap-3 px-[18px] py-4">
-          {/* 3-column Layout sub-cards */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.25fr)]">
-            <div className="grid min-w-0 content-start gap-2 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))] p-3">
-              <strong className="text-[13px] font-semibold text-foreground">
-                {t("UI_LyricLines")}
-              </strong>
-              <SegmentedControl
-                size="sm"
-                ariaLabel={t("UI_LyricLines")}
-                value={settings?.singleLineLyrics === true ? "true" : "false"}
-                className="grid w-full grid-cols-2"
-                itemClassName="px-2 text-[11px]"
-                options={[
-                  { value: "false", label: t("UI_TwoLines") },
-                  { value: "true", label: t("UI_SingleLine") },
-                ]}
-                onValueChange={(v) => commitSetting("singleLineLyrics", v === "true")}
-              />
-            </div>
-
-            <div className="grid min-w-0 content-start gap-2 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))] p-3">
-              <strong className="text-[13px] font-semibold text-foreground">
-                {t("UI_LyricAlignment")}
-              </strong>
-              <SegmentedControl
-                size="sm"
-                ariaLabel={t("UI_LyricAlignment")}
-                value={settings?.lyricsTextAlignment ?? "Left"}
-                className="grid w-full grid-cols-3"
-                itemClassName="px-1.5 text-[11px]"
-                options={[
-                  { value: "Left", label: t("UI_LeftTop") },
-                  { value: "Center", label: t("UI_Center") },
-                  { value: "Right", label: t("UI_RightBottom") },
-                ]}
-                onValueChange={(v) => commitSetting("lyricsTextAlignment", v)}
-              />
-            </div>
-
-            <div className="grid min-w-0 content-start gap-2 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))] p-3 sm:col-span-2 lg:col-span-1">
-              <strong className="text-[13px] font-semibold text-foreground">
-                {t("UI_CoverArt")}
-              </strong>
-              <SegmentedControl
-                size="sm"
-                ariaLabel={t("UI_CoverArt")}
-                value={coverDisplayValue}
-                className="grid w-full grid-cols-3"
-                itemClassName="px-1.5 text-[11px]"
-                options={[
-                  { value: "Left", label: t("UI_LeftAbove") },
-                  { value: "Right", label: t("UI_RightBelow") },
-                  { value: "Hidden", label: t("UI_Hide") },
-                ]}
-                onValueChange={(v) => handleCoverDisplayChange(v as "Hidden" | "Left" | "Right")}
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      <LyricLayoutGroup
+        singleLine={settings?.singleLineLyrics === true}
+        alignment={settings?.lyricsTextAlignment ?? "Left"}
+        cover={coverDisplayValue}
+        onLinesChange={(single) => commitSetting("singleLineLyrics", single)}
+        onAlignChange={(value) => commitSetting("lyricsTextAlignment", value)}
+        onCoverChange={handleCoverDisplayChange}
+      />
 
       {/* Displays Card (deduplicated header with mode segmented control + full-width grid) */}
       <Card>
@@ -1626,18 +1570,13 @@ function SliderNumberInline({
   disabled?: boolean;
   sliderAriaLabel: string;
   inputAriaLabel: string;
-  onPreview: (value: number) => void;
+  onPreview: (value: number, restoring?: boolean) => void;
   onCommit: (value: number) => void;
 }) {
-  const [draft, setDraft] = useState(String(value));
-  const inputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    const isFocused = typeof document !== "undefined" && document.activeElement === inputRef.current;
-    if (!isFocused || draft === "" || !Number.isFinite(Number(draft)) || Number(draft) !== value) {
-      setDraft(String(value));
-    }
-  }, [value]);
+  const input = useNumberDraft({
+    value, min, max, onCommit, onPreview,
+    normalize: step < 1 ? (n) => roundToStep(n, step) : undefined,
+  });
 
   return (
     <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_max-content] items-center gap-2.5">
@@ -1662,36 +1601,14 @@ function SliderNumberInline({
         )}
       >
         <input
-          ref={inputRef}
           type="number"
           min={min}
           max={max}
           step={step}
           inputMode={step < 1 ? "decimal" : "numeric"}
           disabled={disabled}
-          value={draft}
+          {...input}
           aria-label={inputAriaLabel}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            const n = Number(e.target.value);
-            if (e.target.value !== "" && Number.isFinite(n) && n >= min && n <= max) {
-              onPreview(n);
-            }
-          }}
-          onBlur={() => {
-            const raw = clamp(Number(draft), min, max);
-            const n = step < 1 ? roundToStep(raw, step) : raw;
-            setDraft(String(n));
-            onCommit(n);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              const raw = clamp(Number(draft), min, max);
-              const n = step < 1 ? roundToStep(raw, step) : raw;
-              setDraft(String(n));
-              onCommit(n);
-            }
-          }}
           className={cn(
             "min-h-[30px] w-full rounded-[var(--radius-sm)] border border-transparent bg-muted/72 pl-2 text-right font-mono text-[12px] tabular-nums text-foreground transition-colors outline-none hover:border-border hover:bg-secondary focus-visible:border-ring focus-visible:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
             unit === "px" ? "pr-[29px]" : "pr-[27px]"
@@ -1729,7 +1646,7 @@ function SliderNumberRow({
   disabled?: boolean;
   sliderAriaLabel: string;
   inputAriaLabel: string;
-  onPreview: (value: number) => void;
+  onPreview: (value: number, restoring?: boolean) => void;
   onCommit: (value: number) => void;
 }) {
   return (

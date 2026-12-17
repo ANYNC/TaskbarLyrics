@@ -378,6 +378,9 @@ export interface LyricDiagnosticsApplyState {
 }
 
 export interface LyricDiagnosticsState {
+  // Confirmations for the current search only. A new search clears both.
+  appliedKey?: string;
+  savedKey?: string;
   status: "idle" | "running" | "success" | "empty" | "error";
   track: LyricDiagnosticTrack | null;
   queryTrack: LyricDiagnosticCustomQuery | null;

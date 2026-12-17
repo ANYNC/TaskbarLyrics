@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { keepOpenWhileEditingNumber, useNumberDraft } from "@/hooks/useNumberDraft";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -145,6 +146,15 @@ export function ColorPickerPopover({
     [hsv.h, updateHsv]
   );
 
+  const setHue = (h: number) => updateHsv({ ...hsv, h });
+  const hueInput = useNumberDraft({
+    value: hsv.h,
+    displayValue: Math.round(hsv.h),
+    min: 0,
+    max: 360,
+    onPreview: setHue,
+    onCommit: setHue,
+  });
   const currentHex = rgbToHex(hsvToRgb(hsv));
   const normalizedColor = fromArgb(color);
   const triggerText = displayLabel ?? normalizedColor;
@@ -175,6 +185,7 @@ export function ColorPickerPopover({
 
       <PopoverContent
         align="end"
+        onEscapeKeyDown={keepOpenWhileEditingNumber}
         className="flex w-[272px] flex-col gap-3 p-3.5"
         aria-label={t("UI_ChooseCustomColor")}
       >
@@ -268,13 +279,7 @@ export function ColorPickerPopover({
               min={0}
               max={360}
               step={1}
-              value={Math.round(hsv.h)}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                if (Number.isFinite(n)) {
-                  updateHsv({ ...hsv, h: Math.max(0, Math.min(360, n)) });
-                }
-              }}
+              {...hueInput}
               aria-label={t("UI_HueValue")}
               className="w-9 bg-transparent text-right font-mono text-xs outline-none"
             />

@@ -1,13 +1,7 @@
 import { SettingRow } from "@/components/SettingRow";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -43,31 +37,28 @@ export function GeneralPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Card>
-        <CardHeader divided>
-          <CardTitle>{t("UI_StartupBackground")}</CardTitle>
-          <CardDescription>{t("UI_ManageEverydayTaskbarLyricsBehavior")}</CardDescription>
-        </CardHeader>
+      <Card role="group" aria-label={t("UI_StartupBackground")}>
         <CardContent className="@container grid p-0">
           <SettingRow>
-            <label htmlFor="startWithWindowsSwitch" className="text-[13px] font-semibold">
-              {t("UI_StartWithWindows")}
-            </label>
+            <div className="grid min-w-0 gap-[3px]">
+              <label htmlFor="startWithWindowsSwitch" className="text-[13px] font-semibold">
+                {t("UI_StartWithWindows")}
+              </label>
+              <small id="startWithWindowsDescription" className="ui-description text-muted-foreground">
+                {t("UI_StartWithWindowsDescription")}
+              </small>
+            </div>
             <Switch
               id="startWithWindowsSwitch"
               checked={Boolean(settings?.startWithWindows)}
-              aria-label={t("UI_StartWithWindows")}
+              aria-describedby="startWithWindowsDescription"
               onCheckedChange={(checked) => commitSetting("startWithWindows", checked)}
             />
           </SettingRow>
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader divided>
-          <CardTitle>{t("UI_AppInterface")}</CardTitle>
-          <CardDescription>{t("UI_SetAConsistentThemeForAppTools")}</CardDescription>
-        </CardHeader>
+      <Card role="group" aria-label={t("UI_AppInterface")}>
         <CardContent className="@container grid p-0">
           <SettingRow wideControl>
             <div className="grid min-w-0 gap-[3px]">

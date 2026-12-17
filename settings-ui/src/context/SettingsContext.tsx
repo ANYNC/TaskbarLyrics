@@ -831,7 +831,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
                   message: diagStr(rawApply.message, ""),
                 }
               : null;
+            const confirmed = apply?.status === "success" && rawApply;
+            const sameReport = report && report === prev.report;
             return {
+              appliedKey: confirmed
+                ? diagnosticCandidateKey(rawId(confirmed.providerId), rawId(confirmed.candidateId))
+                : sameReport ? prev.appliedKey : undefined,
+              savedKey: confirmed && confirmed.mode === "remember"
+                ? apply.key
+                : sameReport ? prev.savedKey : undefined,
               status: status === "success" && !report ? "error" : status,
               track,
               queryTrack,

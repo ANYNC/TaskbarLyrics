@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Loader2, RotateCcw } from "lucide-react";
+import { useNumberDraft } from "@/hooks/useNumberDraft";
+import "./LyricDiagnosticsPage.css";
+import { Check, ChevronDown, ChevronRight, Link2, Loader2, RotateCcw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -22,6 +24,8 @@ import type {
   LyricDiagnosticProvider,
   LyricDiagnosticSelection,
   LyricDiagnosticTrack,
+  LyricDiagnosticReport,
+  LyricDiagnosticsState,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -176,21 +180,6 @@ function providerStateLabel(value: string | undefined): string {
   }
 }
 
-function diagBadgeStyle(
-  kind: "selected" | "accepted" | "success" | "rejected" | "error" | "high-confidence" | "unknown"
-): string {
-  if (kind === "selected" || kind === "accepted" || kind === "success") {
-    return "border-success/40 bg-success/13 text-success";
-  }
-  if (kind === "rejected" || kind === "error") {
-    return "border-destructive/40 bg-destructive/12 text-destructive";
-  }
-  if (kind === "high-confidence") {
-    return "border-primary/40 bg-primary/10 text-foreground";
-  }
-  return "border-border bg-secondary text-muted-foreground";
-}
-
 function candidateMatchesSelection(
   selection: LyricDiagnosticSelection | null | undefined,
   providerId: string,
@@ -218,6 +207,11 @@ function formatDiagTimestamp(value: unknown): string {
     second: "2-digit",
   }).format(date);
 }
+
+type ScoreThumb = "admit" | "preferred";
+
+const thresholdSurface =
+  "rounded-[var(--radius-sm)] bg-[color-mix(in_srgb,var(--preview-bg)_56%,var(--card))] px-[13px] py-[9px]";
 
 export function LyricDiagnosticsPage() {
   const {
@@ -252,26 +246,20 @@ export function LyricDiagnosticsPage() {
   const [dragThresholds, setDragThresholds] = useState<{ admit: number; preferred: number } | null>(
     null
   );
-  const [draggingThumb, setDraggingThumb] = useState<"admit" | "preferred" | null>(null);
-  const admitThreshold = dragThresholds?.admit ?? committedAdmit;
-  const preferredThreshold = dragThresholds?.preferred ?? committedPreferred;
-  const [admitInput, setAdmitInput] = useState<string>(() => String(admitThreshold));
-  const [preferredInput, setPreferredInput] = useState<string>(() => String(preferredThreshold));
-  const [lastMovedThumb, setLastMovedThumb] = useState<"admit" | "preferred">("admit");
+  const [draggingThumb, setDraggingThumb] = useState<ScoreThumb | null>(null);
+  const [hoveredThumb, setHoveredThumb] = useState<ScoreThumb | null>(null);
+  const [keyboardThumb, setKeyboardThumb] = useState<ScoreThumb | null>(null);
+  const readoutThumb = draggingThumb ?? keyboardThumb ?? hoveredThumb;
+  const [typedThresholds, setTypedThresholds] = useState<typeof dragThresholds>(null);
+  const admitThreshold = dragThresholds?.admit ?? typedThresholds?.admit ?? committedAdmit;
+  const preferredThreshold = dragThresholds?.preferred ?? typedThresholds?.preferred ?? committedPreferred;
+  const [lastMovedThumb, setLastMovedThumb] = useState<ScoreThumb>("admit");
   const dualSliderRef = useRef<HTMLDivElement | null>(null);
   const sliderRectRef = useRef<DOMRect | null>(null);
-  const activeThumbRef = useRef<"admit" | "preferred" | null>(null);
+  const activeThumbRef = useRef<ScoreThumb | null>(null);
   const dragThresholdsRef = useRef<{ admit: number; preferred: number } | null>(null);
   const admitThumbRef = useRef<HTMLDivElement | null>(null);
   const preferredThumbRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setAdmitInput(String(admitThreshold));
-  }, [admitThreshold]);
-
-  useEffect(() => {
-    setPreferredInput(String(preferredThreshold));
-  }, [preferredThreshold]);
 
   useEffect(() => {
     if (!isDirty) {
@@ -348,8 +336,7 @@ export function LyricDiagnosticsPage() {
     anchor: "admit" | "preferred" = "admit"
   ) => {
     const normalized = normalizeThresholdPair(nextAdmit, nextPreferred, anchor);
-    setAdmitInput(String(normalized.admit));
-    setPreferredInput(String(normalized.preferred));
+    setTypedThresholds(null);
     setLastMovedThumb(anchor);
     if (normalized.admit !== committedAdmit || normalized.preferred !== committedPreferred) {
       commitSetting("lyricMatchScoreThresholds", {
@@ -373,41 +360,23 @@ export function LyricDiagnosticsPage() {
     setDragThresholds(normalized);
   };
 
-  const handleAdmitInputChange = (raw: string) => {
-    setAdmitInput(raw);
-    if (raw.trim() === "") return;
-    const parsed = Number(raw);
-    if (Number.isFinite(parsed) && parsed >= MIN_CONFIGURABLE_SCORE && parsed <= MAX_ADMIT_SCORE) {
-      commitThresholds(parsed, preferredThreshold, "admit");
-    }
-  };
-
-  const handleAdmitInputBlur = () => {
-    const parsed = Number(admitInput);
-    if (Number.isFinite(parsed)) {
-      commitThresholds(parsed, preferredThreshold, "admit");
-    } else {
-      setAdmitInput(String(admitThreshold));
-    }
-  };
-
-  const handlePreferredInputChange = (raw: string) => {
-    setPreferredInput(raw);
-    if (raw.trim() === "") return;
-    const parsed = Number(raw);
-    if (Number.isFinite(parsed) && parsed >= MIN_CONFIGURABLE_SCORE && parsed <= MAX_PREFERRED_SCORE) {
-      commitThresholds(admitThreshold, parsed, "preferred");
-    }
-  };
-
-  const handlePreferredInputBlur = () => {
-    const parsed = Number(preferredInput);
-    if (Number.isFinite(parsed)) {
-      commitThresholds(admitThreshold, parsed, "preferred");
-    } else {
-      setPreferredInput(String(preferredThreshold));
-    }
-  };
+  // Always preview against the committed pair: a partial edit must not move the other limit permanently.
+  const admitInput = useNumberDraft({
+    value: admitThreshold,
+    min: MIN_CONFIGURABLE_SCORE,
+    max: MAX_ADMIT_SCORE,
+    onPreview: (value, restoring) =>
+      setTypedThresholds(restoring ? null : normalizeThresholdPair(value, committedPreferred, "admit")),
+    onCommit: (value) => commitThresholds(value, committedPreferred, "admit"),
+  });
+  const preferredInput = useNumberDraft({
+    value: preferredThreshold,
+    min: MIN_CONFIGURABLE_SCORE,
+    max: MAX_PREFERRED_SCORE,
+    onPreview: (value, restoring) =>
+      setTypedThresholds(restoring ? null : normalizeThresholdPair(committedAdmit, value, "preferred")),
+    onCommit: (value) => commitThresholds(committedAdmit, value, "preferred"),
+  });
 
   const scoreFromClientX = (clientX: number): number => {
     const rect =
@@ -424,7 +393,7 @@ export function LyricDiagnosticsPage() {
     sliderRectRef.current = dualSliderRef.current?.getBoundingClientRect() ?? null;
     const target = event.target as HTMLElement | null;
     const clickedScore = scoreFromClientX(event.clientX);
-    let chosen: "admit" | "preferred";
+    let chosen: ScoreThumb;
     if (target?.closest('[data-thumb="admit"]')) {
       chosen = "admit";
     } else if (target?.closest('[data-thumb="preferred"]')) {
@@ -439,6 +408,8 @@ export function LyricDiagnosticsPage() {
       }
     }
     activeThumbRef.current = chosen;
+    setKeyboardThumb(null);
+    setHoveredThumb(null);
     setDraggingThumb(chosen);
     setLastMovedThumb(chosen);
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -488,7 +459,7 @@ export function LyricDiagnosticsPage() {
     finishDualSliderDrag(true);
   };
 
-  const handleThumbKeyDown = (kind: "admit" | "preferred", event: React.KeyboardEvent<HTMLDivElement>) => {
+  const handleThumbKeyDown = (kind: ScoreThumb, event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
       event.preventDefault();
       if (kind === "admit") commitThresholds(admitThreshold - 1, preferredThreshold, "admit");
@@ -515,7 +486,7 @@ export function LyricDiagnosticsPage() {
     t("UI_CurrentTrack")
   );
 
-  let statusMessage = t("UI_NoSearchYetClickFindLyricsToSeeMatches");
+  let statusMessage = t("UI_LyricMatchIdle");
   if (status === "running") {
     statusMessage = formatText("UI_SearchingForLyricsFor", searchingTitle);
   } else if (status === "success") {
@@ -536,32 +507,23 @@ export function LyricDiagnosticsPage() {
     statusMessage = diagString(apply.message, t("UI_FailedToApplyCurrentLyrics"));
   }
 
-  const effectiveStatusState =
-    apply?.status === "running"
-      ? "running"
-      : apply?.status === "error"
-        ? "error"
-        : apply?.status === "success"
-          ? "success"
-          : status;
-
   const isBusy = status === "running" || apply?.status === "running";
   const showReport = Boolean(report && status === "success");
   const providers = Array.isArray(report?.providers) ? report.providers : [];
-  const variants = Array.isArray(report?.searchVariants) ? report.searchVariants : [];
   const capturedAt = showReport ? formatDiagTimestamp(report?.capturedAtUtc) : "";
   const { admit: reportAdmitThreshold, preferred: reportPreferredThreshold } = normalizeThresholdPair(
-    report?.minimumAcceptedMatchScore ?? admitThreshold,
-    report?.immediateAcceptanceScore ?? preferredThreshold,
+    report?.minimumAcceptedMatchScore ?? committedAdmit,
+    report?.immediateAcceptanceScore ?? committedPreferred,
     "admit"
   );
   const thresholdChangedSinceReport =
     showReport &&
-    (reportAdmitThreshold !== admitThreshold || reportPreferredThreshold !== preferredThreshold);
+    (reportAdmitThreshold !== committedAdmit || reportPreferredThreshold !== committedPreferred);
   const admitPct = scoreToPercent(admitThreshold);
   const preferredPct = scoreToPercent(preferredThreshold);
   const crossScriptCap = preferredThreshold - 1;
-  const thumbsClose = Math.abs(preferredThreshold - admitThreshold) <= 5;
+  const equal = admitThreshold === preferredThreshold;
+  const feedbackState = apply?.status ?? (thresholdChangedSinceReport ? "stale" : status);
   const isDefaultThresholds =
     admitThreshold === DEFAULT_ADMIT_SCORE && preferredThreshold === DEFAULT_PREFERRED_SCORE;
 
@@ -573,382 +535,27 @@ export function LyricDiagnosticsPage() {
         : t("UI_TrackTypeUnknown");
   const preferredProvider = diagString(report?.preferredProvider, "");
 
+  const [help, setHelp] = useState(false);
+  const [details, setDetails] = useState(false);
+  const thresholdRef = useRef<HTMLDivElement>(null);
+  const selected = report?.selection;
+  const total = providers.reduce((n, provider) => n + (provider.candidates?.length ?? 0), 0);
+
+  function editThresholds() {
+    thresholdRef.current?.focus({ preventScroll: true });
+    thresholdRef.current?.scrollIntoView({ block: "center" });
+  }
+
   return (
-    <div className="flex flex-col gap-4">
-      {/* Run Card */}
+    <div className="match-page flex flex-col gap-4">
       <Card>
-        <CardHeader divided layout="row" className="items-center">
-          <div className="min-w-0">
-            <CardTitle>{t("UI_LyricMatchThresholdTitle")}</CardTitle>
-            <CardDescription className="mt-1">
-              {t("UI_LyricMatchThresholdDesc")}
-            </CardDescription>
+        <CardHeader divided layout="row" className="match-head">
+          <div>
+            <CardTitle>{t("UI_MatchSearchTitle")}</CardTitle>
+            <CardDescription className="mt-1">{t("UI_MatchSearchIntro")}</CardDescription>
           </div>
-          <Button
-            id="runLyricDiagnosticsButton"
-            type="button"
-            disabled={isBusy}
-            aria-busy={isBusy}
-            className="min-h-[34px] min-w-[104px] shrink-0 rounded-[var(--radius-sm)] text-[12px] font-semibold"
-            onClick={handleSearch}
-          >
-            {status === "running" ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            <span>
-              {status === "running"
-                ? t("UI_Searching")
-                : status === "idle"
-                  ? t("UI_FindLyrics")
-                  : t("UI_SearchAgain")}
-            </span>
-          </Button>
-        </CardHeader>
-
-        <CardContent className="p-0">
-          {/* Global match score thresholds (Plan 1: 3-segment dual-thumb slider + presets + dual inputs) */}
-          <div className="grid gap-3.5 border-b border-border px-[18px] py-3.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <div
-                role="group"
-                aria-label={t("UI_LyricMatchPresetsLabel")}
-                className="inline-flex items-center gap-0.5 rounded-[var(--radius-sm)] border border-border bg-seg-track p-0.5"
-              >
-                {THRESHOLD_PRESETS.map((preset) => {
-                  const active =
-                    admitThreshold === preset.admit && preferredThreshold === preset.preferred;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      data-threshold-preset={preset.id}
-                      aria-pressed={active}
-                      onClick={() => commitThresholds(preset.admit, preset.preferred, "admit")}
-                      className={cn(
-                        "rounded-[calc(var(--radius-sm)-2px)] border px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                        active
-                          ? "border-input bg-seg-active font-semibold text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
-                          : "border-transparent text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      <span>{t(preset.labelKey)}</span>{" "}
-                      <span className="tabular-nums opacity-75">
-                        {preset.admit}/{preset.preferred}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <Button
-                id="resetLyricMatchScoreThresholdButton"
-                type="button"
-                variant="ghost"
-                size="compact"
-                disabled={isDefaultThresholds}
-                onClick={() =>
-                  commitThresholds(DEFAULT_ADMIT_SCORE, DEFAULT_PREFERRED_SCORE, "admit")
-                }
-                className="px-2 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
-              >
-                {t("UI_LyricMatchThresholdReset")}
-              </Button>
-            </div>
-
-            {/* Dual-thumb 3-segment slider */}
-            <div className="px-1 pt-5">
-              <div
-                ref={dualSliderRef}
-                id="lyricMatchScoreDualSlider"
-                aria-label={t("UI_LyricMatchThresholdSliderLabel")}
-                onPointerDown={handleDualSliderPointerDown}
-                onPointerMove={handleDualSliderPointerMove}
-                onPointerUp={handleDualSliderPointerUp}
-                onPointerCancel={handleDualSliderPointerCancel}
-                onLostPointerCapture={handleDualSliderPointerUp}
-                className={cn(
-                  "relative flex h-7 touch-none items-center select-none",
-                  draggingThumb ? "cursor-grabbing" : "cursor-pointer"
-                )}
-              >
-                <div className="relative h-2 w-full overflow-hidden rounded-full border border-border bg-secondary">
-                  <div
-                    className="absolute inset-y-0 left-0"
-                    style={{
-                      width: `${admitPct}%`,
-                      background: "color-mix(in oklch, var(--destructive) 18%, var(--secondary))",
-                    }}
-                  />
-                  <div
-                    className="absolute inset-y-0"
-                    style={{
-                      left: `${admitPct}%`,
-                      width: `${Math.max(0, preferredPct - admitPct)}%`,
-                      background: "color-mix(in oklch, var(--success) 55%, var(--secondary))",
-                    }}
-                  />
-                  <div
-                    className="absolute inset-y-0"
-                    style={{
-                      left: `${preferredPct}%`,
-                      width: `${Math.max(0, 100 - preferredPct)}%`,
-                      background: "var(--primary)",
-                    }}
-                  />
-                </div>
-
-                <div
-                  ref={admitThumbRef}
-                  data-thumb="admit"
-                  role="slider"
-                  tabIndex={0}
-                  aria-label={t("UI_LyricMatchAdmitTitle")}
-                  aria-valuemin={MIN_CONFIGURABLE_SCORE}
-                  aria-valuemax={MAX_ADMIT_SCORE}
-                  aria-valuenow={admitThreshold}
-                  onKeyDown={(event) => handleThumbKeyDown("admit", event)}
-                  style={{
-                    left: `${admitPct}%`,
-                    zIndex:
-                      lastMovedThumb === "admit" ||
-                      (admitThreshold === preferredThreshold && admitThreshold > 65)
-                        ? 3
-                        : 2,
-                  }}
-                  className={cn(
-                    "absolute top-1/2 -ml-[9px] size-[18px] -translate-y-1/2 rounded-full border-2 border-background bg-success shadow-[0_1px_4px_rgba(0,0,0,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                    draggingThumb === "admit"
-                      ? "scale-105 cursor-grabbing transition-none"
-                      : draggingThumb
-                        ? "cursor-grabbing transition-none"
-                        : "cursor-grab transition-transform duration-150 hover:scale-110"
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    style={{ transform: thumbsClose ? "translateX(-82%)" : "translateX(-50%)" }}
-                    className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 rounded border border-border bg-card px-1.5 py-0.5 text-[11px] font-semibold tabular-nums whitespace-nowrap text-foreground"
-                  >
-                    {admitThreshold}
-                  </span>
-                </div>
-
-                <div
-                  ref={preferredThumbRef}
-                  data-thumb="preferred"
-                  role="slider"
-                  tabIndex={0}
-                  aria-label={t("UI_LyricMatchPreferredTitle")}
-                  aria-valuemin={MIN_CONFIGURABLE_SCORE}
-                  aria-valuemax={MAX_PREFERRED_SCORE}
-                  aria-valuenow={preferredThreshold}
-                  onKeyDown={(event) => handleThumbKeyDown("preferred", event)}
-                  style={{
-                    left: `${preferredPct}%`,
-                    zIndex:
-                      lastMovedThumb === "preferred" ||
-                      (admitThreshold === preferredThreshold && admitThreshold <= 65)
-                        ? 3
-                        : 2,
-                  }}
-                  className={cn(
-                    "absolute top-1/2 -ml-[9px] size-[18px] -translate-y-1/2 rounded-full border-2 border-background bg-primary shadow-[0_1px_4px_rgba(0,0,0,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                    draggingThumb === "preferred"
-                      ? "scale-105 cursor-grabbing transition-none"
-                      : draggingThumb
-                        ? "cursor-grabbing transition-none"
-                        : "cursor-grab transition-transform duration-150 hover:scale-110"
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    style={{ transform: thumbsClose ? "translateX(-18%)" : "translateX(-50%)" }}
-                    className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 rounded border border-border bg-card px-1.5 py-0.5 text-[11px] font-semibold tabular-nums whitespace-nowrap text-foreground"
-                  >
-                    {preferredThreshold}
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-1 flex justify-between text-[10px] tabular-nums text-subtle">
-                {SCALE_TICKS.map((tick) => (
-                  <span key={tick}>{tick}</span>
-                ))}
-              </div>
-            </div>
-
-            {/* Live zone legend */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-[var(--radius-sm)] border border-border bg-background px-3 py-2 ui-status tabular-nums text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className="inline-block size-2 rounded-full"
-                  style={{
-                    background: "color-mix(in oklch, var(--destructive) 65%, var(--secondary))",
-                  }}
-                />
-                {t("UI_LyricMatchZoneReject")}{" "}
-                <strong className="font-semibold text-foreground">&lt; {admitThreshold}</strong>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className="inline-block size-2 rounded-full bg-success" />
-                {t("UI_LyricMatchZoneAdmit")}{" "}
-                <strong className="font-semibold text-foreground">
-                  {admitThreshold < preferredThreshold
-                    ? `${admitThreshold}–${preferredThreshold - 1}`
-                    : t("UI_LyricMatchZoneNone")}
-                </strong>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className="inline-block size-2 rounded-full bg-primary" />
-                {t("UI_LyricMatchZonePreferred")}{" "}
-                <strong className="font-semibold text-foreground">≥ {preferredThreshold}</strong>
-              </span>
-              <span className="ui-caption inline-flex items-center gap-1.5">
-                {formatText("UI_LyricMatchCrossScriptCap", crossScriptCap)}
-              </span>
-            </div>
-
-            {/* Dual numeric inputs */}
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-              <div className="flex items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-border bg-background px-3 py-2">
-                <div className="grid min-w-0 gap-0.5">
-                  <div className="flex items-center gap-1.5">
-                    <span aria-hidden="true" className="inline-block size-2 rounded-full bg-success" />
-                    <label
-                      htmlFor="lyricMatchScoreThresholdInput"
-                      className="text-[12px] font-semibold text-foreground"
-                    >
-                      {t("UI_LyricMatchAdmitTitle")}
-                    </label>
-                  </div>
-                  <small className="ui-caption text-muted-foreground">
-                    {t("UI_LyricMatchAdmitDesc")}
-                  </small>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <Input
-                    id="lyricMatchScoreThresholdInput"
-                    type="number"
-                    min={MIN_CONFIGURABLE_SCORE}
-                    max={MAX_ADMIT_SCORE}
-                    step={1}
-                    aria-label={t("UI_LyricMatchThresholdInputLabel")}
-                    value={admitInput}
-                    onChange={(event) => handleAdmitInputChange(event.target.value)}
-                    onBlur={handleAdmitInputBlur}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        handleAdmitInputBlur();
-                      }
-                    }}
-                    className="h-8 w-[64px] px-2 text-center text-[12px] font-semibold tabular-nums"
-                  />
-                  <span className="text-[11px] text-muted-foreground">{t("UI_Points")}</span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-border bg-background px-3 py-2">
-                <div className="grid min-w-0 gap-0.5">
-                  <div className="flex items-center gap-1.5">
-                    <span aria-hidden="true" className="inline-block size-2 rounded-full bg-primary" />
-                    <label
-                      htmlFor="lyricMatchPreferredScoreThresholdInput"
-                      className="text-[12px] font-semibold text-foreground"
-                    >
-                      {t("UI_LyricMatchPreferredTitle")}
-                    </label>
-                  </div>
-                  <small className="ui-caption text-muted-foreground">
-                    {t("UI_LyricMatchPreferredDesc")}
-                  </small>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <Input
-                    id="lyricMatchPreferredScoreThresholdInput"
-                    type="number"
-                    min={MIN_CONFIGURABLE_SCORE}
-                    max={MAX_PREFERRED_SCORE}
-                    step={1}
-                    aria-label={t("UI_LyricMatchPreferredInputLabel")}
-                    value={preferredInput}
-                    onChange={(event) => handlePreferredInputChange(event.target.value)}
-                    onBlur={handlePreferredInputBlur}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        handlePreferredInputBlur();
-                      }
-                    }}
-                    className="h-8 w-[64px] px-2 text-center text-[12px] font-semibold tabular-nums"
-                  />
-                  <span className="text-[11px] text-muted-foreground">{t("UI_Points")}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {admitThreshold === preferredThreshold ? (
-            <div className="border-b border-border bg-secondary/40 px-[18px] py-2 ui-description text-muted-foreground">
-              {formatText("UI_LyricMatchEqualThresholdHint", admitThreshold, crossScriptCap)}
-            </div>
-          ) : null}
-
-          {thresholdChangedSinceReport ? (
-            <div className="border-b border-border bg-secondary/40 px-[18px] py-2 ui-description text-muted-foreground">
-              {formatText(
-                "UI_LyricMatchThresholdChangedHint",
-                admitThreshold,
-                preferredThreshold
-              )}
-            </div>
-          ) : null}
-
-          <div
-            role="status"
-            aria-live="polite"
-            data-state={effectiveStatusState}
-            className={cn(
-              "flex min-h-[48px] items-center gap-2 px-[18px] py-3 ui-feedback",
-              effectiveStatusState === "running" && "text-foreground",
-              effectiveStatusState === "success" && "text-success",
-              (effectiveStatusState === "empty" || effectiveStatusState === "error") &&
-                "text-destructive",
-              effectiveStatusState === "idle" && "text-muted-foreground"
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "size-[7px] shrink-0 rounded-full",
-                effectiveStatusState === "running" &&
-                  "bg-primary shadow-[0_0_0_3px_color-mix(in_oklch,var(--primary)_18%,transparent)]",
-                effectiveStatusState === "success" &&
-                  "bg-success shadow-[0_0_0_3px_color-mix(in_oklch,var(--success)_18%,transparent)]",
-                (effectiveStatusState === "empty" || effectiveStatusState === "error") &&
-                  "bg-destructive shadow-[0_0_0_3px_color-mix(in_oklch,var(--destructive)_12%,transparent)]",
-                effectiveStatusState === "idle" && "bg-subtle"
-              )}
-            />
-            <span>{statusMessage}</span>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Search Query & Current Track Panel */}
-      <Card className="animate-in fade-in-0 duration-200">
-        <CardHeader divided layout="row">
-          <div className="min-w-0">
-            <CardTitle>{t("UI_LyricMatchSearchCriteria")}</CardTitle>
-            <CardDescription className="mt-1">
-              {t("UI_LyricMatchSearchCriteriaDesc")}
-            </CardDescription>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {capturedAt ? (
-              <span className="ui-caption whitespace-nowrap text-subtle">
-                {formatText("UI_CapturedAt", capturedAt)}
-              </span>
-            ) : null}
-            {isCustomDraft ? (
+          <div className="match-head-tools">
+            {isCustomDraft && !hasTrackSwitchedWhileEditing && (
               <Button
                 id="resetLyricDiagnosticsQueryButton"
                 type="button"
@@ -961,35 +568,15 @@ export function LyricDiagnosticsPage() {
                 <RotateCcw className="size-3" />
                 <span>{t("UI_LyricMatchResetToCurrentTrack")}</span>
               </Button>
-            ) : null}
+            )}
+            <button type="button" className="match-explain" aria-expanded={help} onClick={() => setHelp(!help)}>
+              {t("UI_MatchHelp")}<ChevronRight size={13} />
+            </button>
           </div>
         </CardHeader>
-
-        <CardContent className="grid gap-3.5">
-          {hasTrackSwitchedWhileEditing ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-secondary/55 px-3 py-2 ui-feedback"
-            >
-              <span className="min-w-0 text-foreground">
-                {formatText("UI_LyricMatchTrackChangedNotice", formatTrackDisplayLabel(liveTrack))}
-              </span>
-              <Button
-                id="syncLyricDiagnosticsTrackButton"
-                type="button"
-                variant="secondary"
-                size="compact"
-                disabled={isBusy}
-                onClick={handleSyncToCurrentTrack}
-                className="border border-input bg-background px-2.5 font-semibold text-foreground hover:bg-surface-hover"
-              >
-                {t("UI_LyricMatchSyncCurrentTrack")}
-              </Button>
-            </div>
-          ) : null}
-
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="match-qbody">
+          {help && <div className="match-note-box">{t("UI_MatchHelpBody")}</div>}
+          <div className="match-query-fields">
             <div className="grid min-w-0 gap-1.5">
               <label
                 htmlFor="lyricDiagnosticsTitleInput"
@@ -1058,508 +645,573 @@ export function LyricDiagnosticsPage() {
               />
             </div>
           </div>
-
-          {isCustomDraft && liveTrack ? (
-            <p className="m-0 ui-description text-muted-foreground">
-              {formatText("UI_LyricMatchCustomQueryNotice", formatTrackDisplayLabel(liveTrack))}
-            </p>
-          ) : null}
-
           {boundTrack ? (
-            <dl className="m-0 grid grid-cols-2 gap-3 border-t border-border pt-3 lg:grid-cols-[minmax(180px,1.5fr)_minmax(100px,1fr)_minmax(120px,1fr)]">
-              <TrackMetaItem
-                label={t("UI_LyricMatchBindingTarget").replace(/[:：]\s*$/, "")}
-                value={formatTrackDisplayLabel(boundTrack)}
-              />
-              <TrackMetaItem label={t("UI_Players")} value={diagString(boundTrack.sourceApp)} />
-              <TrackMetaItem
-                label={t("UI_DurationTrackID")}
-                value={`${formatDiagDuration(boundTrack.durationSeconds ?? boundTrack.duration)} · ${diagString(boundTrack.songId)}`}
-              />
-            </dl>
-          ) : (
-            <p className="m-0 ui-description text-muted-foreground">
-              {t("UI_LyricMatchNoPlayingTrackHint")}
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Matching Results Panel */}
-      {showReport && report ? (
-        <Card className="animate-in fade-in-0 duration-200">
-          <CardHeader divided layout="row">
-            <div className="min-w-0">
-              <CardTitle>{t("UI_MatchingResults")}</CardTitle>
-              <CardDescription className="mt-1">
-                {t("UI_CandidatesAreGroupedBySourceWithMetadataIdentityScores")}
-              </CardDescription>
-            </div>
-            <span className="shrink-0 ui-caption whitespace-nowrap text-subtle">
-              {formatText("UI_LyricSources", providers.length)}
-            </span>
-          </CardHeader>
-
-          <CardContent className="p-0">
-            <div className="flex flex-wrap gap-x-3.5 gap-y-1 px-[18px] pt-2.5 ui-caption text-muted-foreground">
-              <span>{musicKind}</span>
-              <span>
-                {t("UI_PreferredSource")}
-                {lyricProviderDisplayName(preferredProvider, preferredProvider || t("UI_NotSpecified"))}
-              </span>
-              <span>
-                {formatText(
-                  "UI_LyricMatchThresholdSummary",
-                  reportAdmitThreshold,
-                  reportPreferredThreshold
-                )}
-              </span>
-            </div>
-
-            <div className="grid gap-2.5 px-[18px] py-3.5">
-              {providers.length === 0 ? (
-                <div className="grid justify-items-center gap-[5px] p-3.5 text-center text-muted-foreground">
-                  <strong className="text-[12px] text-foreground">
-                    {t("UI_NoLyricSourceResultsReceived")}
+            <div className="match-binding" data-switched={hasTrackSwitchedWhileEditing} role="status" aria-live="polite">
+              <div className="match-target">
+                <Link2 size={14} aria-hidden />
+                {hasTrackSwitchedWhileEditing ? (
+                  <strong title={formatTrackDisplayLabel(liveTrack)}>
+                    {formatText("UI_LyricMatchTrackChangedNotice", formatTrackDisplayLabel(liveTrack))}
                   </strong>
-                  <small className="ui-description">
-                    {t("UI_NoTerminalSourceStatusIsAvailableForThisRun")}
-                  </small>
-                </div>
+                ) : (
+                  <>
+                    <span className="match-target-label">{t("UI_LyricMatchBindingTarget").replace(/[:：]\s*$/, "")}</span>
+                    <strong title={formatTrackDisplayLabel(boundTrack)}>{formatTrackDisplayLabel(boundTrack)}</strong>
+                    {isCustomDraft && (
+                      <span className="sr-only">{formatText("UI_LyricMatchCustomQueryNotice", formatTrackDisplayLabel(liveTrack))}</span>
+                    )}
+                  </>
+                )}
+              </div>
+              {hasTrackSwitchedWhileEditing ? (
+                <Button
+                  id="syncLyricDiagnosticsTrackButton"
+                  type="button"
+                  variant="secondary"
+                  size="compact"
+                  disabled={isBusy}
+                  onClick={handleSyncToCurrentTrack}
+                  className="border border-input bg-background px-2.5 font-semibold text-foreground hover:bg-surface-hover"
+                >
+                  {t("UI_LyricMatchSyncCurrentTrack")}
+                </Button>
               ) : (
-                providers.map((provider, idx) => (
-                  <ProviderGroupCard
-                    key={`${rawId(provider.providerId)}-${idx}`}
-                    provider={provider}
-                    selection={report.selection}
-                    applyState={apply}
-                    onApply={applyLyricDiagnosticCandidate}
-                  />
-                ))
+                <div className="match-trackdata">
+                  <span>{boundTrack.sourceApp ? lyricProviderDisplayName(boundTrack.sourceApp) : "--"}</span>
+                  <span>{formatDiagDuration(boundTrack.durationSeconds ?? boundTrack.duration)}</span>
+                  {boundTrack.songId && <span>{formatText("UI_MatchTrackId", boundTrack.songId)}</span>}
+                </div>
               )}
             </div>
-          </CardContent>
-        </Card>
-      ) : null}
+          ) : <p className="ui-caption text-muted-foreground">{t("UI_LyricMatchNoPlayingTrackHint")}</p>}
+        </div>
+        <div className="match-search-bar">
+          <div role="status" aria-live="polite" className="match-status-line" data-state={feedbackState}>
+            <i aria-hidden />
+            <span>
+              {feedbackState !== "stale" && statusMessage}
+              {thresholdChangedSinceReport && (
+                <span className="block text-muted-foreground">{t("UI_LyricMatchResultsStale")}</span>
+              )}
+            </span>
+          </div>
+          <Button
+            id="runLyricDiagnosticsButton"
+            type="button"
+            disabled={isBusy}
+            aria-busy={isBusy}
+            className="match-find-btn"
+            onClick={handleSearch}
+          >
+            {status === "running" ? <Loader2 className="size-3.5 animate-spin" /> : <Search size={14} aria-hidden />}
+            <span>
+              {status === "running"
+                ? t("UI_Searching")
+                : status === "idle"
+                  ? t("UI_FindLyrics")
+                  : t("UI_SearchAgain")}
+            </span>
+          </Button>
+        </div>
+      </Card>
 
-      {/* Search Variants Panel */}
-      {showReport && variants.length > 0 ? (
-        <Card className="animate-in fade-in-0 duration-200">
-          <CardHeader divided>
-            <CardTitle>{t("UI_SearchVariants")}</CardTitle>
-            <CardDescription>
-              {t("UI_SearchCriteriaAreRelaxedInOrderIfStrictIdentity")}
-            </CardDescription>
+      {showReport && report && (
+        <Card>
+          <CardHeader divided layout="row" className="match-head">
+            <div>
+              <CardTitle>{t("UI_MatchingResults")}</CardTitle>
+              <CardDescription className="match-summary mt-1">
+                <span>{formatText("UI_LyricSources", providers.length)} · {formatText("UI_MatchCandidateCount", total)}</span>
+                {selected && (
+                  <span>{[
+                    formatText("UI_MatchRecommendedSource", lyricProviderDisplayName(selected.providerId)),
+                    timingText(selected.timingKind),
+                    selected.lineCount != null && formatText("UI_MatchTimingLines", selected.lineCount),
+                  ].filter(Boolean).join(" · ")}</span>
+                )}
+              </CardDescription>
+            </div>
+            <button type="button" className="match-explain" aria-expanded={details} onClick={() => setDetails(!details)}>
+              {t("UI_MatchDetails")}<ChevronRight size={13} />
+            </button>
           </CardHeader>
-
-          <CardContent className="grid gap-[7px] px-[18px] pt-3 pb-3.5">
-            {variants.map((variant, idx) => {
-              const reasons = Array.isArray(variant.relaxationReasons)
-                ? variant.relaxationReasons.filter(Boolean)
-                : [];
-              return (
-                <div
-                  key={idx}
-                  className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-[var(--radius-sm)] border border-border bg-background px-2.5 py-2"
-                >
-                  <span className="grid size-[22px] place-items-center rounded-full bg-secondary ui-caption tabular-nums text-muted-foreground">
-                    {idx + 1}
-                  </span>
-                  <div className="grid min-w-0 gap-0.5">
-                    <strong className="truncate text-[11px] font-semibold">
-                      {diagString(variant.title, t("UI_UnknownQuery"))}
-                    </strong>
-                    <small className="truncate ui-caption text-muted-foreground">
-                      {diagArtists(variant.artists, t("UI_UnknownArtist"))} ·{" "}
-                      {diagString(variant.album)} ·{" "}
-                      {formatDiagDuration(variant.durationSeconds ?? variant.duration)}
-                    </small>
-                  </div>
-                  <span className="text-right ui-caption text-muted-foreground">
-                    {reasons.length > 0 ? reasons.join("、") : t("UI_StrictMatch")}
-                  </span>
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {/* Final Selection Panel */}
-      {showReport && report ? (
-        <Card className="animate-in fade-in-0 duration-200">
-          <CardHeader divided>
-            <CardTitle>{t("UI_FinalResult")}</CardTitle>
-            <CardDescription>{t("UI_LyricsSelectedByThisRunAnEmptyResultMeans")}</CardDescription>
-          </CardHeader>
-
-          <CardContent>
-            {!report.selection ? (
-              <div className="grid justify-items-center gap-[5px] p-3.5 text-center text-muted-foreground">
-                <strong className="text-[12px] text-foreground">
-                  {t("UI_NoUsableLyricsFound")}
-                </strong>
-                <small className="ui-description">
-                  {diagString(report.error, t("UI_NoCandidatePassedAllChecks"))}
-                </small>
+          {details && (
+            <section className="match-details-drawer" aria-label={t("UI_MatchDetails")}>
+              <div className="match-details-meta">
+                <strong>{formatText("UI_LyricMatchThresholdSummary", reportAdmitThreshold, reportPreferredThreshold)}</strong>
+                <span>{t("UI_PreferredSource")}{preferredProvider ? lyricProviderDisplayName(preferredProvider) : t("UI_NotSpecified")}</span>
+                <span>{musicKind}</span>
+                {capturedAt && <span>{formatText("UI_CapturedAt", capturedAt)}</span>}
+                <button type="button" className="jump" onClick={editThresholds}>
+                  {t("UI_MatchAdjust")}<ChevronDown size={12} />
+                </button>
               </div>
-            ) : (
-              <div className="grid gap-2.5 rounded-[var(--radius-sm)] border border-success/45 bg-success/[0.07] p-[13px]">
-                <div className="flex flex-wrap items-center gap-2">
-                  <strong className="text-[13px] font-semibold">
-                    {lyricProviderDisplayName(
-                      report.selection.providerId, diagString(report.selection.providerId, t("UI_UnknownSource"))
-                    )}
-                  </strong>
-                  <span
+              <MatchDetails report={report} providers={providers} admit={reportAdmitThreshold} />
+            </section>
+          )}
+          {providers.map((provider, idx) => (
+            <ProviderGroupCard
+              key={rawId(provider.providerId) + "-" + idx}
+              provider={provider}
+              diagnostics={lyricDiagnostics}
+              onApply={applyLyricDiagnosticCandidate}
+            />
+          ))}
+          {!providers.length && <p className="match-empty-source">{t("UI_NoLyricSourceResultsReceived")}</p>}
+        </Card>
+      )}
+
+      <Card ref={thresholdRef} tabIndex={-1} className="@container tabular-nums">
+        <CardHeader divided layout="row" className="flex-wrap items-center gap-x-[22px] gap-y-3">
+          <div className="min-w-0">
+            <CardTitle>{t("UI_LyricMatchThresholdTitle")}</CardTitle>
+            <CardDescription className="mt-1">{t("UI_LyricMatchThresholdIntro")}</CardDescription>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 @max-[650px]:w-full @max-[650px]:justify-between @max-[400px]:gap-1">
+            <div
+              role="group"
+              aria-label={t("UI_LyricMatchPresetsLabel")}
+              className="inline-flex flex-wrap items-center gap-0.5 rounded-[var(--radius-sm)] border border-border bg-seg-track p-0.5"
+            >
+              {THRESHOLD_PRESETS.map((preset) => {
+                const active =
+                  admitThreshold === preset.admit && preferredThreshold === preset.preferred;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    data-threshold-preset={preset.id}
+                    aria-pressed={active}
+                    onClick={() => commitThresholds(preset.admit, preset.preferred, "admit")}
                     className={cn(
-                      "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[11px] font-medium",
-                      diagBadgeStyle("selected")
+                      "rounded-[calc(var(--radius-sm)-2px)] min-h-[26px] border px-2.5 py-[3px] @max-[400px]:px-1.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      active
+                        ? "border-input bg-seg-active font-semibold text-foreground"
+                        : "border-transparent text-muted-foreground hover:text-foreground"
                     )}
                   >
-                    {t("UI_Selected")}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-x-3.5 gap-y-1 ui-caption text-muted-foreground">
-                  <span>
-                    {t("UI_CandidateID")}
-                    <code className="font-mono text-[10px] font-normal">
-                      {diagString(report.selection.candidateId)}
-                    </code>
-                  </span>
-                  <span>
-                    {t("UI_Acquisition")}
-                    {diagString(report.selection.acquisition)}
-                  </span>
-                  <span>
-                    {t("UI_Format")}
-                    {diagString(report.selection.format)}
-                  </span>
-                  <span>
-                    {t("UI_Timing")}
-                    {diagString(report.selection.timingKind)} /{" "}
-                    {diagString(report.selection.timingProvenance)}
-                  </span>
-                  <span>
-                    {t("UI_LyricLines_13")}
-                    {diagString(report.selection.lineCount, "0")}
-                  </span>
-                </div>
-                {report.selection.diagnostics &&
-                Object.keys(report.selection.diagnostics).length > 0 ? (
-                  <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-[10px] text-muted-foreground">
-                    {Object.entries(report.selection.diagnostics)
-                      .filter(([k, v]) => k && v !== null && v !== undefined)
-                      .map(([k, v]) => (
-                        <span key={k}>
-                          {k}：
-                          <code className="font-mono text-[10px]">{String(v)}</code>
-                        </span>
-                      ))}
-                  </div>
-                ) : null}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      ) : null}
-    </div>
-  );
-}
+                    <span>{t(preset.labelKey)}</span>{" "}
+                    <span className="tabular-nums opacity-75">
+                      {preset.admit}/{preset.preferred}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <Button
+              id="resetLyricMatchScoreThresholdButton"
+              type="button"
+              variant="ghost"
+              size="compact"
+              disabled={isDefaultThresholds}
+              onClick={() =>
+                commitThresholds(DEFAULT_ADMIT_SCORE, DEFAULT_PREFERRED_SCORE, "admit")
+              }
+              title={formatText("UI_LyricMatchThresholdSummary", DEFAULT_ADMIT_SCORE, DEFAULT_PREFERRED_SCORE)}
+              className="gap-[5px] px-2 text-[11px] font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+            >
+              <RotateCcw className="size-[13px]" aria-hidden="true" />
+              {t("UI_LyricMatchThresholdReset")}
+            </Button>
+          </div>
+        </CardHeader>
 
-function TrackMetaItem({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="grid min-w-0 content-start gap-1">
-      <dt className="ui-status text-muted-foreground">{label}</dt>
-      <dd className="m-0 min-w-0 truncate text-[12px] font-semibold" title={value}>
-        {value}
-      </dd>
-    </div>
-  );
-}
-
-function ProviderGroupCard({
-  provider,
-  selection,
-  applyState,
-  onApply,
-}: {
-  provider: LyricDiagnosticProvider;
-  selection: LyricDiagnosticSelection | null | undefined;
-  applyState: ReturnType<typeof useSettings>["lyricDiagnostics"]["apply"];
-  onApply: (providerId: string, candidateId: string, mode: "current" | "remember") => void;
-}) {
-  const [open, setOpen] = useState(true);
-  const providerIdentifier = rawId(provider.providerId);
-  const providerLabel = lyricProviderDisplayName(providerIdentifier, diagString(providerIdentifier, t("UI_UnknownSource")));
-  const candidates = Array.isArray(provider.candidates) ? provider.candidates : [];
-  const detail = diagString(provider.detail, "");
-  const stateKind =
-    provider.state === "Succeeded"
-      ? "success"
-      : ["Failed", "TimedOut", "InvalidContent", "IdentityRejected"].includes(provider.state ?? "")
-        ? "error"
-        : "unknown";
-
-  return (
-    <Collapsible
-      open={open}
-      onOpenChange={setOpen}
-      className="min-w-0 overflow-hidden rounded-[var(--radius-sm)] border border-border bg-background"
-    >
-      <CollapsibleTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            "flex w-full min-w-0 items-center justify-between gap-3 px-3 py-[11px] text-left transition-colors hover:bg-accent outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-            open && "border-b border-border"
-          )}
-        >
-          <div className="grid min-w-0 gap-[3px]">
-            <div className="flex min-w-0 flex-wrap items-center gap-[7px]">
-              <strong className="text-[12px] font-semibold">{providerLabel}</strong>
-              <span
+        <CardContent className="p-0">
+          <div className="grid gap-3.5 px-[18px] pt-[23px] pb-[17px] @max-[400px]:px-3.5 @max-[400px]:pb-[15px]">
+            <div className="relative mx-2.5">
+              <div
+                ref={dualSliderRef}
+                id="lyricMatchScoreDualSlider"
+                role="group"
+                aria-label={t("UI_LyricMatchThresholdSliderLabel")}
+                onPointerDown={handleDualSliderPointerDown}
+                onPointerMove={handleDualSliderPointerMove}
+                onPointerUp={handleDualSliderPointerUp}
+                onPointerCancel={handleDualSliderPointerCancel}
+                onLostPointerCapture={handleDualSliderPointerUp}
                 className={cn(
-                  "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[11px] font-medium",
-                  diagBadgeStyle(stateKind)
+                  "relative flex h-7 touch-none items-center select-none",
+                  draggingThumb ? "cursor-grabbing" : "cursor-pointer"
                 )}
               >
-                {providerStateLabel(provider.state)}
-              </span>
-              {provider.selected ? (
-                <span
-                  className={cn(
-                    "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[11px] font-medium",
-                    diagBadgeStyle("selected")
-                  )}
-                >
-                  {t("UI_FinalSelection")}
-                </span>
-              ) : null}
-            </div>
-            {detail ? (
-              <span className="truncate ui-caption text-muted-foreground" title={detail}>
-                {detail}
-              </span>
-            ) : null}
-          </div>
+                <div className="relative h-2 w-full overflow-hidden rounded-full border border-border bg-secondary">
+                  <div
+                    className="absolute inset-y-0 left-0"
+                    style={{
+                      width: `${admitPct}%`,
+                      background: "color-mix(in oklch, var(--destructive) 18%, var(--secondary))",
+                    }}
+                  />
+                  <div
+                    className="absolute inset-y-0"
+                    style={{
+                      left: `${admitPct}%`,
+                      width: `${Math.max(0, preferredPct - admitPct)}%`,
+                      background: "color-mix(in oklch, var(--success) 55%, var(--secondary))",
+                    }}
+                  />
+                  <div
+                    className="absolute inset-y-0"
+                    style={{
+                      left: `${preferredPct}%`,
+                      width: `${Math.max(0, 100 - preferredPct)}%`,
+                      background: "var(--primary)",
+                    }}
+                  />
+                </div>
 
-          <span className="inline-flex shrink-0 items-center gap-1.5 ui-caption tabular-nums whitespace-nowrap text-muted-foreground">
-            <span>
-              {candidates.length} {t("UI_Candidates")}
-            </span>
-            <ChevronRight
-              className={cn("size-3.5 transition-transform duration-150", open && "rotate-90")}
-            />
+                {(["admit", "preferred"] as const).map((kind) => {
+                  const isAdmit = kind === "admit";
+                  const focused = keyboardThumb === kind || (equal && keyboardThumb !== null);
+                  const highlighted = draggingThumb ?? hoveredThumb;
+                  return (
+                    <div
+                      key={kind}
+                      ref={isAdmit ? admitThumbRef : preferredThumbRef}
+                      data-thumb={kind}
+                      role="slider"
+                      tabIndex={0}
+                      aria-label={t(isAdmit ? "UI_LyricMatchAdmitTitle" : "UI_LyricMatchPreferredTitle")}
+                      aria-valuemin={MIN_CONFIGURABLE_SCORE}
+                      aria-valuemax={isAdmit ? MAX_ADMIT_SCORE : MAX_PREFERRED_SCORE}
+                      aria-valuenow={isAdmit ? admitThreshold : preferredThreshold}
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === "mouse" && !event.buttons) setHoveredThumb(kind);
+                      }}
+                      onPointerLeave={() => setHoveredThumb(null)}
+                      onFocus={() => {
+                        if (!activeThumbRef.current) setKeyboardThumb(kind);
+                      }}
+                      onBlur={() => setKeyboardThumb(null)}
+                      onKeyDown={(event) => {
+                        if (activeThumbRef.current) return;
+                        setKeyboardThumb(kind);
+                        handleThumbKeyDown(kind, event);
+                      }}
+                      style={{ left: `${isAdmit ? admitPct : preferredPct}%` }}
+                      className={cn(
+                        "absolute top-1/2 -ml-[9px] size-[18px] -translate-y-1/2 rounded-full border-2 border-card shadow-[0_1px_2px_#0002]",
+                        isAdmit ? "bg-success" : "bg-primary",
+                        (readoutThumb ?? lastMovedThumb) === kind ? "z-30" : "z-20",
+                        draggingThumb ? "cursor-grabbing" : "cursor-grab transition-transform duration-150",
+                        (equal ? highlighted !== null : highlighted === kind) && "scale-110",
+                        // At equal scores each half remains independently draggable.
+                        equal && (isAdmit
+                          ? "[clip-path:inset(-8px_50%_-8px_-8px)]"
+                          : "[clip-path:inset(-8px_-8px_-8px_50%)]"),
+                        focused
+                          ? "outline-2 outline-offset-2 outline-ring"
+                          : "outline-none"
+                      )}
+                    />
+                  );
+                })}
+              </div>
+              {readoutThumb && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-[17px] z-40 -translate-x-1/2 text-[11px] font-semibold whitespace-nowrap"
+                  style={{ left: `clamp(32px, ${readoutThumb === "admit" ? admitPct : preferredPct}%, 100% - 32px)` }}
+                >
+                  {equal
+                    ? formatText("UI_LyricMatchEqualReadout", admitThreshold)
+                    : readoutThumb === "admit"
+                      ? formatText("UI_LyricMatchAdmitReadout", admitThreshold)
+                      : formatText("UI_LyricMatchPreferredReadout", preferredThreshold)}
+                </span>
+              )}
+              <div aria-hidden="true" className="relative mt-px h-4 text-[10px] text-subtle">
+                {SCALE_TICKS.map((tick) => (
+                  <span key={tick} className="absolute -translate-x-1/2" style={{ left: `${scoreToPercent(tick)}%` }}>
+                    {tick}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Live zone legend */}
+            <div className={cn(thresholdSurface, "flex flex-wrap items-center gap-x-4 gap-y-1.5 ui-status tabular-nums text-muted-foreground")}>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-block size-2 rounded-full"
+                  style={{
+                    background: "color-mix(in oklch, var(--destructive) 65%, var(--secondary))",
+                  }}
+                />
+                {t("UI_LyricMatchZoneReject")}{" "}
+                <strong className="font-semibold text-foreground">&lt; {admitThreshold}</strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="inline-block size-2 rounded-full bg-success" />
+                {t("UI_LyricMatchZoneAdmit")}{" "}
+                <strong className="font-semibold text-foreground">
+                  {admitThreshold < preferredThreshold
+                    ? `${admitThreshold}–${preferredThreshold - 1}`
+                    : t("UI_LyricMatchZoneNone")}
+                </strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="inline-block size-2 rounded-full bg-primary" />
+                {t("UI_LyricMatchZonePreferred")}{" "}
+                <strong className="font-semibold text-foreground">≥ {preferredThreshold}</strong>
+              </span>
+              <span className="ui-caption inline-flex items-center gap-1.5">
+                {formatText("UI_LyricMatchCrossScriptCap", crossScriptCap)}
+              </span>
+            </div>
+
+            {/* Dual numeric inputs */}
+            <div className="grid grid-cols-1 gap-2.5 @min-[650px]:grid-cols-2">
+              <div className={cn(thresholdSurface, "flex items-center justify-between gap-3")}>
+                <div className="grid min-w-0 gap-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span aria-hidden="true" className="inline-block size-2 rounded-full bg-success" />
+                    <label
+                      htmlFor="lyricMatchScoreThresholdInput"
+                      className="text-[12px] font-semibold text-foreground"
+                    >
+                      {t("UI_LyricMatchAdmitTitle")}
+                    </label>
+                  </div>
+                  <small className="ui-caption text-muted-foreground">
+                    {t("UI_LyricMatchAdmitDesc")}
+                  </small>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Input
+                    id="lyricMatchScoreThresholdInput"
+                    type="number"
+                    min={MIN_CONFIGURABLE_SCORE}
+                    max={MAX_ADMIT_SCORE}
+                    step={1}
+                    aria-label={t("UI_LyricMatchThresholdInputLabel")}
+                    {...admitInput}
+                    className="h-8 w-[64px] px-2 shadow-none text-center text-[12px] font-semibold tabular-nums"
+                  />
+                  <span className="text-[11px] text-muted-foreground">{t("UI_Points")}</span>
+                </div>
+              </div>
+
+              <div className={cn(thresholdSurface, "flex items-center justify-between gap-3")}>
+                <div className="grid min-w-0 gap-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span aria-hidden="true" className="inline-block size-2 rounded-full bg-primary" />
+                    <label
+                      htmlFor="lyricMatchPreferredScoreThresholdInput"
+                      className="text-[12px] font-semibold text-foreground"
+                    >
+                      {t("UI_LyricMatchPreferredTitle")}
+                    </label>
+                  </div>
+                  <small className="ui-caption text-muted-foreground">
+                    {t("UI_LyricMatchPreferredDesc")}
+                  </small>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Input
+                    id="lyricMatchPreferredScoreThresholdInput"
+                    type="number"
+                    min={MIN_CONFIGURABLE_SCORE}
+                    max={MAX_PREFERRED_SCORE}
+                    step={1}
+                    aria-label={t("UI_LyricMatchPreferredInputLabel")}
+                    {...preferredInput}
+                    className="h-8 w-[64px] px-2 shadow-none text-center text-[12px] font-semibold tabular-nums"
+                  />
+                  <span className="text-[11px] text-muted-foreground">{t("UI_Points")}</span>
+                </div>
+              </div>
+            </div>
+            {equal && (
+              <p role="note" className="ui-caption text-muted-foreground">
+                {formatText("UI_LyricMatchEqualNotice", admitThreshold)}
+              </p>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function timingText(value?: string) {
+  switch (value) {
+    case "WordTimed":
+    case "CharacterTimed":
+    case "Word":
+      return t("UI_MonitorWord");
+    case "LineTimed":
+    case "Line":
+      return t("UI_MonitorLine");
+    default:
+      return diagString(value, "");
+  }
+}
+
+function verdict(candidate: LyricDiagnosticCandidate) {
+  if (candidate.isAdmitted) {
+    return t(candidate.isHighConfidence ? "UI_HighConfidence" : "UI_LyricMatchZoneAdmit");
+  }
+  return t(candidate.rejectionReasons?.includes("below-admission-threshold") ? "UI_MatchBelow" : "UI_MatchRejected");
+}
+
+function MatchDetails({ report, providers, admit }: {
+  report: LyricDiagnosticReport;
+  providers: LyricDiagnosticProvider[];
+  admit: number;
+}) {
+  const selected = report.selection;
+  const variants = Array.isArray(report.searchVariants) ? report.searchVariants : [];
+  function reason(code: string) {
+    if (code === "below-admission-threshold") return formatText("UI_MatchBelowReason", admit);
+    if (code === "identity-conflict") return t("UI_MatchConflict");
+    return code;
+  }
+  return (
+    <>
+      {selected ? (
+        <div className="match-details-kv">
+          <strong>{t("UI_MatchAutoPick")}</strong>
+          <span>{lyricProviderDisplayName(selected.providerId)} · {diagString(selected.candidateId)}</span>
+          <span>{t("UI_Acquisition")}{diagString(selected.acquisition)}</span>
+          <span>{t("UI_Format")}{diagString(selected.format)}</span>
+          <span>{t("UI_Timing")}{diagString(selected.timingKind)} / {diagString(selected.timingProvenance)}</span>
+          <span>{t("UI_LyricLines_13")}{diagString(selected.lineCount)}</span>
+          {Object.entries(selected.diagnostics ?? {}).map(([k, v]) =>
+            v != null && <span key={k}>{k} {String(v)}</span>
+          )}
+        </div>
+      ) : <p>{diagString(report.error, t("UI_NoCandidatePassedAllChecks"))}</p>}
+      {variants.length > 0 && (
+        <div className="diagnostic-section">
+          <strong>{t("UI_MatchSteps")}</strong>
+          {variants.map((v, idx) => (
+            <div className="trace" key={idx}>
+              <span>{idx + 1}. {Array.isArray(v.relaxationReasons) && v.relaxationReasons.length
+                ? v.relaxationReasons.join(", ") : t("UI_StrictMatch")}</span>
+              <span>{[v.title, diagArtists(v.artists, ""), v.album, formatDiagDuration(v.durationSeconds ?? v.duration)]
+                .filter(Boolean).join(" · ")}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {providers.some((p) => p.candidates?.length) && (
+        <div className="diagnostic-section">
+          <strong>{t("UI_MatchCandidateDetails")}</strong>
+          {providers.map((provider, i) => Array.isArray(provider.candidates) && provider.candidates.map((c, j) => (
+            <div className="trace candidate-detail" key={[provider.providerId, i, c.candidateId, j].join("-")}>
+              <span>{lyricProviderDisplayName(provider.providerId)} · {diagString(c.score)} {t("UI_Points")}</span>
+              <span>{[c.title, diagArtists(c.artists, ""), c.album].filter(Boolean).join(" · ")}</span>
+              <span>{Array.isArray(c.rejectionReasons) && c.rejectionReasons.length
+                ? c.rejectionReasons.map(reason).join(", ") : verdict(c)}</span>
+              <span className="metadata">
+                {t("UI_CandidateID")}{diagString(c.candidateId)} · {t("UI_QueryVariant")}{diagString(c.queryVariantId)}
+                {Array.isArray(c.fetchMetadataKeys) && c.fetchMetadataKeys.length > 0 &&
+                  <> · {t("UI_Metadata")}{c.fetchMetadataKeys.join(", ")}</>}
+              </span>
+            </div>
+          )))}
+        </div>
+      )}
+    </>
+  );
+}
+
+interface ResultActions {
+  diagnostics: LyricDiagnosticsState;
+  onApply: ReturnType<typeof useSettings>["applyLyricDiagnosticCandidate"];
+}
+
+function ProviderGroupCard({ provider, diagnostics, onApply }: ResultActions & { provider: LyricDiagnosticProvider }) {
+  const candidates = Array.isArray(provider.candidates) ? provider.candidates : [];
+  const [open, setOpen] = useState(candidates.length > 0);
+  const id = rawId(provider.providerId);
+  const detail = diagString(provider.detail, "");
+  return (
+    <Collapsible className="match-source" open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger asChild>
+        <button type="button" className="match-provider-head">
+          <span className="match-provider-id">
+            <ChevronRight className={open ? "rotate-90" : ""} size={14} />
+            <strong>{id ? lyricProviderDisplayName(id) : t("UI_UnknownSource")}</strong>
+            <span className="match-provider-count">{formatText("UI_MatchCandidateCount", candidates.length)}</span>
+          </span>
+          <span className="match-provider-status">
+            <i className={cn("match-dot", provider.state === "Succeeded" ? "admit" : "neutral")} />
+            {providerStateLabel(provider.state)}
           </span>
         </button>
       </CollapsibleTrigger>
-
-      <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
-        <div className="@container/results grid gap-[7px] px-3 pt-[9px] pb-3">
-          {candidates.length === 0 ? (
-            <div className="px-2.5 py-3 ui-description text-muted-foreground">
-              {t("UI_ThisSourceReturnedNoCandidates")}
-            </div>
-          ) : (
-            candidates.map((candidate, idx) => (
-              <CandidateCard
-                key={`${rawId(candidate.candidateId)}-${idx}`}
-                providerId={providerIdentifier}
-                candidate={candidate}
-                isSelected={candidateMatchesSelection(
-                  selection,
-                  providerIdentifier,
-                  rawId(candidate.candidateId)
-                )}
-                applyState={applyState}
-                onApply={onApply}
-              />
-            ))
-          )}
-        </div>
+      <CollapsibleContent>
+        {detail && <p className="match-empty-source">{detail}</p>}
+        {!candidates.length ? (
+          !detail && <p className="match-empty-source">{t("UI_ThisSourceReturnedNoCandidates")}</p>
+        ) : (
+          <div className="match-rows">
+            {candidates.map((candidate, idx) => (
+              <CandidateRow key={rawId(candidate.candidateId) + "-" + idx} providerId={id}
+                candidate={candidate} diagnostics={diagnostics} onApply={onApply} />
+            ))}
+          </div>
+        )}
       </CollapsibleContent>
     </Collapsible>
   );
 }
 
-function CandidateCard({
-  providerId,
-  candidate,
-  isSelected,
-  applyState,
-  onApply,
-}: {
-  providerId: string;
+function CandidateRow({ candidate, providerId, diagnostics, onApply }: ResultActions & {
   candidate: LyricDiagnosticCandidate;
-  isSelected: boolean;
-  applyState: ReturnType<typeof useSettings>["lyricDiagnostics"]["apply"];
-  onApply: (providerId: string, candidateId: string, mode: "current" | "remember") => void;
+  providerId: string;
 }) {
-  const candidateIdentifier = rawId(candidate.candidateId);
-  const admitted = candidate.isAdmitted === true;
-  const score = Number.isFinite(Number(candidate.score)) ? Number(candidate.score) : null;
-  const reasons = Array.isArray(candidate.rejectionReasons)
-    ? candidate.rejectionReasons.filter(Boolean)
-    : [];
-  const metadataKeys = Array.isArray(candidate.fetchMetadataKeys)
-    ? candidate.fetchMetadataKeys.filter(Boolean)
-    : [];
-
-  const getApplyBtnState = (mode: "current" | "remember") => {
-    const key = diagnosticCandidateKey(providerId, candidateIdentifier, mode);
-    const matches = applyState?.key === key;
-    const running = matches && applyState?.status === "running";
-    const busy =
-      applyState?.status === "running" &&
-      (["current", "remember"] as const).some(
-        (m) => applyState.key === diagnosticCandidateKey(providerId, candidateIdentifier, m)
-      );
-    const label =
-      mode === "remember"
-        ? running
-          ? t("UI_Remembering")
-          : matches && applyState?.status === "success"
-            ? t("UI_AppliedAndRemembered")
-            : t("UI_UseAndRemember")
-        : running
-          ? t("UI_Applying")
-          : matches && applyState?.status === "success"
-            ? t("UI_Applied")
-            : t("UI_UseThisTime");
-    return { running, busy, label };
-  };
-
-  const currentBtn = getApplyBtnState("current");
-  const rememberBtn = getApplyBtnState("remember");
-
-  const statusKind = isSelected ? "selected" : admitted ? "accepted" : "rejected";
-  const statusLabel = isSelected
-    ? t("UI_CurrentSelection")
-    : admitted
-      ? t("UI_Accepted")
-      : t("UI_Rejected");
-
+  const { report, apply, appliedKey, savedKey } = diagnostics;
+  const id = rawId(candidate.candidateId);
+  const selected = candidateMatchesSelection(report?.selection, providerId, id);
   const title = diagString(candidate.title, t("UI_UnknownCandidate"));
   const artists = diagArtists(candidate.artists, t("UI_UnknownArtist"));
 
+  function action(mode: "current" | "remember") {
+    const save = mode === "remember";
+    const key = diagnosticCandidateKey(providerId, id, mode);
+    const running = apply?.status === "running" && apply.key === key;
+    const done = (save ? savedKey : appliedKey) === key;
+    const label = t(save ? "UI_UseAndRemember" : "UI_UseThisTime");
+    return (
+      <button type="button" className={cn("match-act-btn", save ? "match-act-primary" : "match-act-subtle")}
+        aria-disabled={done || apply?.status === "running"} aria-busy={running}
+        onClick={() => {
+          if (!done && apply?.status !== "running") onApply(providerId, id, mode);
+        }}
+      >
+        {done && <Check size={12} aria-hidden />}
+        {running && <Loader2 size={12} className="animate-spin" aria-hidden />}
+        {running ? t(save ? "UI_Remembering" : "UI_Applying") : done ? t(save ? "UI_MatchSaved" : "UI_Applied") : label}
+      </button>
+    );
+  }
+
   return (
-    <article
-      className={cn(
-        "grid min-w-0 grid-cols-1 gap-2.5 rounded-[var(--radius-sm)] border p-2.5 @min-[640px]/results:grid-cols-[minmax(0,1fr)_auto]",
-        isSelected
-          ? "border-success/45 bg-success/[0.07]"
-          : "border-border bg-card"
-      )}
-    >
-      <div className="grid min-w-0 gap-[5px]">
-        <div className="flex min-w-0 items-baseline gap-[7px]">
-          <strong title={title} className="min-w-0 truncate text-[11px] font-semibold">
-            {title}
-          </strong>
-          <small title={artists} className="min-w-[25%] flex-1 truncate ui-caption text-muted-foreground">
-            {artists}
-          </small>
+    <article className="match-cand" data-selected={selected}>
+      <div className="match-song">
+        <div className="match-titleline">
+          <strong title={title}>{title}</strong>
+          <span title={artists}>{artists}</span>
         </div>
-
-        <div className="flex min-w-0 flex-wrap gap-x-2.5 gap-y-1 ui-caption text-muted-foreground">
-          <span>
-            {t("UI_Album_12")}
-            {diagString(candidate.album)}
-          </span>
-          <span>
-            {t("UI_Duration")}
-            {formatDiagDuration(candidate.durationSeconds ?? candidate.duration)}
-          </span>
-          <span>
-            {t("UI_QueryVariant")}
-            {diagString(candidate.queryVariantId)}
-          </span>
-          <span>
-            {t("UI_CandidateID")}
-            <code className="font-mono text-[10px] font-normal">{diagString(candidateIdentifier)}</code>
-          </span>
-          {metadataKeys.length > 0 ? (
-            <span>
-              {t("UI_Metadata")}
-              {metadataKeys.join("、")}
-            </span>
-          ) : null}
+        <div className="match-songmeta">
+          <span className="match-dur">{formatDiagDuration(candidate.durationSeconds ?? candidate.duration)}</span>
+          <span className="match-album" title={candidate.album}>{candidate.album}</span>
         </div>
-
-        {reasons.length > 0 ? (
-          <ul
-            aria-label={t("UI_RejectionReason")}
-            className="m-0 flex list-none flex-wrap gap-1 p-0"
-          >
-            {reasons.map((reason, idx) => (
-              <li
-                key={idx}
-                className="rounded bg-destructive/12 px-1.5 py-[3px] text-[10px] leading-tight text-destructive"
-              >
-                {reason}
-              </li>
-            ))}
-          </ul>
-        ) : null}
       </div>
-
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 @min-[640px]/results:grid-cols-[136px_auto]">
-        <div className="grid min-w-0 content-center justify-items-start gap-[5px] @min-[640px]/results:justify-items-end">
-          <div className="flex flex-wrap gap-x-[7px] gap-y-1 @min-[640px]/results:justify-end">
-            <span
-              className={cn(
-                "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[11px] font-medium",
-                diagBadgeStyle(statusKind)
-              )}
-            >
-              {statusLabel}
-            </span>
-            {admitted && candidate.isHighConfidence ? (
-              <span
-                className={cn(
-                  "inline-flex min-h-[21px] items-center rounded-full border px-[7px] text-[11px] font-medium",
-                  diagBadgeStyle("high-confidence")
-                )}
-              >
-                {t("UI_HighConfidence")}
-              </span>
-            ) : null}
-          </div>
-          <strong className="text-[12px] font-bold tabular-nums whitespace-nowrap text-foreground">
-            {score === null ? "--" : score} {t("UI_Points")}
-          </strong>
-        </div>
-
-        {providerId && candidateIdentifier ? (
-          <div className="grid min-w-[112px] gap-1.5">
-            <Button
-              type="button"
-              variant="secondary"
-              size="compact"
-              className="w-full border border-input bg-secondary px-2 font-semibold text-foreground hover:bg-surface-hover"
-              disabled={currentBtn.busy}
-              aria-busy={currentBtn.running}
-              onClick={() => onApply(providerId, candidateIdentifier, "current")}
-            >
-              {currentBtn.running ? <Loader2 className="size-3 animate-spin" /> : null}
-              <span className="truncate">{currentBtn.label}</span>
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="compact"
-              className="w-full px-2 font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
-              disabled={rememberBtn.busy}
-              aria-busy={rememberBtn.running}
-              onClick={() => onApply(providerId, candidateIdentifier, "remember")}
-            >
-              {rememberBtn.running ? <Loader2 className="size-3 animate-spin" /> : null}
-              <span className="truncate">{rememberBtn.label}</span>
-            </Button>
-          </div>
-        ) : null}
+      <div className="match-assess">
+        <strong className={cn("match-score", !candidate.isAdmitted && "match-score-low")}>
+          {diagString(candidate.score)} {t("UI_Points")}
+        </strong>
+        <span className={cn("match-verdict", selected && "match-verdict-sel")}>
+          <i className={cn("match-dot", selected ? "admit" : candidate.isAdmitted ? "neutral" : "reject")} />
+          {selected ? t("UI_MatchAutoPick") : verdict(candidate)}
+        </span>
       </div>
+      {providerId && id && <div className="match-actions">{action("current")}{action("remember")}</div>}
     </article>
   );
 }

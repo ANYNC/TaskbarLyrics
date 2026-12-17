@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { keepOpenWhileEditingNumber } from "@/hooks/useNumberDraft";
 import {
   GripVertical,
   Loader2,
@@ -484,7 +485,7 @@ export function PlayerSettingsSheet({
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent side="right" className="flex flex-col gap-0 p-0">
+        <SheetContent side="right" className="flex flex-col gap-0 p-0" onEscapeKeyDown={keepOpenWhileEditingNumber}>
           <SheetHeader className="flex min-h-[72px] flex-row items-center gap-[11px] border-b border-border px-4 py-3.5 pr-12 text-left">
             <span className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-input bg-secondary">
               {mode === "add" ? (

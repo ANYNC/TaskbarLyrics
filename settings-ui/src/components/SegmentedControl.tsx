@@ -12,7 +12,7 @@ export interface SegmentedOption {
 interface SegmentedControlProps {
   value: string;
   options: readonly SegmentedOption[];
-  onValueChange: (value: string) => void;
+  onValueChange: (value: string, source: "pointer" | "keyboard") => void;
   ariaLabel: string;
   disabled?: boolean;
   /** Size variant: "default" for primary controls, "sm" for compact inline switches. */
@@ -99,7 +99,7 @@ export function SegmentedControl({
           : (idx + (event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1) + len) % len;
     buttonRefs.current[nextIdx]?.focus({ preventScroll: true });
     if (options[nextIdx].value !== value) {
-      onValueChange(options[nextIdx].value);
+      onValueChange(options[nextIdx].value, "keyboard");
     }
   };
 
@@ -154,7 +154,7 @@ export function SegmentedControl({
             aria-label={opt.ariaLabel}
             tabIndex={active ? 0 : -1}
             disabled={disabled}
-            onClick={() => onValueChange(opt.value)}
+            onClick={(event) => onValueChange(opt.value, event.detail ? "pointer" : "keyboard")}
             onKeyDown={(e) => handleKeyDown(e, idx)}
             {...(opt.dataAttributes ?? {})}
             className={cn(

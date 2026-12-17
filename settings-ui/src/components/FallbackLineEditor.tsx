@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { Check, Info } from "lucide-react";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +17,7 @@ import type {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function SpectrumBarsPreview() {
+function SpectrumBarsPreview() {
   return (
     <div className="flex h-[31px] min-w-0 flex-1 items-center overflow-hidden">
       <div className="inline-flex h-[22px] items-center gap-[2px] opacity-[0.78]" aria-hidden="true">
@@ -33,6 +33,31 @@ export function SpectrumBarsPreview() {
   );
 }
 
+function PreviewStrip({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <span className={cn(
+      "flex min-w-0 items-center gap-2.5 rounded-[7px] border border-border bg-preview-bg py-[5px] pr-2.5 pl-1.5",
+      className
+    )}>
+      <span
+        aria-hidden="true"
+        className="grid size-[30px] shrink-0 place-items-center rounded-[6px] border border-input bg-secondary text-[11px] font-bold tracking-[0.02em] text-foreground"
+      >
+        TL
+      </span>
+      {children}
+    </span>
+  );
+}
+
+export function SpectrumPreview({ className }: { className?: string }) {
+  return (
+    <PreviewStrip className={className}>
+      <SpectrumBarsPreview />
+    </PreviewStrip>
+  );
+}
+
 export function TaskbarMiniPreview({
   className,
   rule,
@@ -44,31 +69,21 @@ export function TaskbarMiniPreview({
   singleLine: boolean;
   className?: string;
 }) {
+  if (rule.useSpectrum) return <SpectrumPreview className={className} />;
   const line1 = resolveFallbackLinePreview(rule.firstLine, stateKey);
   const line2 = resolveFallbackLinePreview(rule.secondLine, stateKey);
   const allEmpty = !line1 && (singleLine || !line2);
 
   return (
-    <div className={cn(
-      "flex min-w-0 items-center gap-2.5 rounded-[7px] border border-border bg-preview-bg py-[5px] pr-2.5 pl-1.5",
-      className
-    )}>
-      <span
-        aria-hidden="true"
-        className="grid size-[30px] shrink-0 place-items-center rounded-[6px] border border-input bg-secondary text-[11px] font-bold tracking-[0.02em] text-foreground"
-      >
-        TL
-      </span>
-      {rule.useSpectrum ? (
-        <SpectrumBarsPreview />
-      ) : allEmpty ? (
-        <div className="grid h-[31px] min-w-0 flex-1 items-center">
+    <PreviewStrip className={className}>
+      {allEmpty ? (
+        <span className="grid h-[31px] min-w-0 flex-1 items-center">
           <span className="truncate text-xs italic text-subtle">
             {t("UI_FallbackEmptyPreview")}
           </span>
-        </div>
+        </span>
       ) : (
-        <div
+        <span
           className={cn(
             "grid min-w-0 flex-1 items-center",
             singleLine ? "grid-rows-[31px]" : "grid-rows-[17px_14px]"
@@ -78,9 +93,9 @@ export function TaskbarMiniPreview({
           {!singleLine && (
             <span className="truncate text-[11px] text-muted-foreground">{line2}</span>
           )}
-        </div>
+        </span>
       )}
-    </div>
+    </PreviewStrip>
   );
 }
 
@@ -118,9 +133,9 @@ function LineColumn({
     { kind: "None", labelKey: "UI_FallbackNone", a11yKey: "UI_FallbackNone" },
   ];
 
-  const handleKindSelect = (kind: FallbackLineKind) => {
+  const handleKindSelect = (kind: FallbackLineKind, pointer: boolean) => {
     onChangeKind(kind);
-    if (kind === "Text") {
+    if (kind === "Text" && pointer) {
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   };
@@ -170,7 +185,7 @@ function LineColumn({
           ariaLabel: formatText("UI_FallbackControlLabel", stateLabel, lineLabel, t(a11yKey)),
           dataAttributes: { "data-fallback-kind": kind },
         }))}
-        onValueChange={(nextKind) => handleKindSelect(nextKind as FallbackLineKind)}
+        onValueChange={(nextKind, source) => handleKindSelect(nextKind as FallbackLineKind, source === "pointer")}
       />
 
       {/* On-demand sub-control */}
@@ -224,6 +239,11 @@ function LineColumn({
               </button>
             );
           })}
+          {onlyOneMetaSelected && (
+            <span className="col-span-full ui-caption text-subtle">
+              {t("UI_FallbackKeepMetadata")}
+            </span>
+          )}
         </div>
       )}
 
@@ -280,7 +300,10 @@ export function FallbackLineEditor({
   ) => void;
 }) {
   return (
-    <div className="@container/editor border-t border-border bg-editor-bg p-3.5">
+    <div className={cn(
+      "@container/editor",
+      stateKey === "textMode" && "pt-4"
+    )}>
       <div className="grid grid-cols-1 gap-3.5 @min-[560px]/editor:grid-cols-2 @min-[560px]/editor:gap-0">
         <LineColumn
           index={1}
@@ -329,7 +352,7 @@ export function FallbackLineEditor({
       </div>
 
       {singleLine && (
-        <p className="mt-3 mb-0 flex items-center gap-2 rounded-[7px] border border-border bg-background px-2.5 py-2 text-xs text-muted-foreground">
+        <p className="mt-3 mb-0 flex items-center gap-2 text-[11.5px] text-subtle">
           <Info className="size-3.5 shrink-0 text-subtle" />
           <span>{t("UI_FallbackSingleLineNote")}</span>
         </p>

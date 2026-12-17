@@ -1,4 +1,5 @@
-import { forwardRef, useEffect, useRef, useState } from "react";
+import { forwardRef, useRef } from "react";
+import { useNumberDraft } from "@/hooks/useNumberDraft";
 import { Minus, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -45,7 +46,7 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberStepperProps>(
     ref
   ) {
     const isSmall = size === "sm";
-    const [draft, setDraft] = useState(String(value));
+    const input = useNumberDraft({ value, min, max, onCommit });
     const innerRef = useRef<HTMLInputElement | null>(null);
 
     const setInputRef = (node: HTMLInputElement | null) => {
@@ -55,17 +56,6 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberStepperProps>(
       } else if (ref) {
         ref.current = node;
       }
-    };
-
-    useEffect(() => {
-      setDraft(String(value));
-    }, [value]);
-
-    const commitDraft = () => {
-      const parsed = Number(draft);
-      const next = Number.isFinite(parsed) ? clamp(parsed, min, max) : value;
-      setDraft(String(next));
-      onCommit(next);
     };
 
     return (
@@ -108,16 +98,9 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberStepperProps>(
             step={step}
             inputMode="decimal"
             disabled={disabled}
-            value={draft}
+            {...input}
             aria-label={inputAriaLabel}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commitDraft}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                commitDraft();
-              }
-            }}
-            style={unit ? { width: `${Math.max(2, draft.length)}ch` } : undefined}
+            style={unit ? { width: `${Math.max(2, input.value.length)}ch` } : undefined}
             className={cn(
               "h-full border-0 bg-transparent font-mono tabular-nums text-foreground outline-none",
               isSmall ? "text-[11.5px]" : "text-[12px]",

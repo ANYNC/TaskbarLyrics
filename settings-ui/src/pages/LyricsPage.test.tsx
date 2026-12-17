@@ -135,6 +135,51 @@ describe("shadcn/ui Settings LyricsPage", () => {
     delete window.taskbarLyricsInitialPage;
   });
 
+  it("keeps the two window visibility settings independently accessible", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const group = screen.getByRole("region", { name: "窗口显示" });
+    const startup = screen.getByRole("switch", { name: "启动时显示歌词" });
+    const hide = screen.getByRole("switch", { name: "无媒体活动时隐藏" });
+    expect(group).toContainElement(startup);
+    expect(group).toContainElement(hide);
+    await user.click(startup);
+    expect(sent.at(-1)?.payload).toEqual({ key: "showLyricsOnStartup", value: false });
+    await user.click(hide);
+    expect(sent.at(-1)?.payload).toEqual({ key: "autoHideWhenNoPlayback", value: true });
+  });
+
+  it("keeps the inline editor inside its row and preserves keyboard navigation", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1, type: "settingsState",
+        payload: { settings: { spectrumDisplayMode: "Disabled", spectrumAudioAccessGranted: true } },
+      });
+    });
+    const row = document.querySelector('[data-fallback-state="searching"]')!;
+    const preview = row.querySelector('[data-fallback-preview]')!;
+    await user.click(preview);
+    expect(preview).toHaveAttribute("aria-expanded", "true");
+    const line = row.querySelector('[data-fallback-line="firstLine"]')!;
+    const metadata = line.querySelector<HTMLButtonElement>('[data-fallback-kind="Metadata"]')!;
+    metadata.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(line.querySelector('[data-fallback-kind="Text"]')).toHaveFocus();
+    await user.keyboard("{ArrowLeft}");
+    expect(metadata).toHaveFocus();
+    await user.click(line.querySelector('[data-fallback-part="showArtist"]')!);
+    expect(line.querySelector('[data-fallback-part="showTitle"]')).toBeDisabled();
+    expect(line).toHaveTextContent("UI_FallbackKeepMetadata");
+    await user.keyboard("{Escape}");
+    expect(preview).toHaveAttribute("aria-expanded", "false");
+    expect(row.querySelector("[data-fallback-change]")).toHaveFocus();
+    await user.click(preview);
+    await user.click(document.querySelector('[data-fallback-preview="instrumental"]')!);
+    expect(preview).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("switches between Lyrics, Spectrum, and Text modes while preserving fallback preferences", async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -157,17 +202,18 @@ describe("shadcn/ui Settings LyricsPage", () => {
     });
 
     expect(screen.getByText("歌词检索：开启")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "没有歌词时显示" })).toBeInTheDocument();
     expect(document.querySelectorAll("#lyricsFallbackRules [data-fallback-state]")).toHaveLength(3);
 
-    // Enable spectrum for notFound card while in Lyrics mode
-    const notFoundCard = document.querySelector('[data-fallback-state="notFound"]')!;
-    await user.click(notFoundCard.querySelector('[data-fallback-mode="spectrum"]')!);
+    // Enable spectrum for the notFound row while in Lyrics mode
+    const notFoundRow = document.querySelector('[data-fallback-state="notFound"]')!;
+    await user.click(notFoundRow.querySelector('[data-fallback-mode="spectrum"]')!);
     expect(sent.at(-1)?.payload).toMatchObject({
       key: "lyricsFallback",
       value: { primaryMode: "Lyrics", notFound: { useSpectrum: true } },
     });
-    expect(notFoundCard.querySelector('[data-fallback-change="notFound"]')).toBeNull();
-    expect(notFoundCard.querySelectorAll(".spectrum-bar-item")).toHaveLength(24);
+    expect(notFoundRow.querySelector('[data-fallback-change="notFound"]')).toBeNull();
+    expect(notFoundRow.querySelectorAll(".spectrum-bar-item")).toHaveLength(24);
 
     // Switch to Spectrum mode
     await user.click(document.querySelector('[data-primary-mode="Spectrum"]')!);
@@ -177,9 +223,9 @@ describe("shadcn/ui Settings LyricsPage", () => {
     });
     expect(screen.getByText("歌词检索：已跳过")).toBeInTheDocument();
     expect(screen.getByText("仅歌词模式生效")).toBeInTheDocument();
-    expect(
-      document.querySelectorAll("#playbackSpectrumPreview .spectrum-bar-item")
-    ).toHaveLength(24);
+    expect(screen.getByRole("heading", { name: "显示效果" })).toBeInTheDocument();
+    const spectrum = screen.getByRole("img", { name: "音频频谱" });
+    expect(spectrum.querySelectorAll(".spectrum-bar-item")).toHaveLength(24);
     const openTuningBtn = screen.getByRole("button", { name: "打开调优" });
     await user.click(openTuningBtn);
     expect(sent.at(-1)?.type).toBe("openSpectrumTuning");
@@ -191,6 +237,8 @@ describe("shadcn/ui Settings LyricsPage", () => {
       value: { primaryMode: "Text", notFound: { useSpectrum: true } },
     });
     expect(screen.getByText("未使用频谱")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "自定义每行内容" })).toBeInTheDocument();
+    expect(screen.queryByText("显示效果")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "打开调优" })).not.toBeInTheDocument();
     expect(screen.getByText("示例歌曲")).toBeInTheDocument();
     expect(screen.getByText("示例歌手")).toBeInTheDocument();
