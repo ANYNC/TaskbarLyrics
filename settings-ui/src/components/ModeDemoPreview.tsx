@@ -100,8 +100,8 @@ export function ModeDemoPreview({ mode }: ModeDemoPreviewProps) {
 
   return (
     <aside aria-labelledby="displayPreviewHeading" className="min-w-0 self-stretch">
-      <div className="xl:sticky xl:top-5">
-        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <div className="mb-2.5 flex min-h-7 flex-wrap items-center justify-between gap-2">
           <h3 id="displayPreviewHeading" className="m-0 text-[14px] leading-[1.5] font-semibold">
             {t("UI_ModeDemo")}
           </h3>

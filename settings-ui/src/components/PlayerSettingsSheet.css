@@ -1,0 +1,55 @@
+.player-settings-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.player-settings-body > * {
+  flex: none;
+  min-width: 0;
+}
+
+.player-settings-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--background) 58%, var(--card));
+}
+
+.player-settings-group > section + section {
+  border-top: 1px solid var(--border);
+}
+
+.player-settings-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 13px;
+}
+
+.player-settings-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 19px;
+}
+
+.player-settings-hint {
+  font-size: 11px;
+  line-height: 17px;
+}
+
+@media (max-width: 400px) {
+  .player-settings-body {
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .player-settings-toggle {
+    gap: 7px;
+  }
+}

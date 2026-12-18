@@ -17,6 +17,7 @@ import { postHostMessage } from "@/lib/bridge";
 import { t } from "@/lib/i18n";
 import type { MediaHotkeyDefinition } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import "./ShortcutsPage.css";
 
 function getHotkeyStatusLabel(status: string): string {
   switch (status) {
@@ -31,11 +32,11 @@ function getHotkeyStatusLabel(status: string): string {
     case "invalid":
       return t("UI_InvalidCombination");
     case "duplicate":
-      return t("UI_DuplicateShortcut");
+      return t("UI_ShortcutDuplicate");
     case "registered":
       return t("UI_Registered");
     case "occupied":
-      return t("UI_InUseByWindowsOrAnotherApp");
+      return t("UI_ShortcutInUse");
     case "notRegistered":
     default:
       return t("UI_NotRegistered");
@@ -200,7 +201,7 @@ export function ShortcutsPage() {
             {groups.map((group, groupIdx) => (
               <div key={group.id} className={cn(groupIdx > 0 && "border-t border-border")}>
                 {group.title ? (
-                  <div className="border-b border-border bg-muted/45 px-[18px] py-1.5 text-[12px] font-semibold tracking-[0.01em] text-muted-foreground">
+                  <div className="shortcut-group-title border-b border-border px-[18px] py-1.5 text-[12px] leading-[18px] font-semibold tracking-[0.01em] text-muted-foreground">
                     {group.title}
                   </div>
                 ) : null}
@@ -218,38 +219,43 @@ export function ShortcutsPage() {
                           : !masterEnabled
                             ? "paused"
                             : settings?.mediaHotkeyStatuses?.[def.statusKey] || "notRegistered";
-                    const visualState = getHotkeyVisualState(rawStatus);
+                    const visualState = isRecording ? "pending" : getHotkeyVisualState(rawStatus);
+                    const detail = isRecording ? undefined
+                      : rawStatus === "occupied" ? t("UI_InUseByWindowsOrAnotherApp")
+                      : rawStatus === "duplicate" ? t("UI_DuplicateShortcut")
+                      : undefined;
 
                     return (
                       <div
                         key={def.settingKey}
-                        className="group/hk grid min-h-[56px] grid-cols-1 items-center gap-2.5 px-[18px] py-2.5 transition-colors hover:bg-nav-hover/50 @[480px]:grid-cols-[minmax(0,1fr)_auto]"
+                        className="shortcut-row transition-colors hover:bg-nav-hover/50"
                       >
                         <strong
                           className={cn(
-                            "flex min-w-0 items-center text-[13px] font-semibold wrap-anywhere transition-colors @[480px]:min-h-8 @[480px]:self-start @[680px]:self-center",
+                            "min-w-0 text-[13px] leading-[19px] font-semibold wrap-anywhere transition-colors",
                             rowEnabled ? "text-foreground" : "text-muted-foreground"
                           )}
                         >
                           {def.displayName}
                         </strong>
 
-                        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 @[680px]:grid-cols-[auto_144px_auto]">
+                        <div className="contents">
                           {/* Keybinding recorder + tightly paired key actions */}
-                          <div className="flex min-w-0 items-center gap-1">
+                          <div className="shortcut-binding">
                             <HotkeyRecorderButton settingKey={def.settingKey} name={def.displayName} binding={binding}
-                              className="h-auto min-h-8 py-1.5 [&>span]:flex-wrap"
+                              emptyLabel={t("UI_ClickToRecord")}
+                              className={cn("shortcut-recorder h-auto min-h-8 w-auto flex-1 py-[5px]", (isRecording || !binding) && "font-sans")}
                               recording={isRecording} hint={recordingHint} dimmed={!rowEnabled}
                               onClick={() => toggleRecording(def.settingKey)} />
 
-                            <div className="flex items-center gap-0.5 opacity-40 transition-opacity group-hover/hk:opacity-100 group-focus-within/hk:opacity-100">
+                            <div className="shortcut-actions flex items-center gap-px">
                               <Tooltip delayDuration={200}>
                                 <TooltipTrigger asChild>
                                   <Button
                                     type="button"
                                     variant="ghost"
                                     size="icon"
-                                    className="size-7 rounded-[var(--radius-sm)] text-muted-foreground hover:bg-secondary hover:text-foreground"
+                                    className="size-7 rounded-[var(--radius-sm)] text-muted-foreground hover:bg-surface-hover hover:text-foreground"
                                     onClick={() => resetHotkey(def)}
                                     aria-label={`${t("UI_Restore")}${def.displayName}${t("UI_DefaultShortcut")}`}
                                   >
@@ -266,7 +272,7 @@ export function ShortcutsPage() {
                                     variant="ghost"
                                     size="icon"
                                     disabled={!binding}
-                                    className="size-7 rounded-[var(--radius-sm)] text-muted-foreground hover:bg-destructive/12 hover:text-destructive disabled:opacity-25"
+                                    className="size-7 rounded-[var(--radius-sm)] text-muted-foreground hover:bg-surface-hover hover:text-destructive disabled:opacity-30"
                                     onClick={() => {
                                       cancelRecording();
                                       commitBinding(def.settingKey, "");
@@ -284,9 +290,13 @@ export function ShortcutsPage() {
                           <output
                             aria-live="polite"
                             data-state={visualState}
+                            title={detail}
+                            aria-label={detail}
                             className={cn(
-                              "ui-status col-start-1 row-start-2 flex items-center gap-1.5 @[680px]:col-start-2 @[680px]:row-start-1 @[680px]:justify-end",
-                              visualState === "off" || visualState === "pending" ? "text-subtle" : "text-muted-foreground"
+                              "ui-status flex min-w-0 items-center gap-1.5 wrap-anywhere",
+                              visualState === "warning" ? "text-foreground"
+                                : !isRecording && (visualState === "off" || visualState === "pending") ? "text-subtle"
+                                : "text-muted-foreground"
                             )}
                           >
                             {visualState === "ready" || visualState === "warning" ? (
@@ -295,12 +305,12 @@ export function ShortcutsPage() {
                                 className={cn("size-1.5 shrink-0 rounded-full", visualState === "ready" ? "bg-success" : "bg-warning")}
                               />
                             ) : null}
-                            <span>{getHotkeyStatusLabel(rawStatus)}</span>
+                            <span>{isRecording ? t("UI_EscToCancel") : getHotkeyStatusLabel(rawStatus)}</span>
                           </output>
 
                           <Switch
                             size="sm"
-                            className="col-start-2 row-start-1 @[680px]:col-start-3"
+                            className="shortcut-toggle"
                             checked={rowEnabled}
                             onCheckedChange={(checked) => toggleHotkeyEnabled(def, checked)}
                             aria-label={`${t("UI_Enable")}${def.displayName}${t("UI_Shortcuts")}`}

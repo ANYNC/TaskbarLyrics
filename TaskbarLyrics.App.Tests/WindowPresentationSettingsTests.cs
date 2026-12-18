@@ -40,6 +40,50 @@ public sealed class WindowPresentationSettingsTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void LegacySharedChoicesSurviveModeChangesResetAndReload(bool floating)
+    {
+        var directory = Directory.CreateTempSubdirectory("shared-display-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "settings.json");
+            File.WriteAllText(path, JsonSerializer.Serialize(new
+            {
+                UseFloatingWindow = floating,
+                FontFamily = "Segoe UI",
+                FloatingFontFamily = "KaiTi",
+                FontWeight = "Normal",
+                FloatingFontWeight = "Medium",
+                ShowPlayerExtensions = false,
+                ShowFloatingPlayerExtensions = true
+            }));
+            var store = new SettingsStore(path);
+            var settings = store.Load();
+            settings.UseFloatingWindow = !floating;
+            settings.ResetWindowPresentation(!floating);
+            Assert.True(store.Save(settings));
+            var restored = store.Load();
+            Assert.Equal(floating ? "KaiTi" : "Segoe UI", restored.GetFontFamily());
+            Assert.Equal(floating ? "Medium" : "Normal", restored.GetFontWeight());
+            Assert.Equal(floating, restored.GetShowPlayerExtensions());
+            Assert.Equal("Segoe UI", restored.FontFamily);
+            Assert.Equal("KaiTi", restored.FloatingFontFamily);
+            Assert.False(restored.ShowPlayerExtensions);
+            Assert.True(restored.ShowFloatingPlayerExtensions);
+
+            restored.UseFloatingWindow = true;
+            restored.FloatingLyricsLayoutScalePercent = 25;
+            var metrics = LyricsLayoutMetrics.Create(restored);
+            if (floating)
+                Assert.True(metrics.DesiredWindowHeight >= FloatingLyricsPanelPlacement.MinimumFloatingExtensionLyricsHeight);
+            else
+                Assert.Equal(25, metrics.ScalePercent);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void ResetRestoresOnlyTheRequestedModeAndKeepsSharedAppearance(bool floating)
     {
         var settings = new AppSettings
@@ -88,10 +132,10 @@ public sealed class WindowPresentationSettingsTests
         string[] resetKeys = floating
             ? ["FloatingWindowWidth", "FloatingLyricsLayoutScalePercent", "EnableFloatingControlPanel", "ShowFloatingBackground", "ForceAlwaysOnTop", "FloatingWindowLayer",
                 "FloatingPanelBlurAmount", "FloatingPanelBrightness", "FloatingPanelTintOpacity",
-                "FloatingFontFamily", "FloatingFontWeight", "FloatingForegroundColorMode", "FloatingForegroundColor", "FloatingShowTextShadow"]
+                "FloatingForegroundColorMode", "FloatingForegroundColor", "FloatingShowTextShadow"]
             : ["WindowWidth", "LyricsLayoutScalePercent", "EnableControlPanel", "HorizontalAnchor", "XOffset", "YOffset",
                 "ShowBackground", "BackgroundOpacity", "ShowBorder", "EmbeddedPanelBlurAmount", "EmbeddedPanelBrightness", "EmbeddedPanelTintOpacity",
-                "FontFamily", "FontWeight", "ForegroundColorMode", "ForegroundColor", "ShowTextShadow"];
+                "ForegroundColorMode", "ForegroundColor", "ShowTextShadow"];
         settings.ResetWindowPresentation(floating);
         foreach (var property in JsonSerializer.SerializeToElement(settings).EnumerateObject())
         {

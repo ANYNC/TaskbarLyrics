@@ -167,7 +167,16 @@ public sealed class AppSettingsTests
     [InlineData(true, 300)]
     public void BothPresentationModesKeepTheSameWidthAtEveryLayoutScale(bool floating, double scale)
     {
-        var settings = new AppSettings { UseFloatingWindow = floating, WindowWidth = 420, LyricsLayoutScalePercent = scale, FloatingLyricsLayoutScalePercent = scale };
+        // Isolate width from the extension rail's minimum height in floating mode.
+        var settings = new AppSettings
+        {
+            UseFloatingWindow = floating,
+            WindowWidth = 420,
+            LyricsLayoutScalePercent = scale,
+            FloatingLyricsLayoutScalePercent = scale,
+            ShowPlayerExtensions = false,
+            ShowFloatingPlayerExtensions = false
+        };
         Assert.Equal(420, AppSettings.CalculateEffectiveWindowWidth(settings.WindowWidth));
         Assert.Equal(420, AppSettings.ClampEffectiveWindowWidth(settings.WindowWidth, 1920));
         Assert.Equal(scale, LyricsLayoutMetrics.Create(settings).ScalePercent);

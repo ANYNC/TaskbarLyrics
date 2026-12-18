@@ -1473,6 +1473,8 @@ public partial class SettingsWindow : Window
         var taskbarConstraints = TaskbarEmbeddingLayoutPolicy.FromDisplays(targetDisplays);
         var previewDisplay = targetDisplays.FirstOrDefault(display => display.IsPrimary) ?? (targetDisplays.Count > 0 ? targetDisplays[0] : null);
         var previewDpi = previewDisplay?.PixelsPerDip ?? VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var fontFamily = FontCatalogService.ResolveInstalledFamily(AppSettings.NormalizeFontFamily(_settings.GetFontFamily())) ?? AppSettings.BundledFontFamily;
+        var fontWeight = NormalizeFontWeight(_settings.GetFontWeight());
         var layoutMetrics = CreateEmbeddedLayoutPreviewMetrics(_settings, previewDpi,
             previewDisplay is null ? null : TaskbarPlacementService.GetTaskbarBounds(previewDisplay, previewDpi));
         var inputBounds = TaskbarEmbeddingLayoutPolicy.GetInputBounds(
@@ -1563,7 +1565,7 @@ public partial class SettingsWindow : Window
             EnableControlPanel = _settings.EnableControlPanel,
             ControlPanelTriggerMethod = _settings.ControlPanelTriggerMethod,
             ControlPanelTriggerCover = _settings.ControlPanelTriggerCover,
-            ShowPlayerExtensions = _settings.ShowPlayerExtensions,
+            ShowPlayerExtensions = _settings.GetShowPlayerExtensions(),
             NeteaseOpenPlayerEnabled = _settings.NeteaseOpenPlayerEnabled,
             NeteasePlaybackOrderEnabled = _settings.NeteasePlaybackOrderEnabled,
             NeteaseFavoriteShortcutEnabled = _settings.NeteaseFavoriteShortcutEnabled,
@@ -1573,7 +1575,7 @@ public partial class SettingsWindow : Window
             QqMusicFavoriteShortcut = _settings.QqMusicFavoriteShortcut ?? QqMusicPlayerExtensionAdapter.DefaultFavoriteShortcut,
             ControlPanelTriggerLyrics = _settings.ControlPanelTriggerLyrics,
             EnableFloatingControlPanel = _settings.EnableFloatingControlPanel,
-            ShowFloatingPlayerExtensions = _settings.ShowFloatingPlayerExtensions,
+            ShowFloatingPlayerExtensions = _settings.GetShowPlayerExtensions(),
             ShowFloatingBackground = _settings.ShowFloatingBackground,
             FloatingLyricsLayoutScalePercent = _settings.FloatingLyricsLayoutScalePercent,
             EmbeddedPanelBrightness = _settings.EmbeddedPanelBrightness,
@@ -1595,10 +1597,10 @@ public partial class SettingsWindow : Window
                 _settings.UseFloatingWindow
                     ? SystemParameters.WorkArea.Width
                     : taskbarConstraints.MaxWidth),
-            FontFamily = FontCatalogService.ResolveInstalledFamily(AppSettings.NormalizeFontFamily(_settings.FontFamily)) ?? AppSettings.BundledFontFamily,
-            FloatingFontFamily = FontCatalogService.ResolveInstalledFamily(AppSettings.NormalizeFontFamily(_settings.FloatingFontFamily)) ?? AppSettings.BundledFontFamily,
-            FontWeight = NormalizeFontWeight(_settings.FontWeight),
-            FloatingFontWeight = NormalizeFontWeight(_settings.FloatingFontWeight),
+            FontFamily = fontFamily,
+            FloatingFontFamily = fontFamily,
+            FontWeight = fontWeight,
+            FloatingFontWeight = fontWeight,
             ForegroundColorMode = _settings.ForegroundColorMode,
             FloatingForegroundColorMode = _settings.FloatingForegroundColorMode,
             ForegroundColor = _settings.ForegroundColor,
@@ -1814,13 +1816,12 @@ public partial class SettingsWindow : Window
         if (_settings.UseFloatingWindow && key is "windowWidth" or "lyricsLayoutScalePercent" or
             "taskbarAvoidanceEnabled" or "taskbarXAnchorPercent" or "taskbarYAnchorPercent" or "showBackground" or "backgroundOpacity" or
             "showBorder" or "enableControlPanel" or "controlPanelTriggerMethod" or "controlPanelTriggerCover" or "controlPanelTriggerLyrics" or
-            "showPlayerExtensions" or
             "embeddedPanelBrightness" or "embeddedPanelTintOpacity" or "embeddedPanelBlurAmount" or
-            "fontFamily" or "fontWeight" or "foregroundColor" or "foregroundColorMode" or "showTextShadow") return;
+            "foregroundColor" or "foregroundColorMode" or "showTextShadow") return;
         if (!_settings.UseFloatingWindow && key is "forceAlwaysOnTop" or "floatingWindowLayer" or "enableFloatingControlPanel" or
-            "showFloatingPlayerExtensions" or "showFloatingBackground" or
+            "showFloatingBackground" or
             "floatingPanelBrightness" or "floatingPanelTintOpacity" or "floatingPanelBlurAmount" or
-            "floatingFontFamily" or "floatingFontWeight" or "floatingForegroundColor" or "floatingForegroundColorMode" or "floatingShowTextShadow") return;
+            "floatingForegroundColor" or "floatingForegroundColorMode" or "floatingShowTextShadow") return;
 
         switch (key)
         {
@@ -2028,16 +2029,15 @@ public partial class SettingsWindow : Window
                 _settings.ControlPanelTriggerCover = ReadBool(element, _settings.ControlPanelTriggerCover);
                 break;
             case "showPlayerExtensions":
-                _settings.ShowPlayerExtensions = ReadBool(element, _settings.ShowPlayerExtensions);
+            case "showFloatingPlayerExtensions":
+                if (element.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    _settings.ShowPlayerExtensions = _settings.ShowFloatingPlayerExtensions = element.GetBoolean();
                 break;
             case "controlPanelTriggerLyrics":
                 _settings.ControlPanelTriggerLyrics = ReadBool(element, _settings.ControlPanelTriggerLyrics);
                 break;
             case "enableFloatingControlPanel":
                 _settings.EnableFloatingControlPanel = ReadBool(element, _settings.EnableFloatingControlPanel);
-                break;
-            case "showFloatingPlayerExtensions":
-                _settings.ShowFloatingPlayerExtensions = ReadBool(element, _settings.ShowFloatingPlayerExtensions);
                 break;
             case "showFloatingBackground":
                 _settings.ShowFloatingBackground = ReadBool(element, _settings.ShowFloatingBackground);
@@ -2075,16 +2075,15 @@ public partial class SettingsWindow : Window
                     ReadDouble(element, _settings.LyricsLayoutScalePercent));
                 break;
             case "fontFamily":
-                _settings.FontFamily = AppSettings.NormalizeFontFamily(ReadString(element, _settings.FontFamily));
-                break;
             case "floatingFontFamily":
-                _settings.FloatingFontFamily = AppSettings.NormalizeFontFamily(ReadString(element, _settings.FloatingFontFamily));
+                if (element.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(element.GetString()))
+                    _settings.FontFamily = _settings.FloatingFontFamily = AppSettings.NormalizeFontFamily(element.GetString());
                 break;
             case "fontWeight":
-                _settings.FontWeight = NormalizeFontWeight(ReadString(element, _settings.FontWeight));
-                break;
             case "floatingFontWeight":
-                _settings.FloatingFontWeight = NormalizeFontWeight(ReadString(element, _settings.FloatingFontWeight));
+                if (element.ValueKind == JsonValueKind.String &&
+                    element.GetString() is "Light" or "Normal" or "Medium" or "SemiBold" or "Bold")
+                    _settings.FontWeight = _settings.FloatingFontWeight = NormalizeFontWeight(element.GetString());
                 break;
             case "foregroundColor":
                 _settings.ForegroundColorMode = ForegroundColorMode.Custom;
@@ -2765,6 +2764,7 @@ public partial class SettingsWindow : Window
         target.EnableControlPanel = source.EnableControlPanel;
         target.ControlPanelTriggerMethod = source.ControlPanelTriggerMethod;
         target.ControlPanelTriggerCover = source.ControlPanelTriggerCover;
+        target.LegacyDisplayPreferencesFromFloating = source.LegacyDisplayPreferencesFromFloating;
         target.ShowPlayerExtensions = source.ShowPlayerExtensions;
         target.NeteaseOpenPlayerEnabled = source.NeteaseOpenPlayerEnabled;
         target.NeteasePlaybackOrderEnabled = source.NeteasePlaybackOrderEnabled;

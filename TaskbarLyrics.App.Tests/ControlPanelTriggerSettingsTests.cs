@@ -116,13 +116,12 @@ public sealed class ControlPanelTriggerSettingsTests
             loaded.ResetWindowPresentation(floating: true);
             Assert.Equal(ControlPanelTriggerMethod.Click, loaded.ControlPanelTriggerMethod);
             Assert.False(loaded.ShowPlayerExtensions);
-            Assert.True(loaded.ShowFloatingPlayerExtensions);
-            loaded.ShowFloatingPlayerExtensions = false;
+            Assert.False(loaded.ShowFloatingPlayerExtensions);
             loaded.ResetWindowPresentation(floating: false);
             Assert.Equal(ControlPanelTriggerMethod.Hover, loaded.ControlPanelTriggerMethod);
             Assert.True(loaded.ControlPanelTriggerCover);
             Assert.True(loaded.ControlPanelTriggerLyrics);
-            Assert.True(loaded.ShowPlayerExtensions);
+            Assert.False(loaded.ShowPlayerExtensions);
             Assert.False(loaded.ShowFloatingPlayerExtensions);
             Assert.False(loaded.NeteaseFavoriteShortcutEnabled);
             Assert.Equal("Ctrl+Shift+K", loaded.NeteaseFavoriteShortcut);

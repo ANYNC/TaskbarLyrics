@@ -7,7 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { Folder, FolderPlus, Settings, X } from "lucide-react";
+import { Settings } from "lucide-react";
 import {
   PlayerIconGlyph,
   PlayerSettingsSheet,
@@ -20,8 +20,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { SettingRow } from "@/components/SettingRow";
-import { Switch } from "@/components/ui/switch";
+import { LocalLyricsCard } from "@/components/LocalLyricsCard";
 import { useSettings } from "@/context/SettingsContext";
 import { useSortableFlip } from "@/hooks/useSortableFlip";
 import { postHostMessage } from "@/lib/bridge";
@@ -38,7 +37,6 @@ import { findPlayerExtensionProfile } from "@/lib/playerExtensions";
 export function SourcesPage() {
   const {
     settings,
-    commitSetting,
     updateLocalSettings,
     markApplying,
     openAddPlayerToken,
@@ -133,12 +131,6 @@ export function SourcesPage() {
     setCustomHeight(customHeight === null && fullHeight > defaultHeight ? fullHeight : null);
   };
 
-  const enableLocalLyrics = Boolean(settings?.enableLocalLyrics);
-  const localMusicFolders = useMemo(
-    () => (Array.isArray(settings?.localMusicFolders) ? settings.localMusicFolders.filter(Boolean) : []),
-    [settings?.localMusicFolders]
-  );
-
   useEffect(() => {
     if (openAddPlayerToken > 0) {
       setSheetMode("add");
@@ -189,13 +181,6 @@ export function SourcesPage() {
   const activeOverlaySource = sourceSortable.overlay
     ? sourceCatalog.find((s) => s.id === sourceSortable.overlay?.id) ?? null
     : null;
-
-  const removeLocalFolder = (indexToRemove: number) => {
-    commitSetting(
-      "localMusicFolders",
-      localMusicFolders.filter((_, idx) => idx !== indexToRemove)
-    );
-  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -249,8 +234,9 @@ export function SourcesPage() {
                     isDragging
                       ? "border-dashed border-ring/60 bg-accent/35 opacity-35"
                       : source.enabled
-                        ? "border-input bg-accent"
-                        : "border-border bg-background hover:border-input hover:bg-accent"
+                        ? "border-input bg-nav-hover"
+                        : "border-border bg-[color-mix(in_srgb,var(--preview-bg)_38%,var(--card))]",
+                    !isDragging && "[&:is(:hover,:focus-within)]:border-[color:color-mix(in_srgb,var(--foreground)_26%,var(--border))] hover:bg-secondary focus-within:bg-secondary"
                   )}
                 >
                   <button
@@ -277,21 +263,21 @@ export function SourcesPage() {
                         icon={source.icon}
                         presetIconId={source.presetIconId}
                         presetIconColor={source.presetIconColor}
-                        className="size-6 rounded-[5px]"
+                        className={cn("size-6 rounded-[5px]", !source.enabled && "opacity-[0.68] saturate-[0.64]")}
                       />
                     </span>
                     <span className="grid min-w-0 gap-[3px]">
                       <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <strong className="break-words text-[12px] font-semibold text-foreground">
+                        <strong className={cn(
+                          "break-words text-[12px] font-semibold",
+                          source.enabled ? "text-foreground" : "text-muted-foreground"
+                        )}>
                           {source.name}
                         </strong>
                         {extensions ? (() => {
                           const isFloating = settings?.useFloatingWindow === true;
-                          const extensionsEnabledInMode = isFloating
-                            ? settings?.showFloatingPlayerExtensions !== false &&
-                              settings?.enableFloatingControlPanel !== false
-                            : settings?.showPlayerExtensions !== false &&
-                              settings?.enableControlPanel !== false;
+                          const extensionsEnabledInMode = settings?.showPlayerExtensions !== false &&
+                            (isFloating ? settings?.enableFloatingControlPanel : settings?.enableControlPanel) !== false;
                           return (
                             <span
                               data-player-extensions-badge=""
@@ -313,7 +299,7 @@ export function SourcesPage() {
                           );
                         })() : null}
                       </span>
-                      <small className="break-words ui-status text-subtle">
+                      <small className={cn("break-words ui-status", source.enabled ? "text-muted-foreground" : "text-subtle")}>
                         {source.enabled ? t("UI_Enabled") : t("UI_Disabled")} · {offsetLabel}
                       </small>
                     </span>
@@ -382,93 +368,7 @@ export function SourcesPage() {
         </div>
       </Card>
 
-      {/* Local Lyrics Panel */}
-      <Card>
-        <CardHeader divided>
-          <CardTitle>{t("UI_LocalLyrics")}</CardTitle>
-          <CardDescription>{t("UI_PreferMatchingLyricFilesInTheSameFolderAs")}</CardDescription>
-        </CardHeader>
-
-        <CardContent className="grid p-0">
-          <SettingRow>
-            <div className="grid min-w-0 gap-[3px]">
-              <strong className="text-[13px] font-semibold text-foreground">
-                {t("UI_PreferLocalLyrics")}
-              </strong>
-              <small className="ui-description text-muted-foreground">
-                {t("UI_SupportsLrcQrcAndKrcFiles")}
-              </small>
-            </div>
-            <Switch
-              checked={enableLocalLyrics}
-              onCheckedChange={(checked) => commitSetting("enableLocalLyrics", checked)}
-              aria-label={t("UI_PreferLocalLyrics")}
-            />
-          </SettingRow>
-
-          <div className="grid gap-3 px-[18px] py-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="grid min-w-0 gap-[3px]">
-                <strong className={cn("text-[13px] font-semibold transition-opacity", !enableLocalLyrics && "opacity-65")}>
-                  {t("UI_LocalMusicFolders")}
-                </strong>
-                <small className="ui-description text-muted-foreground">
-                  {t("UI_LocalFoldersRetainedWhenOff")}
-                </small>
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={!enableLocalLyrics}
-                onClick={() => postHostMessage({ type: "pickLocalFolder" })}
-                className="h-8 gap-1.5 rounded-[var(--radius-sm)] border border-input bg-secondary px-2.5 text-[12px] font-semibold text-foreground hover:bg-surface-hover"
-              >
-                <FolderPlus className="size-3.5 shrink-0" />
-                <span>{t("UI_AddFolder")}</span>
-              </Button>
-            </div>
-
-            {localMusicFolders.length === 0 ? (
-              <div className={cn(
-                "rounded-[var(--radius-sm)] border border-dashed border-border px-3 py-4 text-center ui-description text-muted-foreground transition-opacity",
-                !enableLocalLyrics && "opacity-80"
-              )}>
-                {t("UI_NoLocalFoldersAdded")}
-              </div>
-            ) : (
-              <ul
-                aria-label={t("UI_LocalMusicFolders")}
-                className={cn("m-0 grid list-none gap-1.5 p-0 transition-opacity", !enableLocalLyrics && "opacity-80")}
-              >
-                {localMusicFolders.map((folder, idx) => (
-                  <li
-                    key={`${folder}-${idx}`}
-                    className="flex min-h-[38px] min-w-0 items-center justify-between gap-2.5 rounded-[var(--radius-sm)] border border-border bg-background px-3 py-1.5"
-                  >
-                    <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <span
-                      className="min-w-0 flex-1 truncate font-mono text-[12px] text-foreground"
-                      title={folder}
-                    >
-                      {folder}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={!enableLocalLyrics}
-                      aria-label={`${t("UI_RemoveFolder")} ${folder}`}
-                      onClick={() => removeLocalFolder(idx)}
-                      className="grid size-6 shrink-0 place-items-center rounded-[5px] text-muted-foreground transition-colors hover:bg-destructive/12 hover:text-destructive disabled:pointer-events-none"
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+      <LocalLyricsCard />
 
       <PlayerSettingsSheet
         open={sheetOpen}

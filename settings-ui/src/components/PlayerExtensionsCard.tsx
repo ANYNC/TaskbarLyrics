@@ -12,11 +12,11 @@ import { playerExtensionLabels, type PlayerExtensionKind, type PlayerExtensionPr
 function CapabilityIcon({ id }: { id: PlayerExtensionKind }) {
   switch (id) {
     case "openApp":
-      return <AppWindow className="size-4 text-foreground/85" aria-hidden="true" />;
+      return <AppWindow className="size-[15px] text-foreground/85" strokeWidth={1.7} aria-hidden="true" />;
     case "playbackOrder":
-      return <Repeat className="size-4 text-foreground/85" aria-hidden="true" />;
+      return <Repeat className="size-[15px] text-foreground/85" strokeWidth={1.7} aria-hidden="true" />;
     case "favorite":
-      return <Heart className="size-4 text-foreground/85" aria-hidden="true" />;
+      return <Heart className="size-[15px] text-foreground/85" strokeWidth={1.7} aria-hidden="true" />;
   }
 }
 
@@ -34,9 +34,7 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
   const binding = typeof recorded === "string" ? recorded : defaultBinding;
   const favoriteLabel = t("UI_PlayerFavoriteBinding");
   const isFloating = settings?.useFloatingWindow === true;
-  const globalEnabled = isFloating
-    ? settings?.showFloatingPlayerExtensions !== false
-    : settings?.showPlayerExtensions !== false;
+  const globalEnabled = settings?.showPlayerExtensions !== false;
   const panelEnabled = isFloating
     ? settings?.enableFloatingControlPanel !== false
     : settings?.enableControlPanel !== false;
@@ -87,12 +85,12 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
   return (
     <section
       aria-label={t("UI_PlayerExtensions")}
-      className="shrink-0 overflow-hidden rounded-[var(--radius)] border border-border bg-background"
+      className="player-settings-group shrink-0"
     >
-      <div className="grid gap-1 border-b border-border px-3.5 py-3">
+      <div className="grid gap-0.5 border-b border-border px-[13px] py-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <h3 className="text-[13px] font-semibold">{t("UI_PlayerExtensions")}</h3>
+            <h3 className="player-settings-title">{t("UI_PlayerExtensions")}</h3>
             <span
               className={cn(
                 "inline-flex shrink-0 items-center gap-1 text-[11px] leading-none font-medium",
@@ -120,10 +118,10 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
             <ChevronRight className="size-3.5" aria-hidden="true" />
           </Button>
         </div>
-        <p className="ui-description text-muted-foreground">{statusDescription}</p>
+        <p className="player-settings-hint text-muted-foreground">{statusDescription}</p>
       </div>
 
-      <div className="grid gap-2.5 p-3">
+      <div className="grid gap-3 px-[13px] py-3">
         <div className="grid grid-cols-3 gap-2" role="list" aria-label={t("UI_PlayerExtensions")}>
           {(Object.keys(playerExtensionLabels) as PlayerExtensionKind[]).map((id) => {
             const capability = profile.capabilities.find((item) => id === item.id);
@@ -138,19 +136,19 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
                 data-extension-capability={id}
                 data-supported={supported ? "true" : "false"}
                 className={cn(
-                  "flex flex-col items-center gap-1.5 rounded-[var(--radius-sm)] border px-2 py-2.5 text-center",
+                  "flex min-w-0 flex-col items-center justify-center gap-[5px] rounded-[var(--radius-sm)] border px-1 py-[9px] text-center",
                   supported
                     ? "border-border bg-card/75"
-                    : "border-dashed border-border bg-muted/25 opacity-55"
+                    : "border-dashed border-border bg-muted/25 opacity-[.78]"
                 )}
               >
                 <CapabilityIcon id={id} />
-                <span className="text-[12px] leading-none font-medium text-foreground">
+                <span className="text-xs leading-4 font-semibold text-foreground">
                   {t(playerExtensionLabels[id])}
                 </span>
                 <span
                   className={cn(
-                    "ui-status leading-none",
+                    "text-[11px] leading-[14px] font-medium",
                     supported ? "text-[var(--success)]" : "text-muted-foreground"
                   )}
                 >
@@ -162,8 +160,8 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
         </div>
 
         {shortcut && (
-          <div className="grid gap-1.5 rounded-[var(--radius-sm)] border border-border bg-card/55 p-2.5">
-            <span className="text-[12px] font-medium text-muted-foreground">{favoriteLabel}</span>
+          <div className="grid min-w-0 gap-[5px]">
+            <span className="text-xs font-semibold text-foreground">{favoriteLabel}</span>
             <div className="flex min-w-0 items-center gap-1.5">
               {draft === null ? (
                 <HotkeyRecorderButton
@@ -221,7 +219,7 @@ export function PlayerExtensionsCard({ profile, onCloseSheet }: { profile: Playe
             <small
               id={favoriteHintId}
               role={invalid ? "alert" : undefined}
-              className={invalid ? "ui-feedback text-destructive" : "ui-description text-muted-foreground"}
+              className={invalid ? "ui-feedback text-destructive" : "player-settings-hint text-muted-foreground"}
             >
               {t(invalid ? "UI_InvalidCombination" : shortcut.hintKey)}
             </small>

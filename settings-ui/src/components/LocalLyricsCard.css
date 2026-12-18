@@ -1,0 +1,149 @@
+.local-folder-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  gap: 6px;
+  max-height: 316px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.local-folder-list:not(:has(li:nth-child(6))) {
+  max-height: none;
+}
+
+.local-folder-list li,
+.local-folder-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--background) 58%, var(--card));
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.local-folder-empty {
+  justify-content: center;
+  min-height: 72px;
+  padding: 14px;
+  color: var(--muted-foreground);
+}
+
+.local-folder-list li {
+  min-width: 0;
+  min-height: 40px;
+  padding: 5px 7px 5px 12px;
+}
+
+.local-folder-list li:hover {
+  border-color: var(--input);
+}
+
+.local-folder-path {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  color: var(--muted-foreground);
+  user-select: text;
+}
+
+.local-folder-label {
+  display: flex;
+  align-items: baseline;
+  margin-right: 24px;
+  white-space: nowrap;
+}
+
+.local-folder-label > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.local-folder-label > :first-child {
+  flex-shrink: 0;
+  max-width: 25%;
+}
+
+.local-folder-measure {
+  position: absolute;
+  display: flex;
+  width: max-content;
+  right: 100%;
+  white-space: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.local-folder-measure i {
+  display: inline-block;
+  font-style: normal;
+}
+
+.local-folder-measure strong {
+  font-weight: 600;
+}
+
+.local-folder-label strong {
+  flex-shrink: 0;
+  max-width: 70%;
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.local-folder-path[data-expanded=true] .local-folder-label {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.local-folder-path[data-expanded=true] svg {
+  transform: rotate(180deg);
+}
+
+.local-folder-list button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 28px;
+  width: 28px;
+  border-radius: 5px;
+  color: var(--muted-foreground);
+}
+
+.local-folder-path button {
+  position: absolute;
+  top: 50%;
+  right: -3px;
+  transform: translateY(-50%);
+  height: max(28px, 100%);
+  width: 100%;
+  justify-content: end;
+  padding-right: 6px;
+}
+
+.local-folder-path button:hover {
+  color: var(--foreground);
+}
+
+.local-folder-list button:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+.local-folder-remove:enabled:hover {
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+}
+
+.local-lyrics[data-enabled=false] .local-folder-list li {
+  background: transparent;
+}
+
+.local-lyrics[data-enabled=false] [data-slot=card-content] strong {
+  color: var(--muted-foreground);
+}
+
+.local-folder-remove:disabled {
+  opacity: .4;
+}

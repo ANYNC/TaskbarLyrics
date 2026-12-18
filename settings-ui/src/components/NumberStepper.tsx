@@ -15,6 +15,7 @@ interface NumberStepperProps {
   inputAriaLabel: string;
   decreaseLabel: string;
   increaseLabel: string;
+  buttonText?: { decrease: string; increase: string };
   onCommit: (value: number) => void;
   className?: string;
   inputClassName?: string;
@@ -39,6 +40,7 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberStepperProps>(
       inputAriaLabel,
       decreaseLabel,
       increaseLabel,
+      buttonText,
       onCommit,
       className,
       inputClassName,
@@ -46,6 +48,9 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberStepperProps>(
     ref
   ) {
     const isSmall = size === "sm";
+    const buttonLayout = buttonText
+      ? "flex min-w-[68px] items-center justify-center gap-[5px] px-2.5 ui-status"
+      : cn("grid place-items-center", isSmall ? "w-7" : "w-9");
     const input = useNumberDraft({ value, min, max, onCommit });
     const innerRef = useRef<HTMLInputElement | null>(null);
 
@@ -74,11 +79,12 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberStepperProps>(
           onClick={() => onCommit(clamp(value - delta, min, max))}
           aria-label={decreaseLabel}
           className={cn(
-            "grid h-full shrink-0 place-items-center border-r border-border text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40",
-            isSmall ? "w-7" : "w-9"
+            "h-full shrink-0 border-r border-border text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40",
+            buttonLayout
           )}
         >
           <Minus className={isSmall ? "size-3" : "size-3.5"} />
+          {buttonText?.decrease}
         </button>
 
         <div
@@ -126,10 +132,11 @@ export const NumberStepper = forwardRef<HTMLInputElement, NumberStepperProps>(
           onClick={() => onCommit(clamp(value + delta, min, max))}
           aria-label={increaseLabel}
           className={cn(
-            "grid h-full shrink-0 place-items-center border-l border-border text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40",
-            isSmall ? "w-7" : "w-9"
+            "h-full shrink-0 border-l border-border text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40",
+            buttonLayout
           )}
         >
+          {buttonText?.increase}
           <Plus className={isSmall ? "size-3" : "size-3.5"} />
         </button>
       </div>

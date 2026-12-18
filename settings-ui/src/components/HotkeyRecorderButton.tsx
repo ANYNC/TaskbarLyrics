@@ -14,6 +14,7 @@ export function HotkeyRecorderButton({
   className,
   buttonRef,
   showTooltip = true,
+  emptyLabel,
 }: {
   settingKey: string;
   name: string;
@@ -26,8 +27,9 @@ export function HotkeyRecorderButton({
   className?: string;
   buttonRef?: Ref<HTMLButtonElement>;
   showTooltip?: boolean;
+  emptyLabel?: string;
 }) {
-  const titleText = recording ? (hint || t("UI_PressAKeyCombination")) : (binding || t("UI_NotSet"));
+  const titleText = recording ? (hint || t("UI_PressAKeyCombination")) : (binding || emptyLabel || t("UI_NotSet"));
   return (
     <button ref={buttonRef} type="button" data-hotkey-binding={settingKey} onClick={onClick}
       aria-label={ariaLabel ?? `${t("UI_Record")}${name}${t("UI_Shortcuts")}`}
@@ -52,7 +54,7 @@ export function HotkeyRecorderButton({
             </span>
           ))}
         </span>
-      ) : <span className="truncate text-muted-foreground">{t("UI_NotSet")}</span>}
+      ) : <span className="truncate text-muted-foreground">{emptyLabel ?? t("UI_NotSet")}</span>}
     </button>
   );
 }

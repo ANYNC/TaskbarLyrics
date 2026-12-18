@@ -81,67 +81,61 @@ export function SettingsDialogs() {
         </DialogContent>
       </Dialog>
 
-      {/* Restore Defaults Dialog */}
-      <Dialog open={restoreDialogOpen} onOpenChange={setRestoreDialogOpen}>
-        <DialogContent showCloseButton={false} className="sm:max-w-[420px]">
-          <DialogHeader>
-            <DialogTitle>{t("UI_RestoreDefaultSettings")}</DialogTitle>
-            <DialogDescription className="text-xs leading-relaxed">
-              {t("UI_SettingsWillResetAndApplyImmediatelyExistingSystemAudio")}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setRestoreDialogOpen(false)}
-            >
-              {t("UI_Cancel")}
-            </Button>
-            <Button
-              id="confirmRestore"
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={confirmRestoreDefaults}
-            >
-              {t("UI_RestoreDefaults")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Clear Cache Dialog */}
-      <Dialog open={clearCacheDialogOpen} onOpenChange={setClearCacheDialogOpen}>
-        <DialogContent showCloseButton={false} className="sm:max-w-[420px]">
-          <DialogHeader>
-            <DialogTitle>{t("UI_ClearLyricAndCoverCache")}</DialogTitle>
-            <DialogDescription className="text-xs leading-relaxed">
-              {t("UI_DeletesCachedLyricsCoversAndSavedUseAndRemember")}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setClearCacheDialogOpen(false)}
-            >
-              {t("UI_Cancel")}
-            </Button>
-            <Button
-              id="confirmClear"
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={confirmClearCache}
-            >
-              {t("UI_ClearCache")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <MaintenanceDialog
+        open={restoreDialogOpen}
+        onOpenChange={setRestoreDialogOpen}
+        title={t("UI_RestoreDefaultSettings")}
+        impact={t("UI_ResetDefaultsImpact")}
+        note={t("UI_ResetDefaultsNote")}
+        action={t("UI_RestoreDefaults")}
+        confirmId="confirmRestore"
+        onConfirm={confirmRestoreDefaults}
+      />
+      <MaintenanceDialog
+        open={clearCacheDialogOpen}
+        onOpenChange={setClearCacheDialogOpen}
+        title={t("UI_ClearLyricAndCoverCache")}
+        impact={t("UI_ClearCacheImpact")}
+        note={t("UI_ClearCacheNote")}
+        action={t("UI_ClearCache")}
+        confirmId="confirmClear"
+        onConfirm={confirmClearCache}
+      />
     </>
+  );
+}
+
+function MaintenanceDialog({
+  open, onOpenChange, title, impact, note, action, confirmId, onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  impact: string;
+  note: string;
+  action: string;
+  confirmId: string;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent showCloseButton={false} className="w-[calc(100%-2rem)] max-w-[420px] gap-5 p-5 sm:max-w-[420px]">
+        <DialogHeader className="gap-2.5 text-left">
+          <DialogTitle className="text-[15px] leading-[22px]">{title}</DialogTitle>
+          <DialogDescription className="text-xs leading-5 font-normal text-foreground">
+            <span className="block">{impact}</span>
+            <span className="mt-1.5 block text-muted-foreground">{note}</span>
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="flex-row justify-end">
+          <Button type="button" variant="ghost" size="sm" className="min-w-[68px] text-xs" onClick={() => onOpenChange(false)}>
+            {t("UI_Cancel")}
+          </Button>
+          <Button id={confirmId} type="button" variant="destructive" size="sm" className="min-w-[68px] text-xs" onClick={onConfirm}>
+            {action}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -43,8 +43,14 @@ const TEST_STRINGS: Record<string, string> = {
   UI_Select: "请选择",
   UI_OpenMonitor: "打开监控",
   UI_OpenTuning: "打开调优",
-  UI_ClearCache: "清理缓存",
-  UI_ClearLyricAndCoverCache: "清理歌词和封面缓存",
+  UI_ClearCacheSummary: "同时删除所有“使用并记住”的歌词记录。应用设置不变。",
+  UI_ResetDefaultsSummary: "设置立即生效，频谱将关闭。已授予的系统音频采集权限会保留。",
+  UI_ClearCacheImpact: "将删除已缓存的歌词和封面，以及所有通过“使用并记住”指定的歌词匹配记录。",
+  UI_ClearCacheNote: "应用设置不变。下次匹配可能稍慢。",
+  UI_ResetDefaultsImpact: "将重置应用设置并立即应用到歌词窗口，频谱也会关闭。",
+  UI_ResetDefaultsNote: "已授予的系统音频采集权限将保留。",
+  UI_ClearCache: "清除缓存",
+  UI_ClearLyricAndCoverCache: "清除歌词与封面缓存？",
   UI_Cancel: "取消",
   UI_CheckForUpdates: "检查更新",
   UI_CheckingForUpdates: "正在检查更新...",
@@ -61,6 +67,11 @@ const TEST_STRINGS: Record<string, string> = {
   UI_Paused: "已暂停",
   UI_NotSet: "未设置",
   UI_Registered: "已注册",
+  UI_ShortcutInUse: "已被占用",
+  UI_ShortcutDuplicate: "快捷键重复",
+  UI_DuplicateShortcut: "与其他快捷键重复",
+  UI_ClickToRecord: "点击录制",
+  UI_EscToCancel: "Esc 取消",
   UI_InUseByWindowsOrAnotherApp: "已被系统或其他应用占用",
   UI_PressAKeyCombination: "请按下组合键...",
   UI_Clear: "清除",
@@ -85,6 +96,11 @@ const TEST_STRINGS: Record<string, string> = {
   UI_ConfiguredTracks: "已配置曲目",
   UI_Tracks: "{0} 首",
   UI_ResetTo0: "重置为 0",
+  UI_OffsetDelay: "延后",
+  UI_OffsetAdvance: "提前",
+  UI_DelayCurrentTrackLyricsBy100Milliseconds: "当前歌曲歌词延后 100 毫秒",
+  UI_AdvanceCurrentTrackLyricsBy100Milliseconds: "当前歌曲歌词提前 100 毫秒",
+  UI_CurrentTrackOffsetInMilliseconds: "当前歌曲单曲偏移毫秒",
   UI_ClearAllOffsets: "清空全部偏移",
   UI_ClearAllTrackOffsets: "清空所有单曲偏移",
   UI_ClearAll: "全部清空",
@@ -139,10 +155,16 @@ const TEST_STRINGS: Record<string, string> = {
   UI_Enabled_6: "已启用 {0} / {1}",
   UI_Open: "打开",
   UI_Settings: "设置",
+  UI_LyricSourcesEnabled: "{0} / {1} 已启用",
+  UI_OnlineLyricSources: "在线歌词源",
+  UI_PlayerToAdd: "将添加 {0}",
   UI_DetectedMediaSessions: "检测到的媒体会话",
   UI_DisplayName: "显示名称",
   UI_PreferLocalLyrics: "优先使用本地歌词",
   UI_LocalMusicFolders: "本地音乐目录",
+  UI_LocalFolderCount: "{0} 个目录",
+  UI_LocalFoldersOff: "已关闭，保留 {0} 个目录",
+  UI_Undo: "撤销",
   UI_LocalFoldersRetainedWhenOff: "关闭上方开关后仍会保留目录列表。",
   UI_AddFolder: "添加文件夹",
   UI_RemoveFolder: "移除目录",
@@ -153,7 +175,7 @@ const TEST_STRINGS: Record<string, string> = {
   UI_FloatingWindow: "悬浮窗",
   UI_RestoreModeDefaults: "还原当前模式默认",
   UI_ShowLyricWindow: "显示歌词窗口",
-  UI_LyricLayout: "歌词布局",
+  UI_LyricTypography: "歌词排版",
   UI_BothDisplayModesShareLineCountAlignmentAndCover: "两种显示方式共用歌词行数、对齐方式和封面位置。",
   UI_LayoutAndTextStyle: "排版与文字样式",
   UI_CoverHiddenDimensionsInactive: "封面已隐藏 · 封面相关尺寸不生效",
@@ -410,24 +432,37 @@ describe("shadcn/ui Settings Pages Integration", () => {
       screen.getByRole("button", { name: "打开调优" })
     );
     expect(screen.getByRole("region", { name: "数据维护" })).toContainElement(
-      screen.getByRole("button", { name: "清理缓存" })
+      screen.getByRole("button", { name: "清除缓存" })
     );
     expect(screen.getByRole("button", { name: "打开调优" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "打开监控" }));
     expect(sent.at(-1)?.type).toBe("openSmtcMonitor");
 
-    await user.click(screen.getByRole("button", { name: "清理缓存" }));
-    const clearDialog = screen.getByRole("dialog");
-    await user.click(within(clearDialog).getByRole("button", { name: "清理缓存" }));
+    expect(screen.getByText(TEST_STRINGS.UI_ClearCacheSummary)).toBeInTheDocument();
+    expect(screen.getByText(TEST_STRINGS.UI_ResetDefaultsSummary)).toBeInTheDocument();
+    const clearButton = screen.getByRole("button", { name: "清除缓存" });
+    await user.click(clearButton);
+    const clearDialog = screen.getByRole("dialog", { name: TEST_STRINGS.UI_ClearLyricAndCoverCache });
+    expect(clearDialog).toHaveTextContent(TEST_STRINGS.UI_ClearCacheImpact);
+    expect(clearDialog).toHaveTextContent(TEST_STRINGS.UI_ClearCacheNote);
+    await user.click(within(clearDialog).getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(clearButton).toHaveFocus());
+    expect(sent.some(({ type }) => type === "clearCache")).toBe(false);
+    await user.click(clearButton);
+    const reopened = screen.getByRole("dialog");
+    await user.click(within(reopened).getByRole("button", { name: "清除缓存" }));
     expect(sent.at(-1)?.type).toBe("clearCache");
 
     const restoreButton = screen.getByRole("button", { name: "恢复默认" });
     await user.click(restoreButton);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(restoreButton).toHaveFocus());
+    expect(sent.some(({ type }) => type === "resetDefaults")).toBe(false);
     await user.click(restoreButton);
     const restoreDialog = screen.getByRole("dialog");
     expect(restoreDialog).toHaveTextContent("恢复默认设置？");
+    expect(restoreDialog).toHaveTextContent(TEST_STRINGS.UI_ResetDefaultsImpact);
+    expect(restoreDialog).toHaveTextContent(TEST_STRINGS.UI_ResetDefaultsNote);
     await user.click(within(restoreDialog).getByRole("button", { name: "恢复默认" }));
     expect(sent.at(-1)?.type).toBe("resetDefaults");
 
@@ -469,7 +504,10 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(screen.getByText("shadcn/ui settings")).toBeInTheDocument();
   });
 
-  it("records, clears, and resets global shortcuts on ShortcutsPage", async () => {
+  it.each([
+    ["occupied", "已被占用", "已被系统或其他应用占用"],
+    ["duplicate", "快捷键重复", "与其他快捷键重复"],
+  ])("shows the full %s reason and restores it after cancelling recording", async (status, label, detail) => {
     const sent = setupHostMock("shortcuts");
     const user = userEvent.setup();
     render(<App />);
@@ -501,7 +539,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
                 isEnabled: true,
               },
             ],
-            mediaHotkeyStatuses: { playPause: "occupied", toggleLyrics: "registered" },
+            mediaHotkeyStatuses: { playPause: status, toggleLyrics: "registered" },
           },
         },
       });
@@ -509,17 +547,29 @@ describe("shadcn/ui Settings Pages Integration", () => {
 
     expect(screen.getByText("播放控制")).toBeInTheDocument();
     expect(screen.getByText("歌词与显示")).toBeInTheDocument();
-    const occupied = screen.getByText("已被系统或其他应用占用").closest("output");
+    const warning = screen.getByText(label).closest("output");
+    expect(warning).toHaveAttribute("title", detail);
+    expect(warning).toHaveAccessibleName(detail);
     const registered = screen.getByText("已注册").closest("output");
-    expect(occupied).toHaveAttribute("data-state", "warning");
+    expect(warning).toHaveAttribute("data-state", "warning");
     expect(registered).toHaveAttribute("data-state", "ready");
-    expect(occupied?.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+    expect(warning?.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
     expect(registered?.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
 
     const recorder = screen.getByRole("button", { name: "录制播放 / 暂停快捷键" });
     await user.click(recorder);
     expect(recorder).toHaveTextContent("请按下组合键...");
 
+    expect(warning).toHaveTextContent("Esc 取消");
+    expect(warning).not.toHaveAttribute("title");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(warning).toHaveTextContent(label);
+    expect(warning).toHaveAttribute("title", detail);
+
+    await user.click(screen.getByRole("button", { name: "清除播放 / 暂停快捷键" }));
+    expect(recorder).toHaveTextContent("点击录制");
+    expect(warning).toHaveTextContent("未设置");
+    await user.click(recorder);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true, shiftKey: true });
     expect(sent.at(-1)).toMatchObject({
       type: "update",
@@ -545,6 +595,106 @@ describe("shadcn/ui Settings Pages Integration", () => {
     await user.click(rowSwitch);
     expect(screen.getAllByText("已暂停")).toHaveLength(1);
     expect(rowSwitch.parentElement?.querySelector("output")).toHaveTextContent("已关闭");
+  });
+
+  it("keeps player offset on reset and clears unfinished edits when switching tracks", async () => {
+    const sent = setupHostMock("trackOffsets");
+    const user = userEvent.setup();
+    render(<App />);
+    act(() => {
+      window.settingsApp?.receive({ version: 1, type: "settingsState", payload: { settings: {} } });
+    });
+    const play = (title: string, lyricSourceReady = true) => {
+      act(() => {
+        window.settingsApp?.receive({
+          version: 1,
+          type: "currentTrackOffset",
+          payload: {
+            title, artist: "Starship", durationSeconds: 270, sourceApp: "Netease",
+            lyricSource: "QQMusic", lyricSourceReady,
+            playerOffsetMilliseconds: 100, trackOffsetMilliseconds: -200, effectiveOffsetMilliseconds: -100,
+          },
+        });
+      });
+    };
+    const input = () => screen.getByRole("spinbutton", { name: "当前歌曲单曲偏移毫秒" });
+    expect(screen.getByText("UI_WaitingForPlayback")).toBeInTheDocument();
+    play("First", false);
+    expect(screen.getByText("UI_SearchingForLyrics_7")).toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
+    play("First");
+    expect(screen.getAllByText("QQ 音乐 (c.y.qq.com)")).toHaveLength(1);
+    expect(screen.getByText("延后 100 ms")).toBeInTheDocument();
+    await user.clear(input());
+    await user.type(input(), "420");
+    play("Second");
+    expect(input()).toHaveValue(-200);
+    expect(sent.some((m) => m.type === "setCurrentTrackOffset")).toBe(false);
+
+    const advance = screen.getByRole("button", { name: "当前歌曲歌词提前 100 毫秒" });
+    expect(advance).toHaveTextContent("提前");
+    expect(screen.getByRole("button", { name: "当前歌曲歌词延后 100 毫秒" })).toHaveTextContent("延后");
+    await user.click(advance);
+    expect(input()).toHaveValue(-100);
+    expect(screen.getByText("同步")).toHaveAttribute("aria-live", "polite");
+    const reset = screen.getByRole("button", { name: "重置为 0" });
+    await user.click(reset);
+    expect(reset).toBeDisabled();
+    expect(input()).toHaveValue(0);
+    expect(screen.getAllByText("提前 100 ms")).toHaveLength(2);
+    expect(sent.filter((m) => m.type === "setCurrentTrackOffset").map((m) => m.payload)).toEqual([-100, 0]);
+  });
+
+  it("edits saved offsets by source and shows pagination only for multiple pages", async () => {
+    const sent = setupHostMock("trackOffsets");
+    const user = userEvent.setup();
+    render(<App />);
+    act(() => {
+      window.settingsApp?.receive({ version: 1, type: "settingsState", payload: { settings: {} } });
+    });
+
+    const key = {
+      normalizedTitle: "iron", normalizedArtist: "woodkid", normalizedLyricSource: "qqmusic",
+      durationBucketSeconds: 230,
+    };
+    const showEntries = (pageCount: number) => {
+      const query = [...sent].reverse().find((message) => message.type === "queryTrackOffsets");
+      act(() => {
+        window.settingsApp?.receive({
+          version: 1,
+          type: "trackOffsetEntries",
+          payload: {
+            requestId: (query?.payload as { requestId: number }).requestId,
+            page: 1, pageCount, totalCount: pageCount === 1 ? 1 : 12, unfilteredCount: 12, lyricSources: ["QQMusic"],
+            entries: [{
+              key, title: "Iron", artist: "Woodkid", lyricSource: "QQMusic", sourceApp: "Netease",
+              durationSeconds: 230, offsetMilliseconds: -200,
+            }],
+          },
+        });
+      });
+    };
+
+    showEntries(1);
+    const pagination = () => screen.queryByRole("navigation", { name: "UI_ConfiguredTracksPagination" });
+    expect(pagination()).not.toBeInTheDocument();
+    const adjust = screen.getByRole("button", { name: /UI_Adjust Iron/ });
+    await user.click(adjust);
+    expect(adjust).toHaveAttribute("aria-expanded", "true");
+    const advance = screen.getByRole("button", { name: "UI_AdvanceLyricsBy100Milliseconds" });
+    expect(advance).toHaveTextContent("提前");
+    await user.click(advance);
+    expect(sent.at(-1)).toMatchObject({ type: "setStoredTrackOffset", payload: { key, offsetMilliseconds: -100 } });
+    expect(screen.getByRole("spinbutton", { name: /Iron/ })).toHaveValue(-100);
+
+    await user.click(screen.getByRole("button", { name: /UI_Delete Iron/ }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Iron");
+    expect(dialog).toHaveTextContent("Woodkid · QQ 音乐");
+    expect(dialog).toHaveTextContent("延后 100 ms");
+    await user.click(within(dialog).getByRole("button", { name: "取消" }));
+    showEntries(2);
+    expect(pagination()).toHaveTextContent("1 / 2");
   });
 
   it("renders GettingStartedPage, TrackOffsetsPage, and LyricDiagnosticsPage workflows", async () => {
@@ -808,6 +958,9 @@ describe("shadcn/ui Settings Pages Integration", () => {
     const sheet = screen.getByRole("dialog");
     const extensions = within(sheet).getByRole("region", { name: "UI_PlayerExtensions" });
     expect(extensions).toHaveClass("shrink-0");
+    const providers = within(sheet).getByRole("region", { name: "在线歌词源" });
+    expect(within(sheet).getByRole("spinbutton")).toAppearBefore(providers);
+    expect(providers).toAppearBefore(extensions);
     expect(within(sheet).queryByRole("switch", { name: "UI_NeteaseMemoryPlayback" })).not.toBeInTheDocument();
     expect(within(extensions).getByRole("button", { name: "UI_GoToEnable" })).toBeInTheDocument();
     expect(within(extensions).queryAllByRole("switch")).toHaveLength(0);
@@ -862,6 +1015,44 @@ describe("shadcn/ui Settings Pages Integration", () => {
     });
   });
 
+  it("retains local folders when disabled and undoes only the latest removal in its original position", async () => {
+    const sent = setupHostMock("sources");
+    const user = userEvent.setup();
+    render(<App />);
+    const folders = ["D:\\Music", "E:\\Music", "\\\\NAS\\Music\\现场"];
+    function refresh(localMusicFolders: string[]) {
+      act(() => {
+        window.settingsApp?.receive({
+          version: 1, type: "settingsState",
+          payload: { settings: { enableLocalLyrics: true, localMusicFolders } },
+        });
+      });
+    }
+    refresh(folders);
+    const toggle = screen.getByRole("switch", { name: "优先使用本地歌词" });
+    const remove = (path: string) => screen.getByRole("button", { name: "移除目录 " + path });
+    await user.click(toggle);
+    expect(screen.getByText("已关闭，保留 3 个目录")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "添加文件夹" })).toBeDisabled();
+    expect(remove(folders[1])).toBeDisabled();
+    expect(sent.at(-1)?.payload).toEqual({ key: "enableLocalLyrics", value: false });
+    await user.click(toggle);
+    await user.click(remove(folders[1]));
+    expect(remove(folders[2])).toHaveFocus();
+    refresh([folders[0], folders[2]]);
+    await user.click(screen.getByRole("button", { name: "撤销" }));
+    expect(sent.at(-1)?.payload).toEqual({ key: "localMusicFolders", value: folders });
+    expect(remove(folders[1])).toHaveFocus();
+    await user.click(remove(folders[0]));
+    refresh([folders[2]]);
+    expect(screen.queryByRole("button", { name: "撤销" })).not.toBeInTheDocument();
+    await user.click(remove(folders[2]));
+    expect(screen.getByText("尚未添加本地音乐目录")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "添加文件夹" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "撤销" }));
+    expect(remove(folders[2])).toHaveFocus();
+  });
+
   it("opens shadcn Sheet for player settings & add player on SourcesPage", async () => {
     const sent = setupHostMock("sources");
     const user = userEvent.setup();
@@ -884,7 +1075,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
     });
 
     // Local music folders structured list: add & remove
-    expect(screen.getByText("D:\\Music")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "本地音乐目录" })).toHaveTextContent("D:\\Music");
     await user.click(screen.getByRole("button", { name: "添加文件夹" }));
     expect(sent.at(-1)?.type).toBe("pickLocalFolder");
     await user.click(screen.getByRole("button", { name: "移除目录 D:\\Music" }));
@@ -938,6 +1129,11 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(within(editSheet).getByText("QQ 音乐 (c.y.qq.com)")).toBeInTheDocument();
     expect(within(editSheet).getByText("QQ 音乐 (u.y.qq.com)")).toBeInTheDocument();
     expect(providerRows[0].textContent).not.toMatch(/^\s*1\b/);
+    const providerSwitch = within(providerRows[0] as HTMLElement).getByRole("switch");
+    expect(within(editSheet).getByText("5 / 5 已启用")).toBeInTheDocument();
+    await user.click(providerSwitch);
+    expect(within(editSheet).getByText("4 / 5 已启用")).toBeInTheDocument();
+    await user.click(providerSwitch);
     // Keyboard reorder inside lyric provider list
     const firstProviderHandle = within(providerRows[0] as HTMLElement).getByRole("button");
     firstProviderHandle.focus();
@@ -1088,16 +1284,35 @@ describe("shadcn/ui Settings Pages Integration", () => {
       });
     });
 
-    await user.click(screen.getByRole("button", { name: /MusicBee/i }));
     const sheet = screen.getByRole("dialog");
-    await user.click(within(sheet).getByRole("button", { name: "添加播放器" }));
+    const add = within(sheet).getByRole("button", { name: "添加播放器" });
+    expect(add).toBeDisabled();
+    await user.click(within(sheet).getByRole("button", { name: /MusicBee/i }));
+    expect(within(sheet).getByText("将添加 MusicBee")).toBeInTheDocument();
+    const providers = within(sheet).getByRole("region", { name: "在线歌词源" });
+    expect(providers).toAppearBefore(add);
+    const firstProvider = within(providers).getAllByRole("switch")[0];
+    await user.click(firstProvider);
+    expect(sent.at(-1)?.type).toBe("discoverPlayerSessions");
+    await user.click(add);
     expect(sent.at(-1)).toMatchObject({
       type: "addPlayerSource",
       payload: {
         sourceAppUserModelId: "MusicBee.exe",
         displayName: "MusicBee",
+        lyricProviders: expect.arrayContaining([expect.objectContaining({ enabled: false })]),
       },
     });
+    expect(add).toBeDisabled();
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "playerSourceActionResult",
+        payload: { success: false, message: "无法添加播放器" },
+      });
+    });
+    expect(within(sheet).getByText("无法添加播放器")).toHaveAttribute("role", "status");
+    expect(add).toBeEnabled();
   });
 
   it("switches display modes, custom color popover, and monitors on DisplayAreaPage", async () => {
@@ -1155,13 +1370,13 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(screen.queryByText("封面已隐藏 · 封面相关尺寸不生效")).not.toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "隐藏" }));
     expect(screen.queryByText("封面已隐藏 · 封面相关尺寸不生效")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "歌词布局" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "歌词排版" })).toBeInTheDocument();
     expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "showCover", value: false } });
 
     // Embedded Text Style lives inside the Display Mode card and updates embedded keys
     const embeddedTextStyleGroup = document.querySelector('[data-display-group="text-style"]');
     expect(embeddedTextStyleGroup).not.toBeNull();
-    expect(screen.getByText("歌词布局")).toBeInTheDocument();
+    expect(screen.getByText("歌词排版")).toBeInTheDocument();
     const embeddedShadowSwitch = screen.getByRole("switch", { name: "文字阴影" });
     expect(embeddedShadowSwitch).not.toBeChecked();
     await user.click(embeddedShadowSwitch);
@@ -1252,46 +1467,61 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(adaptiveTrigger).toBeDisabled();
     expect(adaptiveTrigger).toHaveTextContent("自动检测");
 
-    // Floating mode exposes an independent Player Extensions switch (default ON) and disables it when floating controls are off.
-    const floatingExtSwitch = screen.getByRole("switch", { name: "UI_PlayerExtensions" });
-    expect(floatingExtSwitch).toBeEnabled();
-    expect(floatingExtSwitch).toBeChecked();
-    await user.click(floatingExtSwitch);
-    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "showFloatingPlayerExtensions", value: false } });
+    const sharedExtensions = screen.getByRole("switch", { name: "UI_PlayerExtensions" });
+    expect(sharedExtensions).toBeEnabled();
+    await user.click(sharedExtensions);
+    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "showPlayerExtensions", value: false } });
+  });
 
-    // Embedded showPlayerExtensions=false does not affect floating showFloatingPlayerExtensions=true.
+  it("shares typography and extensions across modes while scoping color, controls and material", async () => {
+    const sent = setupHostMock("displayArea");
+    const user = userEvent.setup();
+    render(<App />);
     act(() => {
       window.settingsApp?.receive({
         version: 1,
         type: "settingsState",
         payload: {
           settings: {
-            useFloatingWindow: true,
-            enableFloatingControlPanel: true,
-            showPlayerExtensions: false,
-            showFloatingPlayerExtensions: true,
-          },
-          fonts: [{ value: "Microsoft YaHei UI", label: "Microsoft YaHei UI" }],
-        },
-      });
-    });
-    expect(screen.getByRole("switch", { name: "UI_PlayerExtensions" })).toBeChecked();
-
-    act(() => {
-      window.settingsApp?.receive({
-        version: 1,
-        type: "settingsState",
-        payload: {
-          settings: {
-            useFloatingWindow: true,
+            useFloatingWindow: false,
+            enableControlPanel: true,
             enableFloatingControlPanel: false,
-            showFloatingPlayerExtensions: true,
+            showPlayerExtensions: true,
+            fontFamily: "Arial",
+            fontWeight: "Normal",
+            showTextShadow: false,
+            floatingShowTextShadow: true,
           },
-          fonts: [{ value: "Microsoft YaHei UI", label: "Microsoft YaHei UI" }],
+          fonts: [{ value: "Arial", label: "Arial" }, { value: "Segoe UI", label: "Segoe UI" }],
         },
       });
     });
-    expect(screen.getByRole("switch", { name: "UI_PlayerExtensions" })).toBeDisabled();
+    const layout = within(screen.getByRole("region", { name: "歌词排版" }));
+    const font = layout.getByRole("combobox", { name: "字体" });
+    const weight = layout.getByRole("combobox", { name: "UI_FontWeight" });
+    await user.click(font);
+    await user.click(await screen.findByRole("option", { name: "Segoe UI" }));
+    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "fontFamily", value: "Segoe UI" } });
+    const extensions = screen.getByRole("switch", { name: "UI_PlayerExtensions" });
+    await user.click(extensions);
+    await user.click(screen.getByRole("radio", { name: /悬浮窗/ }));
+    expect(font).toHaveTextContent("Segoe UI");
+    expect(extensions).not.toBeChecked();
+    expect(extensions).toBeEnabled();
+    expect(screen.getByRole("switch", { name: "文字阴影" })).toBeChecked();
+    expect(screen.getByRole("spinbutton", { name: "UI_FloatingCardBlurValue" })).toBeEnabled();
+    await user.click(weight);
+    await user.click(await screen.findByRole("option", { name: "UI_Bold" }));
+    expect(sent.at(-1)).toMatchObject({ type: "update", payload: { key: "fontWeight", value: "Bold" } });
+    await user.click(screen.getByRole("radio", { name: /任务栏嵌入/ }));
+    expect(weight).toHaveTextContent("UI_Bold");
+    expect(screen.getByRole("switch", { name: "文字阴影" })).not.toBeChecked();
+    await user.click(screen.getByRole("switch", { name: "UI_EnableTaskbarPlaybackControls" }));
+    expect(screen.queryByRole("spinbutton", { name: "UI_TaskbarPanelBlurValue" })).toBeNull();
+    expect(screen.getByText("UI_SharedPlayerExtensionsPaused")).toBeVisible();
+    expect(extensions).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: /UI_LyricBackgroundBorder/ }));
+    expect(screen.getByRole("switch", { name: "UI_ShowBackground" })).toBeEnabled();
   });
 
   it("keeps automatic, temporary and remembered matches distinct within a search", async () => {

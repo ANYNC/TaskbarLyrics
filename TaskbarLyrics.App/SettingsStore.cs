@@ -60,6 +60,12 @@ public sealed class SettingsStore
                 settings.FloatingFontFamily = settings.FontFamily;
             if (!document.RootElement.TryGetProperty(nameof(AppSettings.FloatingFontWeight), out _))
                 settings.FloatingFontWeight = settings.FontWeight;
+            if (settings.FontFamily != settings.FloatingFontFamily ||
+                settings.FontWeight != settings.FloatingFontWeight ||
+                settings.ShowPlayerExtensions != settings.ShowFloatingPlayerExtensions)
+            {
+                settings.LegacyDisplayPreferencesFromFloating ??= settings.UseFloatingWindow;
+            }
             if (!document.RootElement.TryGetProperty(nameof(AppSettings.FloatingForegroundColorMode), out _))
                 settings.FloatingForegroundColorMode = settings.ForegroundColorMode;
             if (!document.RootElement.TryGetProperty(nameof(AppSettings.FloatingForegroundColor), out _))

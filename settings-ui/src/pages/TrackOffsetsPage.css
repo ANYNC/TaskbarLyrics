@@ -1,0 +1,144 @@
+.current-offset {
+  --offset-info-bg: color-mix(in srgb, var(--preview-bg) 48%, var(--card));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 1.15fr);
+  grid-template-areas: "song adjust" "sources summary";
+}
+
+.offset-song {
+  grid-area: song;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 5px;
+  padding: 16px 18px;
+}
+
+.offset-adjust {
+  grid-area: adjust;
+  padding: 12px 18px 15px;
+  display: grid;
+  align-content: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.offset-sources,
+.offset-summary {
+  display: flex;
+  align-items: center;
+  background: var(--offset-info-bg);
+  padding: 10px 18px;
+}
+
+.offset-sources {
+  grid-area: sources;
+  flex-wrap: wrap;
+  gap: 5px 20px;
+}
+
+.offset-sources > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.offset-sources svg {
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+
+.offset-sources b {
+  color: var(--muted-foreground);
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.offset-summary {
+  grid-area: summary;
+  container: offset-summary / inline-size;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.offset-summary > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  white-space: nowrap;
+}
+
+.offset-summary > div:last-child { justify-content: flex-end; text-align: right; }
+
+@container offset-summary (width < 405px) {
+  .offset-summary:lang(en) > div { display: grid; }
+}
+
+@container offset-summary (width < 315px) {
+  .offset-summary > div { display: grid; }
+}
+
+@container (width < 748px) {
+  .current-offset {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "song" "sources" "adjust" "summary";
+  }
+
+  .offset-song { padding-bottom: 0; }
+
+  .offset-sources {
+    padding-block: 12px 15px;
+    background: transparent;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+@container (width < 410px) {
+  .offset-summary > svg { display: none; }
+  .offset-sources { column-gap: 12px; }
+}
+
+/* Use the same grid for the column headings, saved tracks and expanded controls. */
+.stored-track-grid {
+  align-items: center;
+  padding-inline: 18px;
+  column-gap: 12px;
+}
+
+.stored-track-footer { grid-template-columns: minmax(0, 1fr) auto; }
+
+@container (width >= 700px) {
+  .stored-track-grid,
+  .stored-track-editor {
+    grid-template-columns: minmax(0, 1fr) minmax(152px, 18%) 110px 116px 66px;
+  }
+
+  .stored-track-footer:has(nav) { grid-template-columns: 1fr auto 1fr; }
+}
+
+@container (width < 700px) {
+  .stored-track-grid {
+    grid-template-columns: minmax(0, 1fr) 90px 66px;
+    column-gap: 10px;
+  }
+
+  .stored-track-footer:has(nav) p { grid-column: 1 / -1; }
+  .stored-track-footer nav { justify-self: start; }
+  .stored-track-editor button { min-width: 60px; padding-inline: 6px; }
+}
+
+@container (490px <= width < 700px) {
+  .stored-track-editor { grid-template-columns: minmax(0, 1fr) minmax(228px, 50%); }
+}
+
+@container (width < 490px) {
+  .stored-track-editor button { min-width: 46px; gap: 3px; padding-inline: 4px; }
+}
+
+@container (width < 390px) {
+  .stored-track-footer p { grid-column: 1 / -1; }
+}

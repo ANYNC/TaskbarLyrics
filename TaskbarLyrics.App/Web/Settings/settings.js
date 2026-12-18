@@ -2614,6 +2614,9 @@
     function applySettingLocally(key, value) {
       const previousCornerRadius = state.coverCornerRadius;
       state[key] = value;
+      if (key === "fontFamily" || key === "floatingFontFamily") state.fontFamily = state.floatingFontFamily = value;
+      if (key === "fontWeight" || key === "floatingFontWeight") state.fontWeight = state.floatingFontWeight = value;
+      if (key === "showPlayerExtensions" || key === "showFloatingPlayerExtensions") state.showPlayerExtensions = state.showFloatingPlayerExtensions = value;
       if (["floatingPanelBlurAmount", "embeddedPanelBlurAmount"].includes(key))
         state[key] = Number.isFinite(Number(value)) ? Math.min(64, Math.max(0, Number(value))) : window.taskbarLyricsSettingsState.panelMaterialDefaults[key];
       if (["floatingPanelBrightness", "floatingPanelTintOpacity", "embeddedPanelBrightness", "embeddedPanelTintOpacity"].includes(key))

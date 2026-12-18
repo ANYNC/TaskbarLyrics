@@ -897,6 +897,7 @@ describe("settings WebView bridge", () => {
     expect(floatingToggle.disabled).toBe(true);
 
     embeddedToggle.click();
+    expect(floatingToggle.checked).toBe(false);
     expect(sent.at(-1)).toEqual({ version: 1, type: "update", payload: { key: "showPlayerExtensions", value: false } });
 
     receive({

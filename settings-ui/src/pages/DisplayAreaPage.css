@@ -1,0 +1,130 @@
+.display-area {
+  container: display-area / inline-size;
+}
+
+.presentation-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.presentation-columns aside {
+  width: 100%;
+  max-width: 496px;
+  justify-self: center;
+}
+
+.display-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 9px 18px;
+}
+
+.display-area [data-highlight="true"] {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+
+.presentation-columns .slider-number-row {
+  grid-template-columns: 102px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.window-sizing .slider-number-row,
+.window-sizing .layout-scale {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.window-sizing .slider-number-row > div:first-child,
+.window-sizing .layout-scale > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 0;
+}
+
+.window-sizing small,
+.window-sizing output,
+.window-layer small {
+  font-size: 11px;
+}
+
+.window-sizing output {
+  flex: auto;
+}
+
+.floating-metrics {
+  padding: 13px 18px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.floating-metrics dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.floating-metrics dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+}
+
+.floating-metrics dd {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.floating-metrics dd span {
+  margin-left: 4px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+@container display-area (min-width: 800px) {
+  .presentation-columns {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, .9fr);
+  }
+
+  .presentation-columns aside > div {
+    position: sticky;
+    top: 20px;
+  }
+}
+
+@container display-area (min-width: 916px) {
+  .presentation-columns {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
+    gap: 24px;
+  }
+
+  .window-layer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+
+@container display-area (max-width: 405px) {
+  .presentation-columns .slider-number-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .floating-metrics dl {
+    gap: 12px;
+  }
+
+  .floating-metrics dl > div {
+    display: grid;
+  }
+}

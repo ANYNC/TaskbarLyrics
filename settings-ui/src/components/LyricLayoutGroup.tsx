@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlignCenter, AlignLeft, AlignRight, EyeOff } from "lucide-react";
 import { SettingsGroup } from "@/components/SettingsGroup";
 import { SegmentedControl, type SegmentedOption } from "@/components/SegmentedControl";
@@ -7,6 +9,12 @@ import { t } from "@/lib/i18n";
 type CoverChoice = "Left" | "Right" | "Hidden";
 
 interface LayoutProps {
+  fontFamily: string;
+  fontWeight: string;
+  fonts: { value: string; label: string }[];
+  onFontChange: (value: string) => void;
+  onWeightChange: (value: string) => void;
+  children: ReactNode;
   singleLine: boolean;
   alignment: string;
   cover: CoverChoice;
@@ -57,8 +65,57 @@ function LayoutChoice({ label, value, options, onChange }: {
 
 export function LyricLayoutGroup(props: LayoutProps) {
   return (
-    <SettingsGroup title={t("UI_LyricLayout")}>
+    <SettingsGroup title={t("UI_LyricTypography")}>
       <CardContent className="@container/layout pb-[17px]">
+        <div className="mb-3.5 grid gap-3 @min-[395px]/layout:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] @min-[692px]/layout:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_minmax(0,3.55fr)] @min-[692px]/layout:gap-3.5 @min-[768px]/layout:gap-5">
+          <div className="grid min-w-0 gap-1.5 @min-[692px]/layout:col-span-2">
+            <strong className="text-[13px] font-semibold text-foreground">
+              {t("UI_Font")}
+            </strong>
+            <Select
+              value={props.fontFamily}
+              onValueChange={props.onFontChange}
+            >
+              <SelectTrigger
+                className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
+                aria-label={t("UI_Font")}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {props.fonts.map((font) => (
+                  <SelectItem key={font.value} value={font.value}>
+                    {font.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid min-w-0 gap-1.5">
+            <strong className="text-[13px] font-semibold text-foreground">
+              {t("UI_FontWeight")}
+            </strong>
+            <Select
+              value={props.fontWeight}
+              onValueChange={props.onWeightChange}
+            >
+              <SelectTrigger
+                className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
+                aria-label={t("UI_FontWeight")}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Light">{t("UI_Light_5")}</SelectItem>
+                <SelectItem value="Normal">{t("UI_FontWeightRegular")}</SelectItem>
+                <SelectItem value="Medium">{t("UI_Medium")}</SelectItem>
+                <SelectItem value="SemiBold">{t("UI_Semibold")}</SelectItem>
+                <SelectItem value="Bold">{t("UI_Bold")}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
         <div className="grid gap-3 @min-[692px]/layout:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_minmax(0,3.55fr)] @min-[692px]/layout:gap-3.5 @min-[768px]/layout:gap-5">
           <LayoutChoice label={t("UI_LyricLines")} value={props.singleLine ? "single" : "double"}
             options={[
@@ -85,6 +142,7 @@ export function LyricLayoutGroup(props: LayoutProps) {
           />
         </div>
       </CardContent>
+      {props.children}
     </SettingsGroup>
   );
 }

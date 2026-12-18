@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using TaskbarLyrics.Core.Models;
 using TaskbarLyrics.Core.Services;
 
@@ -317,7 +318,14 @@ public sealed class AppSettings
 
     public bool GetEnableControlPanel() => UseFloatingWindow ? EnableFloatingControlPanel : EnableControlPanel;
 
-    public bool GetShowPlayerExtensions() => UseFloatingWindow ? ShowFloatingPlayerExtensions : ShowPlayerExtensions;
+    // Old profiles can contain two different preferences. Pin their source on load
+    // so changing window mode never overwrites the unused values.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LegacyDisplayPreferencesFromFloating { get; set; }
+
+    private bool ReadFloatingPreferences => LegacyDisplayPreferencesFromFloating ?? UseFloatingWindow;
+
+    public bool GetShowPlayerExtensions() => ReadFloatingPreferences ? ShowFloatingPlayerExtensions : ShowPlayerExtensions;
 
     public const double DefaultEmbeddedPanelBrightness = DefaultFloatingPanelBrightness;
     public const double DefaultEmbeddedPanelTintOpacity = DefaultFloatingPanelTintOpacity;
@@ -372,13 +380,13 @@ public sealed class AppSettings
 
     public string FloatingFontFamily { get; set; } = DefaultFontFamily;
 
-    public string GetFontFamily() => UseFloatingWindow ? FloatingFontFamily : FontFamily;
+    public string GetFontFamily() => ReadFloatingPreferences ? FloatingFontFamily : FontFamily;
 
     public string FontWeight { get; set; } = DefaultFontWeight;
 
     public string FloatingFontWeight { get; set; } = DefaultFontWeight;
 
-    public string GetFontWeight() => UseFloatingWindow ? FloatingFontWeight : FontWeight;
+    public string GetFontWeight() => ReadFloatingPreferences ? FloatingFontWeight : FontWeight;
 
     public ForegroundColorMode ForegroundColorMode { get; set; } = ForegroundColorMode.System;
 
@@ -630,15 +638,12 @@ public sealed class AppSettings
             FloatingWindowWidth = defaults.FloatingWindowWidth;
             FloatingLyricsLayoutScalePercent = defaults.FloatingLyricsLayoutScalePercent;
             EnableFloatingControlPanel = defaults.EnableFloatingControlPanel;
-            ShowFloatingPlayerExtensions = defaults.ShowFloatingPlayerExtensions;
             ShowFloatingBackground = defaults.ShowFloatingBackground;
             ForceAlwaysOnTop = defaults.ForceAlwaysOnTop;
             FloatingWindowLayer = defaults.FloatingWindowLayer;
             FloatingPanelBlurAmount = defaults.FloatingPanelBlurAmount;
             FloatingPanelBrightness = defaults.FloatingPanelBrightness;
             FloatingPanelTintOpacity = defaults.FloatingPanelTintOpacity;
-            FloatingFontFamily = defaults.FloatingFontFamily;
-            FloatingFontWeight = defaults.FloatingFontWeight;
             FloatingForegroundColorMode = defaults.FloatingForegroundColorMode;
             FloatingForegroundColor = defaults.FloatingForegroundColor;
             FloatingShowTextShadow = defaults.FloatingShowTextShadow;
@@ -654,7 +659,6 @@ public sealed class AppSettings
             ControlPanelTriggerMethod = defaults.ControlPanelTriggerMethod;
             ControlPanelTriggerCover = defaults.ControlPanelTriggerCover;
             ControlPanelTriggerLyrics = defaults.ControlPanelTriggerLyrics;
-            ShowPlayerExtensions = defaults.ShowPlayerExtensions;
             HorizontalAnchor = defaults.HorizontalAnchor;
             TaskbarAvoidanceEnabled = defaults.TaskbarAvoidanceEnabled;
             XOffset = defaults.XOffset;
@@ -664,8 +668,6 @@ public sealed class AppSettings
             ShowBackground = defaults.ShowBackground;
             BackgroundOpacity = defaults.BackgroundOpacity;
             ShowBorder = defaults.ShowBorder;
-            FontFamily = defaults.FontFamily;
-            FontWeight = defaults.FontWeight;
             ForegroundColorMode = defaults.ForegroundColorMode;
             ForegroundColor = defaults.ForegroundColor;
             ShowTextShadow = defaults.ShowTextShadow;

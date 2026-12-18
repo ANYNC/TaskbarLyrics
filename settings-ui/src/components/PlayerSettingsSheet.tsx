@@ -22,7 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
+import "./PlayerSettingsSheet.css";
 import {
   Sheet,
   SheetContent,
@@ -102,7 +102,7 @@ export function PlayerIconGlyph({
       src={DEFAULT_PLAYER_ICON_URL}
       alt=""
       draggable={false}
-      className={cn("object-contain opacity-75 dark:invert", className)}
+      className={cn("object-contain opacity-[var(--player-icon-opacity,0.75)] dark:invert", className)}
     />
   );
 }
@@ -482,20 +482,29 @@ export function PlayerSettingsSheet({
     ? currentProviders.find((p) => p.providerId === providerSortable.overlay?.id) ?? null
     : null;
 
+  const enabledProviderCount = currentProviders.filter((provider) => provider.enabled).length;
+
+  function addPlayerHint() {
+    if (discoveryBanner) return discoveryBanner;
+    if (awaitingSession) return t("UI_SelectAMediaSessionFirst");
+    if (formInvalid && !iconReading) return t("UI_CheckPlayerInformation");
+    return formatText("UI_PlayerToAdd", displayName.trim());
+  }
+
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent side="right" className="flex flex-col gap-0 p-0" onEscapeKeyDown={keepOpenWhileEditingNumber}>
-          <SheetHeader className="flex min-h-[72px] flex-row items-center gap-[11px] border-b border-border px-4 py-3.5 pr-12 text-left">
-            <span className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-input bg-secondary">
+        <SheetContent side="right" className="flex flex-col gap-0 p-0 [--player-icon-opacity:0.66]" onEscapeKeyDown={keepOpenWhileEditingNumber}>
+          <SheetHeader className="flex min-h-16 shrink-0 flex-row items-center gap-[11px] border-b border-border px-4 py-2.5 pr-12 text-left">
+            <span className="grid size-[30px] shrink-0 place-items-center">
               {mode === "add" ? (
-                <PlayerIconGlyph className="size-6" />
+                <PlayerIconGlyph className="size-7" />
               ) : (
                 <PlayerIconGlyph
                   icon={source?.icon}
                   presetIconId={source?.presetIconId}
                   presetIconColor={source?.presetIconColor}
-                  className="size-6 rounded-[5px]"
+                  className="size-7 rounded-[5px]"
                 />
               )}
             </span>
@@ -503,21 +512,22 @@ export function PlayerSettingsSheet({
               <SheetTitle className="truncate text-[15px] font-bold">
                 {mode === "add" ? t("UI_AddPlayer") : source?.name ?? t("UI_PlayerSettings")}
               </SheetTitle>
-              <SheetDescription className="truncate text-xs">
+              <SheetDescription className="truncate text-[11px]">
                 {mode === "add"
                   ? t("UI_ChooseAPlayerFromMediaSessions")
-                  : source?.adapter ?? ""}
+                  : source?.custom
+                    ? source.adapter
+                    : t("UI_PlayerSettings")}
               </SheetDescription>
             </div>
           </SheetHeader>
 
-          <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
-
+          <div className="player-settings-body">
             {/* Media Sessions Discovery (Add mode) */}
             {mode === "add" ? (
-              <section className="flex flex-col gap-3">
+              <section className="flex flex-col gap-[7px]">
                 <div className="flex items-center justify-between gap-2">
-                  <strong className="text-sm font-semibold">{t("UI_DetectedMediaSessions")}</strong>
+                  <strong className="player-settings-title">{t("UI_DetectedMediaSessions")}</strong>
                   <Button
                     type="button"
                     variant="ghost"
@@ -545,31 +555,39 @@ export function PlayerSettingsSheet({
                           key={session.sourceAppUserModelId}
                           type="button"
                           aria-pressed={pressed}
+                          title={session.sourceAppUserModelId}
                           onClick={() => selectSession(session)}
                           className={cn(
-                            "flex items-center gap-3 rounded-[var(--radius-sm)] border px-3 py-2.5 text-left transition-[background-color,border-color] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            "flex items-center gap-[9px] rounded-[var(--radius-sm)] border px-[11px] py-2 text-left transition-[background-color,border-color] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             pressed
                               ? "border-choice-selected-border bg-choice-selected-bg"
                               : "border-choice-border bg-choice-bg hover:border-choice-hover-border hover:bg-choice-hover-bg"
                           )}
                         >
-                          <span className="flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-muted/50">
+                          <span className="grid size-6 shrink-0 place-items-center">
                             <PlayerIconGlyph icon={sessionIcon} className="size-5" />
                           </span>
                           <span className="flex min-w-0 flex-1 flex-col">
-                            <strong className="truncate text-sm font-medium">
+                            <strong className="truncate text-xs font-semibold">
                               {session.displayName}
                             </strong>
-                            <span className="truncate text-xs text-muted-foreground">
+                            <span className="truncate text-[11px] leading-4 text-muted-foreground">
                               {session.isPlaying ? t("UI_Playing") : t("UI_Paused")}
                               {session.trackTitle ? ` · ${session.trackTitle}` : ""}
                             </span>
                             {session.displayName !== session.sourceAppUserModelId ? (
-                              <span className="truncate font-mono text-[10px] text-muted-foreground/80">
+                              <span className="truncate font-mono text-[10px] leading-4 text-muted-foreground/80">
                                 {session.sourceAppUserModelId}
                               </span>
                             ) : null}
                           </span>
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "size-3.5 shrink-0 rounded-full",
+                              pressed ? "border-4 border-foreground" : "border border-muted-foreground"
+                            )}
+                          />
                         </button>
                       );
                     })}
@@ -589,43 +607,18 @@ export function PlayerSettingsSheet({
                     <strong className="text-xs font-medium">
                       {t("UI_NoPlayersAvailableToAdd")}
                     </strong>
-                    <span className="max-w-[260px] ui-description text-muted-foreground">
+                    <span className="max-w-[260px] player-settings-hint text-muted-foreground">
                       {t("UI_OpenAPlayerAndPlayASongThenRefresh")}
                     </span>
                   </div>
                 )}
-
-                {discoveryBanner ? (
-                  <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
-                    {discoveryBanner}
-                  </p>
-                ) : null}
               </section>
-            ) : null}
-
-            {/* Player Recognition Toggle */}
-            <section className="flex items-center justify-between gap-4 rounded-[var(--radius)] border border-border bg-background px-3.5 py-3">
-              <div className="flex flex-col gap-0.5">
-                <strong className="text-[13px] font-semibold">{t("UI_PlayerRecognition")}</strong>
-                <span className="ui-description text-muted-foreground">
-                  {t("UI_StopMonitoringThisPlayerWhenOffExistingOffsetSettings")}
-                </span>
-              </div>
-              <Switch
-                checked={mode === "add" ? newPlayerEnabled : Boolean(source?.enabled)}
-                onCheckedChange={toggleRecognition}
-                aria-label={t("UI_EnablePlayerRecognition")}
-              />
-            </section>
-
-            {open && mode === "edit" && extensionProfile ? (
-              <PlayerExtensionsCard key={extensionProfile.settingsSourceId} profile={extensionProfile} onCloseSheet={() => onOpenChange(false)} />
             ) : null}
 
             {/* Player Card Info (Add mode or Custom Player edit mode) */}
             {mode === "add" || source?.custom ? (
               <section
-                className="flex flex-col gap-3 rounded-[var(--radius)] border border-border bg-background p-3.5"
+                className="player-settings-group flex flex-col gap-2 px-[13px] py-3"
                 aria-label={t("UI_PlayerCardInformation")}
               >
                 <div className="flex items-center gap-3">
@@ -677,7 +670,7 @@ export function PlayerSettingsSheet({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <small className="ui-feedback text-muted-foreground" role="status" aria-live="polite">
+                  <small className="player-settings-hint text-muted-foreground" role="status" aria-live="polite">
                     {iconStatus}
                   </small>
                   {canClearIcon ? (
@@ -687,26 +680,8 @@ export function PlayerSettingsSheet({
                   ) : null}
                 </div>
 
-                <div className="flex items-center gap-2 pt-1">
-                  {mode === "add" ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={formInvalid}
-                      onClick={() => {
-                        pendingActionAdapterRef.current = selectedSessionId;
-                        setBusy(true);
-                        setDiscoveryBanner(t("UI_AddingPlayer"));
-                        postHostMessage({
-                          type: "addPlayerSource",
-                          value: buildPlayerInfoPayload(),
-                        });
-                      }}
-                    >
-                      {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                      <span>{t("UI_AddPlayer")}</span>
-                    </Button>
-                  ) : (
+                {mode === "edit" ? (
+                  <div className="flex justify-end">
                     <Button
                       type="button"
                       size="sm"
@@ -723,180 +698,240 @@ export function PlayerSettingsSheet({
                       {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
                       <span>{t("UI_SavePlayerInformation")}</span>
                     </Button>
-                  )}
-                </div>
-              </section>
-            ) : null}
-
-            {/* Per-player Lyric Sync Offset (Edit mode) */}
-            {mode === "edit" && source ? (
-              <section className="flex flex-col gap-2.5 rounded-[var(--radius)] border border-border bg-background p-3.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-col gap-0.5">
-                    <strong className="text-[13px] font-semibold">
-                      {t("UI_LyricSynchronizationOffset")}
-                    </strong>
-                    <span className="ui-description text-muted-foreground">
-                      {t("UI_PositiveValuesAdvanceLyricsNegativeValuesDelayThem")}
-                    </span>
                   </div>
-                  <output className="shrink-0 font-mono text-xs font-medium text-foreground">
-                    {formatPlayerOffset(currentOffset)}
-                  </output>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <NumberStepper
-                    size="sm"
-                    value={currentOffset}
-                    min={-5000}
-                    max={5000}
-                    step={10}
-                    delta={100}
-                    unit="ms"
-                    inputAriaLabel={t("UI_LyricSynchronizationOffsetInMilliseconds")}
-                    decreaseLabel={t("UI_DelayBy100Milliseconds")}
-                    increaseLabel={t("UI_AdvanceBy100Milliseconds")}
-                    onCommit={commitPlayerOffset}
-                    className="w-[144px]"
-                  />
-
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-8"
-                    disabled={currentOffset === source.defaultOffset}
-                    onClick={() => commitPlayerOffset(source.defaultOffset)}
-                  >
-                    <RotateCcw className="size-3.5" />
-                    <span>{t("UI_RestoreRecommendedOffset")}</span>
-                  </Button>
-                </div>
+                ) : null}
               </section>
             ) : null}
 
-            {mode === "edit" && source && typeof skipLyricSearch === "boolean" ? (
-              <section className="flex items-center justify-between gap-2 rounded-[var(--radius)] border border-border bg-background p-3.5">
+            <div className="player-settings-group">
+              <section className="player-settings-toggle">
                 <div className="flex flex-col gap-0.5">
-                  <strong className="text-[13px] font-semibold">{t("UI_SkipLyricSearch")}</strong>
-                  <span id="skip-lyric-search-description" className="ui-description text-muted-foreground">
-                    {t("UI_SkipLyricSearchDescription")}
+                  <strong className="player-settings-title">{t("UI_PlayerRecognition")}</strong>
+                  <span className="player-settings-hint text-muted-foreground">
+                    {mode === "add"
+                      ? t("UI_RecognizePlayerOnAdd")
+                      : t("UI_StopMonitoringThisPlayerWhenOffExistingOffsetSettings")}
                   </span>
                 </div>
                 <Switch
-                  aria-label={t("UI_SkipLyricSearch")}
-                  aria-describedby="skip-lyric-search-description"
-                  checked={skipLyricSearch}
-                  onCheckedChange={(checked) => {
-                    updateLocalSettings((prev) => ({
-                      ...prev,
-                      playerSkipLyricSearch: { ...prev.playerSkipLyricSearch, [source.adapter]: checked },
-                    }));
-                    markApplying();
-                    postHostMessage({ type: "update", key: `playerSkipLyricSearch:${source.adapter}`, value: checked });
-                  }}
+                  checked={mode === "add" ? newPlayerEnabled : Boolean(source?.enabled)}
+                  onCheckedChange={toggleRecognition}
+                  aria-label={t("UI_EnablePlayerRecognition")}
                 />
               </section>
-            ) : null}
 
-            {/* Online Lyric Provider Trust Order */}
-            <section className="flex flex-col gap-2.5 rounded-[var(--radius)] border border-border bg-background p-3.5">
-              <div className="flex flex-col gap-0.5">
-                <strong className="text-[13px] font-semibold">
-                  {t("UI_OnlineLyricSourceTrustOrder")}
-                </strong>
-                <span className="ui-description text-muted-foreground">
-                  {t("UI_DragHandlesOnTheLeftToSortTrustedSources")}
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-1.5" aria-label={t("UI_OnlineLyricSourceTrustOrder")}>
-                {providerSortable.displayItems.map((item, idx) => {
-                  const providerName =
-                    providerDefaults.find((p) => p.providerId === item.providerId)?.name ??
-                    item.providerId;
-                  const isDragging = providerSortable.activeId === item.providerId;
-                  return (
-                    <div
-                      key={item.providerId}
-                      ref={providerSortable.setItemRef(item.providerId)}
-                      data-provider-row={item.providerId}
-                      data-dragging={isDragging ? "true" : undefined}
-                      className={cn(
-                        "flex items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-2 transition-[border-color,background-color,opacity,box-shadow] duration-150 select-none",
-                        isDragging
-                          ? "border-dashed border-ring/60 bg-accent/30 opacity-35"
-                          : "border-border bg-muted/20 hover:border-input hover:bg-muted/35",
-                        !isDragging && !item.enabled && "opacity-60"
-                      )}
-                    >
-                      <button
-                        type="button"
-                        aria-label={`${t("UI_Drag")} ${providerName} ${t("UI_AdjustTrustOrder")}`}
-                        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                        onPointerDown={(e) => providerSortable.handlePointerDown(item.providerId, e)}
-                        onKeyDown={(e) => {
-                          if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-                          e.preventDefault();
-                          const targetIdx = idx + (e.key === "ArrowUp" ? -1 : 1);
-                          providerSortable.reorderByIndex(idx, targetIdx);
-                        }}
-                        className="-ml-1 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-[5px] bg-transparent p-0 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring active:cursor-grabbing"
-                      >
-                        <GripVertical className="size-4" />
-                      </button>
-
-                      <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
-                        {providerName}
+              {/* Per-player Lyric Sync Offset (Edit mode) */}
+              {mode === "edit" && source ? (
+                <section className="flex flex-col gap-2 px-[13px] py-[11px]">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="flex flex-col gap-0.5">
+                      <strong className="player-settings-title">
+                        {t("UI_LyricSynchronizationOffset")}
+                      </strong>
+                      <span className="player-settings-hint text-muted-foreground">
+                        {t("UI_PositiveValuesAdvanceLyricsNegativeValuesDelayThem")}
                       </span>
-
-                      <Switch
-                        size="sm"
-                        checked={item.enabled}
-                        onCheckedChange={(checked) => {
-                          const next = currentProviders.map((p) =>
-                            p.providerId === item.providerId ? { ...p, enabled: checked } : p
-                          );
-                          commitProviders(next);
-                        }}
-                        aria-label={`${t("UI_Enable")} ${providerName} ${t("UI_OnlineLyricSource")}`}
-                      />
                     </div>
-                  );
-                })}
-              </div>
+                    <output className="shrink-0 text-xs font-semibold whitespace-nowrap tabular-nums">
+                      {formatPlayerOffset(currentOffset)}
+                    </output>
+                  </div>
 
-              <span className="sr-only" aria-live="polite">
-                {providerAnnouncement}
-              </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <NumberStepper
+                      size="sm"
+                      value={currentOffset}
+                      min={-5000}
+                      max={5000}
+                      step={10}
+                      delta={100}
+                      unit="ms"
+                      inputAriaLabel={t("UI_LyricSynchronizationOffsetInMilliseconds")}
+                      decreaseLabel={t("UI_DelayBy100Milliseconds")}
+                      increaseLabel={t("UI_AdvanceBy100Milliseconds")}
+                      onCommit={commitPlayerOffset}
+                      className="w-[144px]"
+                    />
 
-              {!currentProviders.some((p) => p.enabled) ? (
-                <p className="text-xs text-muted-foreground">
-                  {t("UI_AllOnlineSourcesAreOffOnlyLocalLyricsWill")}
-                </p>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 gap-[5px] px-[5px] text-[11px] text-muted-foreground hover:text-foreground"
+                      aria-label={t("UI_RestoreRecommendedOffset")}
+                      title={t("UI_RestoreRecommendedOffset")}
+                      disabled={currentOffset === source.defaultOffset}
+                      onClick={() => commitPlayerOffset(source.defaultOffset)}
+                    >
+                      <RotateCcw className="size-3.5" />
+                      <span>{t("UI_RestoreRecommended")}</span>
+                    </Button>
+                  </div>
+                </section>
               ) : null}
-            </section>
+            </div>
+
+            <div className="player-settings-group">
+              {mode === "edit" && source && typeof skipLyricSearch === "boolean" ? (
+                <section className="player-settings-toggle">
+                  <div className="flex flex-col gap-0.5">
+                    <strong className="player-settings-title">{t("UI_SkipLyricSearch")}</strong>
+                    <span id="skip-lyric-search-description" className="player-settings-hint text-muted-foreground">
+                      {t("UI_SkipLyricSearchDescription")}
+                    </span>
+                  </div>
+                  <Switch
+                    aria-label={t("UI_SkipLyricSearch")}
+                    aria-describedby="skip-lyric-search-description"
+                    checked={skipLyricSearch}
+                    onCheckedChange={(checked) => {
+                      updateLocalSettings((prev) => ({
+                        ...prev,
+                        playerSkipLyricSearch: { ...prev.playerSkipLyricSearch, [source.adapter]: checked },
+                      }));
+                      markApplying();
+                      postHostMessage({ type: "update", key: `playerSkipLyricSearch:${source.adapter}`, value: checked });
+                    }}
+                  />
+                </section>
+              ) : null}
+
+              <section className="px-[13px] pt-2.5 pb-3" aria-labelledby="player-provider-title">
+                <div className="flex items-center justify-between gap-2">
+                  <strong id="player-provider-title" className="player-settings-title">
+                    {t("UI_OnlineLyricSources")}
+                  </strong>
+                  <span className="player-settings-hint shrink-0 font-medium text-muted-foreground tabular-nums">
+                    {formatText("UI_LyricSourcesEnabled", enabledProviderCount, currentProviders.length)}
+                  </span>
+                </div>
+                <p className="player-settings-hint mt-0.5 mb-[9px] text-muted-foreground">
+                  {t("UI_LyricSourceOrderHint")}
+                </p>
+                <div className="flex flex-col gap-1.5" role="group" aria-label={t("UI_OnlineLyricSourceTrustOrder")}>
+                  {providerSortable.displayItems.map((item, idx) => {
+                    const providerName =
+                      providerDefaults.find((p) => p.providerId === item.providerId)?.name ??
+                      item.providerId;
+                    const isDragging = providerSortable.activeId === item.providerId;
+                    return (
+                      <div
+                        key={item.providerId}
+                        ref={providerSortable.setItemRef(item.providerId)}
+                        data-provider-row={item.providerId}
+                        data-dragging={isDragging ? "true" : undefined}
+                        className={cn(
+                          "flex items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-2 transition-[border-color,background-color,opacity,box-shadow] duration-150 select-none",
+                          isDragging
+                            ? "border-dashed border-ring/60 bg-accent/30 opacity-35"
+                            : "border-border bg-muted/20 hover:border-input hover:bg-muted/35",
+                          !isDragging && !item.enabled && "opacity-60"
+                        )}
+                      >
+                        <button
+                          type="button"
+                          aria-label={`${t("UI_Drag")} ${providerName} ${t("UI_AdjustTrustOrder")}`}
+                          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                          onPointerDown={(e) => providerSortable.handlePointerDown(item.providerId, e)}
+                          onKeyDown={(e) => {
+                            if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+                            e.preventDefault();
+                            const targetIdx = idx + (e.key === "ArrowUp" ? -1 : 1);
+                            providerSortable.reorderByIndex(idx, targetIdx);
+                          }}
+                          className="-ml-1 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-[5px] bg-transparent p-0 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring active:cursor-grabbing"
+                        >
+                          <GripVertical className="size-4" />
+                        </button>
+
+                        <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+                          {providerName}
+                        </span>
+
+                        <Switch
+                          size="sm"
+                          checked={item.enabled}
+                          onCheckedChange={(checked) => {
+                            const next = currentProviders.map((p) =>
+                              p.providerId === item.providerId ? { ...p, enabled: checked } : p
+                            );
+                            commitProviders(next);
+                          }}
+                          aria-label={`${t("UI_Enable")} ${providerName} ${t("UI_OnlineLyricSource")}`}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <span className="sr-only" aria-live="polite">
+                  {providerAnnouncement}
+                </span>
+
+                {enabledProviderCount === 0 ? (
+                  <p className="player-settings-hint mt-2 text-muted-foreground" role="status">
+                    {t("UI_AllOnlineSourcesAreOffOnlyLocalLyricsWill")}
+                  </p>
+                ) : null}
+              </section>
+            </div>
+
+            {open && mode === "edit" && extensionProfile ? (
+              <PlayerExtensionsCard
+                key={extensionProfile.settingsSourceId}
+                profile={extensionProfile}
+                onCloseSheet={() => onOpenChange(false)}
+              />
+            ) : null}
 
             {/* Remove Custom Player */}
             {mode === "edit" && source?.custom ? (
-              <>
-                <Separator />
-                <div className="flex justify-end">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => setRemoveDialogOpen(true)}
-                  >
-                    <Trash2 className="size-3.5" />
-                    <span>{t("UI_RemoveThisPlayer_3")}</span>
-                  </Button>
-                </div>
-              </>
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => setRemoveDialogOpen(true)}
+                >
+                  <Trash2 className="size-3.5" />
+                  <span>{t("UI_RemoveThisPlayer_3")}</span>
+                </Button>
+              </div>
             ) : null}
           </div>
+
+          {mode === "add" ? (
+            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border px-[15px] py-3">
+              <span
+                role="status"
+                className={cn(
+                  "player-settings-hint min-w-0 text-muted-foreground",
+                  discoveryBanner ? "max-h-16 overflow-y-auto break-words" : "truncate"
+                )}
+              >
+                {addPlayerHint()}
+              </span>
+              <Button
+                className="h-8 min-w-[102px]"
+                type="button"
+                size="sm"
+                disabled={formInvalid}
+                onClick={() => {
+                  pendingActionAdapterRef.current = selectedSessionId;
+                  setBusy(true);
+                  setDiscoveryBanner(t("UI_AddingPlayer"));
+                  postHostMessage({
+                    type: "addPlayerSource",
+                    value: buildPlayerInfoPayload(),
+                  });
+                }}
+              >
+                {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
+                <span>{t("UI_AddPlayer")}</span>
+              </Button>
+            </div>
+          ) : null}
         </SheetContent>
       </Sheet>
 

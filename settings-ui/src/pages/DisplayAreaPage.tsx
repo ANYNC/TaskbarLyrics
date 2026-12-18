@@ -1,9 +1,10 @@
+import "./DisplayAreaPage.css";
 import { LyricLayoutGroup } from "@/components/LyricLayoutGroup";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNumberDraft } from "@/hooks/useNumberDraft";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { RadioGroup } from "@/components/ui/radio-group";
-import { ChevronDown, RotateCcw } from "lucide-react";
+import { ChevronDown, Monitor, RotateCcw } from "lucide-react";
 import { ColorPickerPopover, fromArgb, toArgb } from "@/components/ColorPickerPopover";
 import { ModeDemoPreview } from "@/components/ModeDemoPreview";
 import { NumberStepper } from "@/components/NumberStepper";
@@ -162,6 +163,7 @@ export function DisplayAreaPage() {
   const showCover = settings?.showCover !== false;
   const enableControlPanel = Boolean(settings?.enableControlPanel);
   const enableFloatingControlPanel = settings?.enableFloatingControlPanel !== false;
+  const panelEnabled = isFloating ? enableFloatingControlPanel : enableControlPanel;
 
   useEffect(() => {
     if (!focusPlayerExtensionsPending) return;
@@ -169,7 +171,6 @@ export function DisplayAreaPage() {
     const behavior: ScrollBehavior = reduced ? "auto" : "smooth";
     const frame = requestAnimationFrame(() => {
       clearFocusPlayerExtensionsRequest();
-      const panelEnabled = isFloating ? enableFloatingControlPanel : enableControlPanel;
       const targetRow = panelEnabled ? playerExtensionsRowRef.current : controlPanelHeaderRef.current;
       const targetSwitch = panelEnabled ? playerExtensionsSwitchRef.current : controlPanelSwitchRef.current;
       targetRow?.scrollIntoView?.({ behavior, block: "center" });
@@ -182,7 +183,7 @@ export function DisplayAreaPage() {
       }, 1400);
     });
     return () => cancelAnimationFrame(frame);
-  }, [focusPlayerExtensionsPending, clearFocusPlayerExtensionsRequest, isFloating, enableControlPanel, enableFloatingControlPanel]);
+  }, [focusPlayerExtensionsPending, clearFocusPlayerExtensionsRequest, panelEnabled]);
   const showBackground = Boolean(settings?.showBackground);
   const showBorder = Boolean(settings?.showBorder);
 
@@ -284,21 +285,13 @@ export function DisplayAreaPage() {
     : embeddedForegroundColorMode;
   const incomingHex = isFloating ? floatingIncomingHex : embeddedIncomingHex;
   const lastCustomHex = isFloating ? lastFloatingCustomHex : lastEmbeddedCustomHex;
-  const fontFamilyKey = isFloating ? "floatingFontFamily" : "fontFamily";
-  const fontWeightKey = isFloating ? "floatingFontWeight" : "fontWeight";
   const foregroundColorModeKey = isFloating
     ? "floatingForegroundColorMode"
     : "foregroundColorMode";
   const foregroundColorKey = isFloating ? "floatingForegroundColor" : "foregroundColor";
   const showTextShadowKey = isFloating ? "floatingShowTextShadow" : "showTextShadow";
-  const rawActiveFontFamily = isFloating
-    ? settings?.floatingFontFamily ?? settings?.fontFamily
-    : settings?.fontFamily;
-  const activeFontWeight = String(
-    isFloating
-      ? settings?.floatingFontWeight ?? settings?.fontWeight ?? "Normal"
-      : settings?.fontWeight ?? "Normal"
-  );
+  const rawActiveFontFamily = settings?.fontFamily;
+  const activeFontWeight = settings?.fontWeight ?? "Normal";
   const activeShowTextShadow = Boolean(
     isFloating
       ? settings?.floatingShowTextShadow ?? settings?.showTextShadow
@@ -468,38 +461,19 @@ export function DisplayAreaPage() {
 
   const appearanceSummary = formatText(
     "UI_BackgroundBorder",
-    showBackground ? t("UI_On_15") : t("UI_Close"),
-    showBorder ? t("UI_On_15") : t("UI_Close")
+    showBackground ? t("UI_On_15") : t("UI_Off"),
+    showBorder ? t("UI_On_15") : t("UI_Off")
   );
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-[var(--radius)] border border-border bg-muted px-3.5 py-2">
-        <small className="ui-description text-muted-foreground">
-          {t("UI_CheckTheLyricWindowToSeeChangesAsYou")}
-        </small>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="min-h-[34px] rounded-[var(--radius-sm)] px-3 text-[12px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
-          onClick={() => postHostMessage({ type: "showLyricsWindow" })}
-        >
-          {t("UI_ShowLyricWindow")}
-        </Button>
-      </div>
-
-      {/* Display Presentation Mode Card */}
-      <Card className="@container/modes overflow-visible">
+    <div className="display-area flex min-w-0 flex-col gap-4">
+      <Card className="@container/modes">
         <CardHeader divided layout="row" className="flex-wrap">
           <div className="min-w-0">
-            <CardTitle>{t("UI_DisplayMode")}</CardTitle>
-            <CardDescription className="mt-1">
-              {t("UI_ChooseWhereLyricsAppearAndAdjustTheSizeInteraction")}
-            </CardDescription>
+            <CardTitle>{t("UI_DisplayModeHeading")}</CardTitle>
+            <CardDescription className="mt-1">{t("UI_DisplaySharedPreferences")}</CardDescription>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 text-[12px] text-muted-foreground">
-            <span>{t("UI_EachModeKeepsItsOwnSettings")}</span>
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button
               type="button"
               variant="ghost"
@@ -513,17 +487,25 @@ export function DisplayAreaPage() {
               }
             >
               <RotateCcw className="size-[13px] shrink-0" />
-              <span>{t("UI_RestoreModeDefaults")}</span>
+              <span>{t("UI_ResetCurrentMode")}</span>
+            </Button>
+            <Button
+              type="button"
+              size="compact"
+              variant="secondary"
+              className="gap-1.5 px-[9px] font-semibold"
+              onClick={() => postHostMessage({ type: "showLyricsWindow" })}
+            >
+              <Monitor className="size-3.5" />
+              {t("UI_ShowLyricWindow")}
             </Button>
           </div>
         </CardHeader>
-
-        {/* 2-Card Mode Picker (matches .window-mode-picker) */}
         <RadioGroup
           value={presentationMode}
           onValueChange={(value) => commitSetting("useFloatingWindow", value === "floating")}
           aria-label={t("UI_LyricWindowDisplayMode")}
-          className="grid grid-cols-1 gap-3 border-b border-border p-[18px] @min-[660px]/modes:grid-cols-2"
+          className="grid grid-cols-1 gap-2.5 px-[18px] py-3.5 @min-[660px]/modes:grid-cols-2"
         >
           <ModeCard
             selected={!isFloating}
@@ -540,358 +522,101 @@ export function DisplayAreaPage() {
         </RadioGroup>
 
         {!isFloating && settings?.taskbarEmbeddingStatus?.trim() ? (
-          <div className="mx-[18px] pt-3">
+          <div className="mx-[18px] pb-3">
             <small role="status" className="ui-description text-muted-foreground">
               {settings.taskbarEmbeddingStatus.trim()}
             </small>
           </div>
         ) : null}
+      </Card>
 
-        {/* Two-column Display Layout (matches .display-layout 1.1fr / 0.9fr) */}
-        <div className="grid grid-cols-1 items-start gap-7 px-[18px] py-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(280px,0.9fr)] xl:gap-10">
-          <div ref={modeStageRef} className="min-w-0">
-            <div
-              key={presentationMode}
-              className="flex min-w-0 flex-col gap-4 animate-in fade-in-0 slide-in-from-top-1 duration-200"
-            >
-            {/* SIZE GROUP */}
-            <section className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]">
-              <DisplayGroupHeader title={t("UI_Size")} />
-
+      <div className="presentation-columns">
+        <div ref={modeStageRef} className="min-w-0">
+          <div
+            key={presentationMode}
+            className="flex min-w-0 flex-col gap-4 animate-in fade-in-0 slide-in-from-top-1 duration-200"
+          >
+            <Card>
+              <DisplayGroupHeader title={t("UI_WindowLayout")} />
               {!isFloating ? (
                 <>
-                  <div className="border-t border-border px-4 py-3">
-                    <SliderNumberRow
-                      label={t("UI_WindowLength")}
-                      description={t("UI_AdjustsWidthOnHorizontalTaskbarsAndHeightOnVertical")}
-                      value={windowWidth}
-                      min={100}
-                      max={maxWindowWidth}
-                      step={1}
-                      unit="px"
-                      sliderAriaLabel={t("UI_EmbeddedWindowLengthSlider")}
-                      inputAriaLabel={t("UI_EmbeddedWindowLengthValue")}
-                      onPreview={previewFor("windowWidth")}
-                      onCommit={(v) => commitRangeSetting("windowWidth", v)}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 items-start gap-4 border-t border-border px-4 py-3 md:grid-cols-[minmax(100px,0.8fr)_minmax(180px,1.2fr)]">
-                    <div className="grid min-w-0 gap-1 md:pt-2">
-                      <strong className="text-[13px] font-semibold">{t("UI_OverallScale")}</strong>
-                      <small className="text-[12px] leading-[1.5] text-muted-foreground">
-                        {t("UI_ScaleTextCoverArtAndSpacingTogether")}
-                      </small>
-                    </div>
-                    <div className="grid min-w-0 gap-1.5">
-                      <SliderNumberInline
-                        value={layoutScale}
-                        min={25}
-                        max={maxScale}
-                        step={5}
-                        unit="%"
-                        sliderAriaLabel={t("UI_LyricAreaScale")}
-                        inputAriaLabel={t("UI_LyricAreaScalePercentage")}
-                        onPreview={previewFor("lyricsLayoutScalePercent")}
-                        onCommit={(v) => commitRangeSetting("lyricsLayoutScalePercent", v)}
+                  <div className="window-sizing">
+                    <div className="border-t border-border px-[18px] py-2.5">
+                      <SliderNumberRow
+                        label={t("UI_WindowLength")}
+                        description={t("UI_AdjustsWidthOnHorizontalTaskbarsAndHeightOnVertical")}
+                        value={windowWidth}
+                        min={100}
+                        max={maxWindowWidth}
+                        step={1}
+                        unit="px"
+                        sliderAriaLabel={t("UI_EmbeddedWindowLengthSlider")}
+                        inputAriaLabel={t("UI_EmbeddedWindowLengthValue")}
+                        onPreview={previewFor("windowWidth")}
+                        onCommit={(v) => commitRangeSetting("windowWidth", v)}
                       />
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <output className="flex flex-1 flex-wrap gap-x-3 gap-y-1 text-[12px] tabular-nums text-muted-foreground">
-                          <span className="whitespace-nowrap">
-                            {t("UI_FontSize")}{" "}
-                            <strong className="font-semibold text-foreground">
-                              {formatMetric(settings?.effectiveFontSize ?? fontSize)} px
-                            </strong>
-                          </span>
-                          <span className="whitespace-nowrap">
-                            {t("UI_CoverArt")}{" "}
-                            <strong className="font-semibold text-foreground">
-                              {showCover
-                                ? `${formatMetric(settings?.effectiveCoverSize ?? coverSize)} px`
-                                : t("UI_Hidden")}
-                            </strong>
-                          </span>
-                          {showCover ? (
+                    </div>
+
+                    <div className="layout-scale grid grid-cols-1 items-start gap-4 border-t border-border px-[18px] py-2.5 md:grid-cols-[minmax(100px,0.8fr)_minmax(180px,1.2fr)]">
+                      <div className="grid min-w-0 gap-1 md:pt-2">
+                        <strong className="text-[13px] font-semibold">{t("UI_OverallScale")}</strong>
+                        <small className="text-[12px] leading-[1.5] text-muted-foreground">
+                          {t("UI_ScaleTextCoverArtAndSpacingTogether")}
+                        </small>
+                      </div>
+                      <div className="grid min-w-0 gap-1.5">
+                        <SliderNumberInline
+                          value={layoutScale}
+                          min={25}
+                          max={maxScale}
+                          step={5}
+                          unit="%"
+                          sliderAriaLabel={t("UI_LyricAreaScale")}
+                          inputAriaLabel={t("UI_LyricAreaScalePercentage")}
+                          onPreview={previewFor("lyricsLayoutScalePercent")}
+                          onCommit={(v) => commitRangeSetting("lyricsLayoutScalePercent", v)}
+                        />
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <output className="flex flex-1 flex-wrap gap-x-3 gap-y-1 text-[12px] tabular-nums text-muted-foreground">
                             <span className="whitespace-nowrap">
-                              {t("UI_Spacing")}{" "}
+                              {t("UI_FontSize")}{" "}
                               <strong className="font-semibold text-foreground">
-                                {formatMetric(settings?.effectiveCoverGap ?? coverGap)} px
+                                {formatMetric(settings?.effectiveFontSize ?? fontSize)} px
                               </strong>
                             </span>
-                          ) : null}
-                        </output>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="ml-auto h-7 px-1 text-[11px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
-                          onClick={() => commitRangeSetting("lyricsLayoutScalePercent", 100)}
-                          aria-label={t("UI_ResetLyricAreaScaleTo100")}
-                          title={t("UI_ResetTo100")}
-                        >
-                          {t("UI_Reset100")}
-                        </Button>
+                            <span className="whitespace-nowrap">
+                              {t("UI_CoverArt")}{" "}
+                              <strong className="font-semibold text-foreground">
+                                {showCover
+                                  ? `${formatMetric(settings?.effectiveCoverSize ?? coverSize)} px`
+                                  : t("UI_Hidden")}
+                              </strong>
+                            </span>
+                            {showCover ? (
+                              <span className="whitespace-nowrap">
+                                {t("UI_Spacing")}{" "}
+                                <strong className="font-semibold text-foreground">
+                                  {formatMetric(settings?.effectiveCoverGap ?? coverGap)} px
+                                </strong>
+                              </span>
+                            ) : null}
+                          </output>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="ml-auto h-7 px-1 text-[11px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
+                            onClick={() => commitRangeSetting("lyricsLayoutScalePercent", 100)}
+                            aria-label={t("UI_ResetLyricAreaScaleTo100")}
+                            title={t("UI_ResetTo100")}
+                          >
+                            {t("UI_Reset100")}
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   </div>
-                </>
-              ) : (
-                <>
-                  <div className="flex flex-wrap gap-x-6 gap-y-2 border-t border-border px-4 py-3 text-[12px] tabular-nums text-muted-foreground">
-                    <span>
-                      {t("UI_Width")}{" "}
-                      <strong className="ml-1.5 text-[14px] font-semibold text-foreground">
-                        {formatMetric(settings?.floatingWindowWidth ?? windowWidth)} px
-                      </strong>
-                    </span>
-                    <span>
-                      {t("UI_Scale")}{" "}
-                      <strong className="ml-1.5 text-[14px] font-semibold text-foreground">
-                        {formatMetric(settings?.floatingLyricsLayoutScalePercent ?? layoutScale)}%
-                      </strong>
-                    </span>
-                  </div>
-                  <p className="m-0 px-4 pb-3 text-[12px] leading-[1.6] text-muted-foreground">
-                    {t("UI_ResizeUsingTheUpperRightCorner")}
-                  </p>
-                </>
-              )}
-
-              {/* Advanced Base Size Collapsible */}
-              <Collapsible
-                open={advancedSizeOpen}
-                onOpenChange={setAdvancedSizeOpen}
-                className="border-t border-border"
-              >
-                <CollapsibleTrigger asChild>
-                  <button
-                    type="button"
-                    className="flex min-h-[56px] w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-nav-hover outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                  >
-                    <div className="grid min-w-0 gap-[3px]">
-                      <strong className="text-[13px] font-semibold">
-                        {t("UI_AdvancedSizeAdjustment")}
-                      </strong>
-                      <small className="text-[12px] leading-[1.45] text-muted-foreground">
-                        {t("UI_EditBaseValuesBeforeScalingTheOverallScaleIs")}
-                      </small>
-                    </div>
-                    <ChevronDown
-                      className={cn(
-                        "size-4 shrink-0 text-muted-foreground transition-transform duration-150",
-                        advancedSizeOpen && "rotate-180"
-                      )}
-                    />
-                  </button>
-                </CollapsibleTrigger>
-
-                <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
-                  <div className="grid">
-                    <div className="border-t border-border px-4 py-3">
-                      <StepperRow
-                        label={t("UI_BaseFontSize")}
-                        description={t("UI_FractionalRenderingValuesArePreservedRange696Px")}
-                        value={fontSize}
-                        min={6}
-                        max={maxFontSize}
-                        step={0.1}
-                        delta={1}
-                        decreaseLabel={t("UI_DecreaseBaseFontSize")}
-                        increaseLabel={t("UI_IncreaseBaseFontSize")}
-                        onCommit={(v) => commitRangeSetting("fontSize", Number(v.toFixed(1)))}
-                      />
-                    </div>
-
-                    <div className={cn("border-t border-border px-4 py-3", !showCover && "opacity-[0.46]")}>
-                      <StepperRow
-                        label={t("UI_BaseCoverSize")}
-                        description={t("UI_LayoutSnapsToWholePixelsRange12200Px")}
-                        value={coverSize}
-                        min={12}
-                        max={maxCoverSize}
-                        step={1}
-                        delta={1}
-                        disabled={!showCover}
-                        decreaseLabel={t("UI_DecreaseBaseCoverSize")}
-                        increaseLabel={t("UI_IncreaseBaseCoverSize")}
-                        onCommit={(v) => commitRangeSetting("coverSize", Math.round(v))}
-                      />
-                    </div>
-
-                    <div className={cn("border-t border-border px-4 py-3", !showCover && "opacity-[0.46]")}>
-                      <SliderNumberRow
-                        label={t("UI_BaseCoverSpacing")}
-                        description={t("UI_DistanceBetweenCoverArtAndLyricsBeforeScaling")}
-                        value={coverGap}
-                        min={0}
-                        max={maxCoverGap}
-                        step={1}
-                        unit="px"
-                        disabled={!showCover}
-                        sliderAriaLabel={t("UI_BaseCoverSpacingSlider")}
-                        inputAriaLabel={t("UI_BaseCoverSpacingValue")}
-                        onPreview={previewFor("coverGap")}
-                        onCommit={(v) => commitRangeSetting("coverGap", v)}
-                      />
-                    </div>
-
-                    <div className={cn("border-t border-border px-4 py-3", !showCover && "opacity-[0.46]")}>
-                      <SliderNumberRow
-                        label={t("UI_BaseCoverCornerRadius")}
-                        description={t("UI_CannotExceedHalfTheBaseCoverSize")}
-                        value={coverCornerRadius}
-                        min={0}
-                        max={maxCoverRadius}
-                        step={1}
-                        unit="px"
-                        disabled={!showCover}
-                        sliderAriaLabel={t("UI_BaseCoverCornerRadiusSlider")}
-                        inputAriaLabel={t("UI_BaseCoverCornerRadiusValue")}
-                        onPreview={previewFor("coverCornerRadius")}
-                        onCommit={(v) => commitRangeSetting("coverCornerRadius", v)}
-                      />
-                    </div>
-
-                    <div className="flex justify-end border-t border-border px-4 py-3">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="compact"
-                        className="px-[9px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
-                        onClick={() => {
-                          markApplying();
-                          postHostMessage({ type: "resetLyricsLayoutBase" });
-                        }}
-                      >
-                        {t("UI_ResetBaseSize")}
-                      </Button>
-                    </div>
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
-            </section>
-
-            {/* TEXT STYLE GROUP (mode-specific: font, weight, color, text shadow) */}
-            <section
-              data-display-group="text-style"
-              className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]"
-            >
-              <DisplayGroupHeader title={t("UI_TextStyle")} />
-
-              <div className="grid gap-3 border-t border-border px-4 py-3">
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-                  <div className="grid min-w-0 gap-1.5">
-                    <strong className="text-[13px] font-semibold text-foreground">
-                      {t("UI_Font")}
-                    </strong>
-                    <Select
-                      value={activeFontFamily}
-                      onValueChange={(v) => commitSetting(fontFamilyKey, v)}
-                    >
-                      <SelectTrigger
-                        className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
-                        aria-label={t("UI_Font")}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {fontOptions.map((font) => (
-                          <SelectItem key={font.value} value={font.value}>
-                            {font.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="grid min-w-0 gap-1.5">
-                    <strong className="text-[13px] font-semibold text-foreground">
-                      {t("UI_FontWeight")}
-                    </strong>
-                    <Select
-                      value={activeFontWeight}
-                      onValueChange={(v) => commitSetting(fontWeightKey, v)}
-                    >
-                      <SelectTrigger
-                        className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
-                        aria-label={t("UI_FontWeight")}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Light">{t("UI_Light_5")}</SelectItem>
-                        <SelectItem value="Normal">{t("UI_General")}</SelectItem>
-                        <SelectItem value="Medium">{t("UI_Medium")}</SelectItem>
-                        <SelectItem value="SemiBold">{t("UI_Semibold")}</SelectItem>
-                        <SelectItem value="Bold">{t("UI_Bold")}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-                  <div className="grid min-w-0 gap-1.5">
-                    <strong className="text-[13px] font-semibold text-foreground">
-                      {t("UI_TextColor")}
-                    </strong>
-                    <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(112px,0.85fr)] gap-2">
-                      <Select
-                        value={foregroundColorMode}
-                        onValueChange={(v) => commitSetting(foregroundColorModeKey, v)}
-                      >
-                        <SelectTrigger
-                          className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
-                          aria-label={t("UI_TextColorMode")}
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="System">{t("UI_FollowSystem")}</SelectItem>
-                          <SelectItem value="Background">{t("UI_FollowLyricBackground")}</SelectItem>
-                          <SelectItem value="Dark">{t("UI_Dark")}</SelectItem>
-                          <SelectItem value="Light">{t("UI_Light")}</SelectItem>
-                          <SelectItem value="Custom">{t("UI_Custom")}</SelectItem>
-                        </SelectContent>
-                      </Select>
-
-                      <ColorPickerPopover
-                        color={effectivePreviewColor}
-                        disabled={foregroundColorMode !== "Custom"}
-                        displayLabel={
-                          foregroundColorMode === "Background" ? t("UI_AutoDetect") : undefined
-                        }
-                        swatchStyle={
-                          foregroundColorMode === "Background"
-                            ? { backgroundImage: "linear-gradient(135deg, #FFFFFF 50%, #111827 50%)" }
-                            : undefined
-                        }
-                        onApply={commitCustomHex}
-                      />
-                    </div>
-                  </div>
-
-                  <label className="flex h-9 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-input bg-secondary px-3">
-                    <span className="text-[13px] font-semibold whitespace-nowrap text-foreground">
-                      {t("UI_TextShadow")}
-                    </span>
-                    <Switch
-                      size="sm"
-                      checked={activeShowTextShadow}
-                      onCheckedChange={(checked) => commitSetting(showTextShadowKey, checked)}
-                      aria-label={t("UI_TextShadow")}
-                    />
-                  </label>
-                </div>
-              </div>
-            </section>
-
-            {/* POSITION GROUP */}
-            <section className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]">
-              <DisplayGroupHeader title={t("UI_Position")} />
-
-              {!isFloating ? (
-                <>
-                  <div className="grid min-h-[54px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border px-4 py-3">
+                  <div className="grid min-h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border px-[18px] py-2.5">
                     <strong className="text-[13px] font-semibold">{t("UI_TaskbarAvoidance")}</strong>
                     <Switch
                       checked={settings?.taskbarAvoidanceEnabled !== false}
@@ -902,7 +627,7 @@ export function DisplayAreaPage() {
                     />
                   </div>
 
-                  <div className="border-t border-border px-4 py-3">
+                  <div className="border-t border-border px-[18px] py-2.5">
                     <SliderNumberRow
                       label={t("UI_HorizontalAnchorPosition")}
                       value={taskbarXAnchor}
@@ -917,7 +642,7 @@ export function DisplayAreaPage() {
                     />
                   </div>
 
-                  <div className="border-t border-border px-4 py-3">
+                  <div className="border-t border-border px-[18px] py-2.5">
                     <SliderNumberRow
                       label={t("UI_VerticalAnchorPosition")}
                       value={taskbarYAnchor}
@@ -934,10 +659,20 @@ export function DisplayAreaPage() {
                 </>
               ) : (
                 <>
-                  <p className="m-0 border-t border-border px-4 py-3 text-[12px] leading-[1.6] text-muted-foreground">
-                    {t("UI_ExpandThePanelThenDragTheDottedHandleTo")}
-                  </p>
-                  <div className="grid gap-2.5 border-t border-border px-4 py-3">
+                  <div className="floating-metrics">
+                    <dl>
+                      <div>
+                        <dt>{t("UI_WindowWidth")}</dt>
+                        <dd>{formatMetric(settings?.floatingWindowWidth ?? windowWidth)}<span>px</span></dd>
+                      </div>
+                      <div>
+                        <dt>{t("UI_OverallScale")}</dt>
+                        <dd>{formatMetric(settings?.floatingLyricsLayoutScalePercent ?? layoutScale)}<span>%</span></dd>
+                      </div>
+                    </dl>
+                    <p className="ui-description mt-2 text-muted-foreground">{t("UI_FloatingResizeAndMove")}</p>
+                  </div>
+                  <div className="window-layer grid gap-2.5 border-t border-border px-[18px] py-2.5">
                     <div className="grid gap-1">
                       <strong className="text-[13px] font-semibold">{t("UI_WindowLayer")}</strong>
                       <small className="text-[12px] leading-[1.5] text-muted-foreground">
@@ -959,382 +694,484 @@ export function DisplayAreaPage() {
                   </div>
                 </>
               )}
-            </section>
+            </Card>
 
-            {/* PLAYBACK CONTROL PANEL GROUP (embedded: smooth collapse when disabled; floating: merged into Floating Card section below) */}
-            {!isFloating ? (
-              <Collapsible
-                open={enableControlPanel}
-                className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]"
-              >
+            <Card data-display-group="text-style">
+              <div className="display-heading">
+                <h3 className="ui-card-title m-0 font-semibold">{t("UI_TextColor")}</h3>
+                <label className="flex cursor-pointer items-center gap-2.5">
+                  <span className="text-[12px] font-semibold">{t("UI_TextShadow")}</span>
+                  <Switch
+                    size="sm"
+                    checked={activeShowTextShadow}
+                    onCheckedChange={(checked) => commitSetting(showTextShadowKey, checked)}
+                    aria-label={t("UI_TextShadow")}
+                  />
+                </label>
+              </div>
+              <div className="border-t border-border px-[18px] py-3">
+                <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(112px,0.85fr)] gap-2">
+                  <Select
+                    value={foregroundColorMode}
+                    onValueChange={(v) => commitSetting(foregroundColorModeKey, v)}
+                  >
+                    <SelectTrigger
+                      className="h-9 w-full rounded-[var(--radius-sm)] border-input bg-secondary text-[12px]"
+                      aria-label={t("UI_TextColorMode")}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="System">{t("UI_FollowSystem")}</SelectItem>
+                      <SelectItem value="Background">{t("UI_FollowLyricBackground")}</SelectItem>
+                      <SelectItem value="Dark">{t("UI_Dark")}</SelectItem>
+                      <SelectItem value="Light">{t("UI_Light")}</SelectItem>
+                      <SelectItem value="Custom">{t("UI_Custom")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+
+                  <ColorPickerPopover
+                    color={effectivePreviewColor}
+                    disabled={foregroundColorMode !== "Custom"}
+                    displayLabel={
+                      foregroundColorMode === "Background" ? t("UI_AutoDetect") : undefined
+                    }
+                    swatchStyle={
+                      foregroundColorMode === "Background"
+                        ? { backgroundImage: "linear-gradient(135deg, #FFFFFF 50%, #111827 50%)" }
+                        : undefined
+                    }
+                    onApply={commitCustomHex}
+                  />
+                </div>
+              </div>
+            </Card>
+
+            <Collapsible open={panelEnabled} asChild>
+              <Card>
                 <div
+                  className="display-heading"
                   ref={controlPanelHeaderRef}
                   data-highlight={highlightedTarget === "controlPanel" ? "true" : undefined}
-                  className={cn(
-                    "grid min-h-[62px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--radius-sm)] px-4 py-3 transition-[background-color,box-shadow] duration-300",
-                    highlightedTarget === "controlPanel" && "bg-accent/70 ring-1 ring-inset ring-ring/45"
-                  )}
                 >
-                  <div className="grid min-w-0 gap-0.5">
-                    <h3 className="ui-card-title m-0 font-semibold">
-                      {t("UI_PlaybackControlPanel")}
-                    </h3>
-                    <small className="truncate ui-caption text-muted-foreground">
-                      {enableControlPanel
-                        ? `${triggerMethod === "Hover" ? t("UI_Hover") : t("UI_Click")} · ${t("UI_Blur")} ${embeddedBlur}px · ${t("UI_Opacity")} ${Math.round(embeddedTintOpacity * 100)}%`
-                        : t("UI_Off")}
-                    </small>
-                  </div>
+                  <h3 className="ui-card-title m-0 font-semibold">{t("UI_PlaybackControls")}</h3>
                   <Switch
                     ref={controlPanelSwitchRef}
                     size="sm"
-                    checked={enableControlPanel}
-                    onCheckedChange={(checked) => commitSetting("enableControlPanel", checked)}
-                    aria-label={t("UI_EnableTaskbarPlaybackControls")}
+                    checked={panelEnabled}
+                    onCheckedChange={(checked) =>
+                      commitSetting(isFloating ? "enableFloatingControlPanel" : "enableControlPanel", checked)
+                    }
+                    aria-label={isFloating ? t("UI_EnableFloatingPlaybackControls") : t("UI_EnableTaskbarPlaybackControls")}
                   />
                 </div>
-
-                <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
-                  <div className="grid min-h-[54px] grid-cols-[minmax(100px,0.8fr)_minmax(180px,1.2fr)] items-center gap-4 border-t border-border px-4 py-3">
-                    <span className="text-[13px] font-semibold text-foreground">
-                      {t("UI_Activation")}
-                    </span>
-                    <div className="justify-self-end">
-                      <SegmentedRadio
-                        ariaLabel={t("UI_Activation")}
-                        value={triggerMethod}
-                        disabled={!enableControlPanel}
-                        className="grid w-[168px] grid-cols-2"
-                        options={[
-                          { value: "Click", label: t("UI_Click") },
-                          { value: "Hover", label: t("UI_Hover") },
-                        ]}
-                        onChange={(v) => commitSetting("controlPanelTriggerMethod", v)}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid min-h-[54px] grid-cols-[minmax(100px,0.8fr)_minmax(180px,1.2fr)] items-center gap-4 border-t border-border px-4 py-3">
-                    <span className="text-[13px] font-semibold text-foreground">
-                      {t("UI_ActivationArea")}
-                    </span>
-                    <div
-                      className="grid w-[168px] grid-cols-2 gap-2 justify-self-end"
-                      role="group"
-                      aria-label={t("UI_ActivationArea")}
-                    >
-                      <label
-                        className={cn(
-                          "inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border border-border px-2.5 text-[12px]",
-                          triggerCover && "bg-accent text-foreground",
-                          (!enableControlPanel || !showCover) && "cursor-default opacity-50"
-                        )}
-                      >
-                        <Checkbox
-                          checked={triggerCover}
-                          disabled={!enableControlPanel || !showCover}
-                          onCheckedChange={(c) => handleToggleTrigger("cover", c === true)}
+                {!isFloating && (
+                  <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+                    <div className="grid min-h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border px-[18px] py-2.5">
+                      <span className="text-[13px] font-semibold text-foreground">
+                        {t("UI_Activation")}
+                      </span>
+                      <div className="justify-self-end">
+                        <SegmentedRadio
+                          ariaLabel={t("UI_Activation")}
+                          value={triggerMethod}
+                          className="grid w-[168px] grid-cols-2 [&:lang(en)]:w-[188px]"
+                          options={[
+                            { value: "Click", label: t("UI_Click") },
+                            { value: "Hover", label: t("UI_Hover") },
+                          ]}
+                          onChange={(v) => commitSetting("controlPanelTriggerMethod", v)}
                         />
-                        <span>{t("UI_CoverArt")}</span>
-                      </label>
-                      <label
-                        className={cn(
-                          "inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border border-border px-2.5 text-[12px]",
-                          triggerLyrics && "bg-accent text-foreground",
-                          !enableControlPanel && "cursor-default opacity-50"
-                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid min-h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border px-[18px] py-2.5">
+                      <span className="text-[13px] font-semibold text-foreground">
+                        {t("UI_ActivationArea")}
+                      </span>
+                      <div
+                        className="grid w-[168px] grid-cols-2 [&:lang(en)]:w-[188px] gap-2 justify-self-end"
+                        role="group"
+                        aria-label={t("UI_ActivationArea")}
                       >
-                        <Checkbox
-                          checked={triggerLyrics}
-                          disabled={!enableControlPanel}
-                          onCheckedChange={(c) => handleToggleTrigger("lyrics", c === true)}
-                        />
-                        <span>{t("UI_Lyrics")}</span>
-                      </label>
+                        <label
+                          className={cn(
+                            "inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border border-border px-1 text-[12px]",
+                            triggerCover && "bg-accent text-foreground",
+                            !showCover && "cursor-default opacity-50"
+                          )}
+                        >
+                          <Checkbox
+                            checked={triggerCover}
+                            disabled={!showCover}
+                            onCheckedChange={(c) => handleToggleTrigger("cover", c === true)}
+                          />
+                          <span>{t("UI_CoverArt")}</span>
+                        </label>
+                        <label
+                          className={cn(
+                            "inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-sm)] border border-border px-1 text-[12px]",
+                            triggerLyrics && "bg-accent text-foreground"
+                          )}
+                        >
+                          <Checkbox
+                            checked={triggerLyrics}
+                            onCheckedChange={(c) => handleToggleTrigger("lyrics", c === true)}
+                          />
+                          <span>{t("UI_Lyrics")}</span>
+                        </label>
+                      </div>
                     </div>
-                  </div>
 
-                  <div
-                    ref={playerExtensionsRowRef}
-                    data-player-extensions-row=""
-                    data-highlight={highlightedTarget === "extensions" ? "true" : undefined}
-                    className={cn(
-                      "grid min-h-[54px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border px-4 py-3 transition-[background-color,box-shadow] duration-300",
-                      highlightedTarget === "extensions" && "bg-accent/70 ring-1 ring-inset ring-ring/45"
-                    )}
-                  >
-                    <div className="grid gap-0.5">
-                      <span className="text-[13px] font-semibold">{t("UI_PlayerExtensions")}</span>
-                      <small className="ui-description text-muted-foreground">{t("UI_PlayerExtensionsDescription")}</small>
-                    </div>
-                    <Switch
-                      ref={playerExtensionsSwitchRef}
-                      size="sm"
-                      checked={settings?.showPlayerExtensions !== false}
-                      disabled={!enableControlPanel}
-                      aria-label={t("UI_PlayerExtensions")}
-                      onCheckedChange={(checked) => commitSetting("showPlayerExtensions", checked)}
-                    />
-                  </div>
+                  </CollapsibleContent>
+                )}
+              </Card>
+            </Collapsible>
 
-                  <div className="border-t border-border px-4 py-3">
+            <Card>
+              <CardHeader>
+                <CardTitle>{t("UI_BackgroundMaterial")}</CardTitle>
+                <CardDescription>
+                  {isFloating
+                    ? t("UI_FloatingMaterialScope")
+                    : enableControlPanel
+                      ? t("UI_TaskbarMaterialScope")
+                      : t("UI_TaskbarMaterialPaused")}
+                </CardDescription>
+              </CardHeader>
+              {isFloating ? (
+                <>
+                  <div className="border-t border-border px-[18px] py-2.5">
                     <SliderNumberRow
                       label={t("UI_Blur")}
-                      value={embeddedBlur}
+                      value={floatingBlur}
                       min={0}
                       max={64}
                       step={1}
                       unit="px"
-                      disabled={!enableControlPanel}
-                      sliderAriaLabel={t("UI_TaskbarPanelBlur")}
-                      inputAriaLabel={t("UI_TaskbarPanelBlurValue")}
-                      onPreview={previewFor("embeddedPanelBlurAmount")}
-                      onCommit={(v) => commitRangeSetting("embeddedPanelBlurAmount", v)}
+                      sliderAriaLabel={t("UI_FloatingCardBlur")}
+                      inputAriaLabel={t("UI_FloatingCardBlurValue")}
+                      onPreview={previewFor("floatingPanelBlurAmount")}
+                      onCommit={(v) => commitRangeSetting("floatingPanelBlurAmount", v)}
                     />
                   </div>
 
-                  <div className="border-t border-border px-4 py-3">
+                  <div className="border-t border-border px-[18px] py-2.5">
                     <SliderNumberRow
                       label={t("UI_Brightness")}
-                      value={Math.round(embeddedBrightness * 100)}
+                      value={Math.round(floatingBrightness * 100)}
                       min={0}
                       max={100}
                       step={1}
                       unit="%"
-                      disabled={!enableControlPanel}
-                      sliderAriaLabel={t("UI_TaskbarPanelBrightness")}
-                      inputAriaLabel={t("UI_TaskbarPanelBrightnessPercentage")}
-                      onPreview={previewFor("embeddedPanelBrightness", (v) => v / 100)}
-                      onCommit={(v) => commitRangeSetting("embeddedPanelBrightness", v / 100)}
+                      sliderAriaLabel={t("UI_FloatingCardBrightness")}
+                      inputAriaLabel={t("UI_FloatingCardBrightnessPercentage")}
+                      onPreview={previewFor("floatingPanelBrightness", (v) => v / 100)}
+                      onCommit={(v) => commitRangeSetting("floatingPanelBrightness", v / 100)}
                     />
                   </div>
 
-                  <div className="border-t border-border px-4 py-3">
+                  <div className="border-t border-border px-[18px] py-2.5">
                     <SliderNumberRow
                       label={t("UI_Opacity")}
-                      value={Math.round(embeddedTintOpacity * 100)}
+                      value={Math.round(floatingTintOpacity * 100)}
                       min={0}
                       max={100}
                       step={1}
                       unit="%"
-                      disabled={!enableControlPanel}
-                      sliderAriaLabel={t("UI_TaskbarPanelOpacity")}
-                      inputAriaLabel={t("UI_TaskbarPanelOpacityPercentage")}
-                      onPreview={previewFor("embeddedPanelTintOpacity", (v) => v / 100)}
-                      onCommit={(v) => commitRangeSetting("embeddedPanelTintOpacity", v / 100)}
+                      sliderAriaLabel={t("UI_FloatingCardOpacity")}
+                      inputAriaLabel={t("UI_FloatingCardOpacityPercentage")}
+                      onPreview={previewFor("floatingPanelTintOpacity", (v) => v / 100)}
+                      onCommit={(v) => commitRangeSetting("floatingPanelTintOpacity", v / 100)}
                     />
                   </div>
-                </CollapsibleContent>
-              </Collapsible>
-            ) : null}
-
-            {/* FLOATING APPEARANCE & INTERACTION GROUP (consolidated) */}
-            {isFloating ? (
-              <section className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]">
-                <DisplayGroupHeader title={t("UI_FloatingBackground")} />
-
-                <div
-                  ref={controlPanelHeaderRef}
-                  data-highlight={highlightedTarget === "controlPanel" ? "true" : undefined}
-                  className={cn(
-                    "grid min-h-[54px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border px-4 py-3 transition-[background-color,box-shadow] duration-300",
-                    highlightedTarget === "controlPanel" && "bg-accent/70 ring-1 ring-inset ring-ring/45"
-                  )}
-                >
-                  <strong className="text-[13px] font-semibold">
-                    {t("UI_PlaybackControlPanel")}
-                  </strong>
-                  <Switch
-                    ref={controlPanelSwitchRef}
-                    size="sm"
-                    checked={enableFloatingControlPanel}
-                    onCheckedChange={(checked) =>
-                      commitSetting("enableFloatingControlPanel", checked)
-                    }
-                    aria-label={t("UI_EnableFloatingPlaybackControls")}
-                  />
-                </div>
-
-                <div
-                  ref={playerExtensionsRowRef}
-                  data-player-extensions-row=""
-                  data-highlight={highlightedTarget === "extensions" ? "true" : undefined}
-                  className={cn(
-                    "grid min-h-[54px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border px-4 py-3 transition-[background-color,box-shadow] duration-300",
-                    !enableFloatingControlPanel && "opacity-[0.46]",
-                    highlightedTarget === "extensions" && "bg-accent/70 ring-1 ring-inset ring-ring/45"
-                  )}
-                >
-                  <div className="grid gap-0.5">
-                    <span className="text-[13px] font-semibold">{t("UI_PlayerExtensions")}</span>
-                    <small className="ui-description text-muted-foreground">{t("UI_PlayerExtensionsDescription")}</small>
+                  <div className="flex items-center justify-between gap-3 border-t border-border px-[18px] py-[11px]">
+                    <div className="grid gap-[3px]">
+                      <strong className="text-[13px] font-semibold">{t("UI_AlwaysShowLyricBackground")}</strong>
+                      <small className="ui-description text-muted-foreground">
+                        {settings?.showFloatingBackground
+                          ? t("UI_FloatingBackgroundHitTest")
+                          : t("UI_KeepTheCoverAndLyricBackgroundVisibleWhenThe")}
+                      </small>
+                    </div>
+                    <Switch
+                      checked={settings?.showFloatingBackground === true}
+                      onCheckedChange={(checked) =>
+                        commitSetting("showFloatingBackground", checked)
+                      }
+                      aria-label={t("UI_AlwaysShowLyricBackground")}
+                    />
                   </div>
-                  <Switch
-                    ref={playerExtensionsSwitchRef}
-                    size="sm"
-                    checked={settings?.showFloatingPlayerExtensions !== false}
-                    disabled={!enableFloatingControlPanel}
-                    aria-label={t("UI_PlayerExtensions")}
-                    onCheckedChange={(checked) => commitSetting("showFloatingPlayerExtensions", checked)}
-                  />
-                </div>
+                </>
+              ) : (
+                <>
+                  {enableControlPanel && (
+                    <>
+                      <div className="border-t border-border px-[18px] py-2.5">
+                        <SliderNumberRow
+                          label={t("UI_Blur")}
+                          value={embeddedBlur}
+                          min={0}
+                          max={64}
+                          step={1}
+                          unit="px"
+                          sliderAriaLabel={t("UI_TaskbarPanelBlur")}
+                          inputAriaLabel={t("UI_TaskbarPanelBlurValue")}
+                          onPreview={previewFor("embeddedPanelBlurAmount")}
+                          onCommit={(v) => commitRangeSetting("embeddedPanelBlurAmount", v)}
+                        />
+                      </div>
 
-                <div className="grid min-h-[54px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border px-4 py-3">
-                  <div className="grid gap-1">
-                    <strong className="text-[13px] font-semibold">
-                      {t("UI_AlwaysShowLyricBackground")}
-                    </strong>
-                    <small className="text-[12px] leading-[1.5] text-muted-foreground">
-                      {t("UI_KeepTheCoverAndLyricBackgroundVisibleWhenThe")}
-                    </small>
-                  </div>
-                  <Switch
-                    checked={settings?.showFloatingBackground === true}
-                    onCheckedChange={(checked) =>
-                      commitSetting("showFloatingBackground", checked)
-                    }
-                    aria-label={t("UI_AlwaysShowLyricBackground")}
-                  />
-                </div>
+                      <div className="border-t border-border px-[18px] py-2.5">
+                        <SliderNumberRow
+                          label={t("UI_Brightness")}
+                          value={Math.round(embeddedBrightness * 100)}
+                          min={0}
+                          max={100}
+                          step={1}
+                          unit="%"
+                          sliderAriaLabel={t("UI_TaskbarPanelBrightness")}
+                          inputAriaLabel={t("UI_TaskbarPanelBrightnessPercentage")}
+                          onPreview={previewFor("embeddedPanelBrightness", (v) => v / 100)}
+                          onCommit={(v) => commitRangeSetting("embeddedPanelBrightness", v / 100)}
+                        />
+                      </div>
 
-                <p className="m-0 border-t border-border px-4 py-3 text-[12px] leading-[1.6] text-muted-foreground">
-                  {t("UI_ThisMaterialAppliesToTheLyricBackgroundAndExpanded")}
-                </p>
-
-                <div className="border-t border-border px-4 py-3">
-                  <SliderNumberRow
-                    label={t("UI_Blur")}
-                    value={floatingBlur}
-                    min={0}
-                    max={64}
-                    step={1}
-                    unit="px"
-                    sliderAriaLabel={t("UI_FloatingCardBlur")}
-                    inputAriaLabel={t("UI_FloatingCardBlurValue")}
-                    onPreview={previewFor("floatingPanelBlurAmount")}
-                    onCommit={(v) => commitRangeSetting("floatingPanelBlurAmount", v)}
-                  />
-                </div>
-
-                <div className="border-t border-border px-4 py-3">
-                  <SliderNumberRow
-                    label={t("UI_Brightness")}
-                    value={Math.round(floatingBrightness * 100)}
-                    min={0}
-                    max={100}
-                    step={1}
-                    unit="%"
-                    sliderAriaLabel={t("UI_FloatingCardBrightness")}
-                    inputAriaLabel={t("UI_FloatingCardBrightnessPercentage")}
-                    onPreview={previewFor("floatingPanelBrightness", (v) => v / 100)}
-                    onCommit={(v) => commitRangeSetting("floatingPanelBrightness", v / 100)}
-                  />
-                </div>
-
-                <div className="border-t border-border px-4 py-3">
-                  <SliderNumberRow
-                    label={t("UI_Opacity")}
-                    value={Math.round(floatingTintOpacity * 100)}
-                    min={0}
-                    max={100}
-                    step={1}
-                    unit="%"
-                    sliderAriaLabel={t("UI_FloatingCardOpacity")}
-                    inputAriaLabel={t("UI_FloatingCardOpacityPercentage")}
-                    onPreview={previewFor("floatingPanelTintOpacity", (v) => v / 100)}
-                    onCommit={(v) => commitRangeSetting("floatingPanelTintOpacity", v / 100)}
-                  />
-                </div>
-              </section>
-            ) : (
-              /* EMBEDDED BACKGROUND & BORDER COLLAPSIBLE */
-              <Collapsible
-                open={embeddedAppearanceOpen}
-                onOpenChange={setEmbeddedAppearanceOpen}
-                className="min-w-0 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))]"
-              >
-                <CollapsibleTrigger asChild>
-                  <button
-                    type="button"
-                    className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left text-[14px] font-semibold transition-colors hover:text-primary outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      <div className="border-t border-border px-[18px] py-2.5">
+                        <SliderNumberRow
+                          label={t("UI_Opacity")}
+                          value={Math.round(embeddedTintOpacity * 100)}
+                          min={0}
+                          max={100}
+                          step={1}
+                          unit="%"
+                          sliderAriaLabel={t("UI_TaskbarPanelOpacity")}
+                          inputAriaLabel={t("UI_TaskbarPanelOpacityPercentage")}
+                          onPreview={previewFor("embeddedPanelTintOpacity", (v) => v / 100)}
+                          onCommit={(v) => commitRangeSetting("embeddedPanelTintOpacity", v / 100)}
+                        />
+                      </div>
+                    </>
+                  )}
+                  <Collapsible
+                    open={embeddedAppearanceOpen}
+                    onOpenChange={setEmbeddedAppearanceOpen}
+                    className="border-t border-border"
                   >
-                    <span className="shrink-0">{t("UI_LyricBackgroundBorder")}</span>
-                    <small className="min-w-0 flex-1 truncate text-right text-[12px] font-normal text-muted-foreground">
-                      {appearanceSummary}
-                    </small>
-                    <ChevronDown
-                      className={cn(
-                        "size-4 shrink-0 text-muted-foreground transition-transform duration-150",
-                        embeddedAppearanceOpen && "rotate-180"
-                      )}
-                    />
-                  </button>
-                </CollapsibleTrigger>
+                    <CollapsibleTrigger asChild>
+                      <button
+                        type="button"
+                        className="flex min-h-[52px] w-full items-center gap-3 px-[18px] py-2.5 text-left text-[13px] font-semibold transition-colors hover:text-primary outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      >
+                        <span className="shrink-0">{t("UI_LyricBackgroundBorder")}</span>
+                        <small className="min-w-0 flex-1 truncate text-right text-[11px] font-normal text-muted-foreground">
+                          {appearanceSummary}
+                        </small>
+                        <ChevronDown
+                          className={cn(
+                            "size-4 shrink-0 text-muted-foreground transition-transform duration-150",
+                            embeddedAppearanceOpen && "rotate-180"
+                          )}
+                        />
+                      </button>
+                    </CollapsibleTrigger>
 
-                <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
-                  <div className="grid">
-                    <div className="grid min-h-[54px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border px-4 py-3">
-                      <strong className="text-[13px] font-semibold">{t("UI_ShowBackground")}</strong>
-                      <Switch
-                        checked={showBackground}
-                        onCheckedChange={(checked) => commitSetting("showBackground", checked)}
-                        aria-label={t("UI_ShowBackground")}
-                      />
-                    </div>
+                    <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+                      <div className="grid">
+                        <div className="grid min-h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border px-[18px] py-2.5">
+                          <strong className="text-[13px] font-semibold">{t("UI_ShowBackground")}</strong>
+                          <Switch
+                            checked={showBackground}
+                            onCheckedChange={(checked) => commitSetting("showBackground", checked)}
+                            aria-label={t("UI_ShowBackground")}
+                          />
+                        </div>
 
-                    <div className={cn("border-t border-border px-4 py-3", !showBackground && "opacity-[0.46]")}>
-                      <SliderNumberRow
-                        label={t("UI_BackgroundOpacity")}
-                        value={Math.round(backgroundOpacity * 100)}
-                        min={0}
-                        max={100}
-                        step={5}
-                        unit="%"
-                        disabled={!showBackground}
-                        sliderAriaLabel={t("UI_BackgroundOpacitySlider")}
-                        inputAriaLabel={t("UI_BackgroundOpacityPercentage")}
-                        onPreview={previewFor("backgroundOpacity", (v) => v / 100)}
-                        onCommit={(v) => commitRangeSetting("backgroundOpacity", v / 100)}
-                      />
-                    </div>
+                        <div className={cn("border-t border-border px-[18px] py-2.5", !showBackground && "opacity-[0.46]")}>
+                          <SliderNumberRow
+                            label={t("UI_BackgroundOpacity")}
+                            value={Math.round(backgroundOpacity * 100)}
+                            min={0}
+                            max={100}
+                            step={5}
+                            unit="%"
+                            disabled={!showBackground}
+                            sliderAriaLabel={t("UI_BackgroundOpacitySlider")}
+                            inputAriaLabel={t("UI_BackgroundOpacityPercentage")}
+                            onPreview={previewFor("backgroundOpacity", (v) => v / 100)}
+                            onCommit={(v) => commitRangeSetting("backgroundOpacity", v / 100)}
+                          />
+                        </div>
 
-                    <div className="grid min-h-[54px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border px-4 py-3">
-                      <strong className="text-[13px] font-semibold">{t("UI_ShowBorder")}</strong>
-                      <Switch
-                        checked={showBorder}
-                        onCheckedChange={(checked) => commitSetting("showBorder", checked)}
-                        aria-label={t("UI_ShowBorder")}
-                      />
-                    </div>
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
-            )}
-            </div>
+                        <div className="grid min-h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-border px-[18px] py-2.5">
+                          <strong className="text-[13px] font-semibold">{t("UI_ShowBorder")}</strong>
+                          <Switch
+                            checked={showBorder}
+                            onCheckedChange={(checked) => commitSetting("showBorder", checked)}
+                            aria-label={t("UI_ShowBorder")}
+                          />
+                        </div>
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                </>
+              )}
+            </Card>
           </div>
-
-          {/* Right Sticky Demo Video */}
-          <ModeDemoPreview mode={presentationMode} />
         </div>
-      </Card>
+        <ModeDemoPreview mode={presentationMode} />
+      </div>
 
       <LyricLayoutGroup
+        fontFamily={activeFontFamily}
+        fontWeight={activeFontWeight}
+        fonts={fontOptions}
+        onFontChange={(value) => commitSetting("fontFamily", value)}
+        onWeightChange={(value) => commitSetting("fontWeight", value)}
         singleLine={settings?.singleLineLyrics === true}
         alignment={settings?.lyricsTextAlignment ?? "Left"}
         cover={coverDisplayValue}
         onLinesChange={(single) => commitSetting("singleLineLyrics", single)}
         onAlignChange={(value) => commitSetting("lyricsTextAlignment", value)}
         onCoverChange={handleCoverDisplayChange}
-      />
+      >
+        <Collapsible
+          open={advancedSizeOpen}
+          onOpenChange={setAdvancedSizeOpen}
+          className="border-t border-border"
+        >
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              className="flex min-h-[56px] w-full items-center justify-between gap-4 px-[18px] py-2.5 text-left transition-colors hover:bg-nav-hover outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            >
+              <div className="grid min-w-0 gap-[3px]">
+                <strong className="text-[13px] font-semibold">{t("UI_LayoutBaseSize")}</strong>
+                <small className="ui-description text-muted-foreground">{t("UI_LayoutBaseSizeHint")}</small>
+              </div>
+              <ChevronDown
+                className={cn(
+                  "size-4 shrink-0 text-muted-foreground transition-transform duration-150",
+                  advancedSizeOpen && "rotate-180"
+                )}
+              />
+            </button>
+          </CollapsibleTrigger>
 
-      {/* Displays Card (deduplicated header with mode segmented control + full-width grid) */}
+          <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+            <div className="grid">
+              <div className="border-t border-border px-[18px] py-2.5">
+                <StepperRow
+                  label={t("UI_BaseFontSize")}
+                  description={t("UI_FractionalRenderingValuesArePreservedRange696Px")}
+                  value={fontSize}
+                  min={6}
+                  max={maxFontSize}
+                  step={0.1}
+                  delta={1}
+                  decreaseLabel={t("UI_DecreaseBaseFontSize")}
+                  increaseLabel={t("UI_IncreaseBaseFontSize")}
+                  onCommit={(v) => commitRangeSetting("fontSize", Number(v.toFixed(1)))}
+                />
+              </div>
+
+              <div className={cn("border-t border-border px-[18px] py-2.5", !showCover && "opacity-[0.46]")}>
+                <StepperRow
+                  label={t("UI_BaseCoverSize")}
+                  description={t("UI_LayoutSnapsToWholePixelsRange12200Px")}
+                  value={coverSize}
+                  min={12}
+                  max={maxCoverSize}
+                  step={1}
+                  delta={1}
+                  disabled={!showCover}
+                  decreaseLabel={t("UI_DecreaseBaseCoverSize")}
+                  increaseLabel={t("UI_IncreaseBaseCoverSize")}
+                  onCommit={(v) => commitRangeSetting("coverSize", Math.round(v))}
+                />
+              </div>
+
+              <div className={cn("border-t border-border px-[18px] py-2.5", !showCover && "opacity-[0.46]")}>
+                <SliderNumberRow
+                  label={t("UI_BaseCoverSpacing")}
+                  description={t("UI_DistanceBetweenCoverArtAndLyricsBeforeScaling")}
+                  value={coverGap}
+                  min={0}
+                  max={maxCoverGap}
+                  step={1}
+                  unit="px"
+                  disabled={!showCover}
+                  sliderAriaLabel={t("UI_BaseCoverSpacingSlider")}
+                  inputAriaLabel={t("UI_BaseCoverSpacingValue")}
+                  onPreview={previewFor("coverGap")}
+                  onCommit={(v) => commitRangeSetting("coverGap", v)}
+                />
+              </div>
+
+              <div className={cn("border-t border-border px-[18px] py-2.5", !showCover && "opacity-[0.46]")}>
+                <SliderNumberRow
+                  label={t("UI_BaseCoverCornerRadius")}
+                  description={t("UI_CannotExceedHalfTheBaseCoverSize")}
+                  value={coverCornerRadius}
+                  min={0}
+                  max={maxCoverRadius}
+                  step={1}
+                  unit="px"
+                  disabled={!showCover}
+                  sliderAriaLabel={t("UI_BaseCoverCornerRadiusSlider")}
+                  inputAriaLabel={t("UI_BaseCoverCornerRadiusValue")}
+                  onPreview={previewFor("coverCornerRadius")}
+                  onCommit={(v) => commitRangeSetting("coverCornerRadius", v)}
+                />
+              </div>
+
+              <div className="flex justify-end border-t border-border px-[18px] py-2.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="compact"
+                  className="px-[9px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  onClick={() => {
+                    markApplying();
+                    postHostMessage({ type: "resetLyricsLayoutBase" });
+                  }}
+                >
+                  {t("UI_ResetBaseSize")}
+                </Button>
+              </div>
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+      </LyricLayoutGroup>
+
+      <Card
+        data-player-extensions-row=""
+        ref={playerExtensionsRowRef}
+        data-highlight={highlightedTarget === "extensions" ? "true" : undefined}
+      >
+        <CardHeader layout="row">
+          <div className="min-w-0">
+            <CardTitle>{t("UI_PlayerExtensions")}</CardTitle>
+            <CardDescription className="mt-1">
+              {enableControlPanel || enableFloatingControlPanel
+                ? t("UI_SharedPlayerExtensions")
+                : t("UI_SharedPlayerExtensionsPaused")}
+            </CardDescription>
+          </div>
+          <Switch
+            ref={playerExtensionsSwitchRef}
+            aria-label={t("UI_PlayerExtensions")}
+            checked={settings?.showPlayerExtensions !== false}
+            onCheckedChange={(checked) => commitSetting("showPlayerExtensions", checked)}
+          />
+        </CardHeader>
+      </Card>
+
       <Card>
         <CardHeader divided layout="row" className="flex-wrap items-center gap-4">
           <div className="min-w-0">
             <CardTitle>{t("UI_Displays")}</CardTitle>
-            <CardDescription className="mt-1">
-              {t("UI_ChooseScreensForLyricsInBothModes")}
-            </CardDescription>
+            <CardDescription role="status" className="mt-1">{displayHint}</CardDescription>
           </div>
           <SegmentedRadio
             ariaLabel={t("UI_LyricDisplaySelectionMode")}
@@ -1382,7 +1219,7 @@ export function DisplayAreaPage() {
                   return (
                     <div
                       key={display.id}
-                      className="flex min-h-[54px] items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-background px-3 py-[9px]"
+                      className="flex min-h-[54px] items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-border bg-[color-mix(in_srgb,var(--preview-bg)_38%,var(--card))] px-3 py-[9px]"
                     >
                       {content}
                     </div>
@@ -1396,7 +1233,7 @@ export function DisplayAreaPage() {
                       "flex min-h-[54px] cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-3 py-[9px] transition-[background-color,border-color] duration-150",
                       checked
                         ? "border-choice-selected-border bg-choice-selected-bg"
-                        : "border-choice-border bg-choice-bg hover:border-choice-hover-border hover:bg-choice-hover-bg"
+                        : "border-choice-border bg-[color-mix(in_srgb,var(--preview-bg)_38%,var(--card))] hover:border-choice-hover-border hover:bg-secondary"
                     )}
                   >
                     {content}
@@ -1415,10 +1252,6 @@ export function DisplayAreaPage() {
               })}
             </div>
           )}
-
-          <small className="ui-description text-muted-foreground" role="status">
-            {displayHint}
-          </small>
         </CardContent>
       </Card>
     </div>
@@ -1429,7 +1262,7 @@ export function DisplayAreaPage() {
 
 function DisplayGroupHeader({ title }: { title: string }) {
   return (
-    <div className="flex min-h-[44px] items-center px-4 py-[11px]">
+    <div className="display-heading">
       <h3 className="ui-card-title m-0 font-semibold">{title}</h3>
     </div>
   );
@@ -1450,13 +1283,13 @@ function ModeCard({
     <RadioGroupPrimitive.Item
       value={variant}
       className={cn(
-        "grid min-h-[96px] min-w-0 grid-cols-[72px_minmax(0,1fr)_16px] items-center gap-3.5 rounded-[var(--radius)] border p-3.5 text-left transition-[background-color,border-color,transform] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.995]",
+        "grid min-h-[70px] min-w-0 grid-cols-[56px_minmax(0,1fr)_16px] items-center gap-3 rounded-[var(--radius)] border px-3.5 py-2.5 text-left transition-[background-color,border-color,transform] duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.995]",
         selected
           ? "border-choice-selected-border bg-choice-selected-bg"
           : "border-choice-border bg-choice-bg hover:border-choice-hover-border hover:bg-choice-hover-bg"
       )}
     >
-      <svg viewBox="0 0 72 48" aria-hidden="true" className="h-12 w-[72px] shrink-0">
+      <svg viewBox="0 0 72 48" aria-hidden="true" className="h-auto w-14 shrink-0">
         <rect
           x="1"
           y="1"
@@ -1496,9 +1329,9 @@ function ModeCard({
         )}
       </svg>
 
-      <div className="grid min-w-0 gap-1.5">
+      <div className="grid min-w-0 gap-[3px]">
         <strong className="text-[13px] font-semibold">{title}</strong>
-        <small className="text-[12px] leading-[1.5] text-muted-foreground">{description}</small>
+        <small className="ui-caption text-muted-foreground">{description}</small>
       </div>
 
       <span
@@ -1590,12 +1423,7 @@ function SliderNumberInline({
           if (typeof v === "number") onCommit(v);
         }}
       />
-      <label
-        className={cn(
-          "relative block",
-          unit === "px" || step < 1 ? "w-[86px]" : "w-[72px]"
-        )}
-      >
+      <label className="relative block w-[84px]">
         <input
           type="number"
           min={min}
@@ -1606,7 +1434,7 @@ function SliderNumberInline({
           {...input}
           aria-label={inputAriaLabel}
           className={cn(
-            "min-h-[30px] w-full rounded-[var(--radius-sm)] border border-transparent bg-muted/72 pl-2 text-right font-mono text-[12px] tabular-nums text-foreground transition-colors outline-none hover:border-border hover:bg-secondary focus-visible:border-ring focus-visible:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            "h-8 w-full rounded-[var(--radius-sm)] border border-input bg-secondary pl-2 text-right font-mono text-[12px] tabular-nums text-foreground transition-colors outline-none hover:border-border hover:bg-secondary focus-visible:border-ring focus-visible:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
             unit === "px" ? "pr-[29px]" : "pr-[27px]"
           )}
         />
@@ -1646,7 +1474,7 @@ function SliderNumberRow({
   onCommit: (value: number) => void;
 }) {
   return (
-    <div className="grid min-w-0 grid-cols-1 items-center gap-4 md:grid-cols-[minmax(100px,0.8fr)_minmax(180px,1.2fr)]">
+    <div className="slider-number-row grid min-w-0 grid-cols-1 items-center gap-4 md:grid-cols-[minmax(100px,0.8fr)_minmax(180px,1.2fr)]">
       <div className="grid min-w-0 gap-1">
         <strong className="text-[13px] font-semibold">{label}</strong>
         {description ? (

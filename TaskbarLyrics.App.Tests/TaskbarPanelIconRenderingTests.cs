@@ -570,8 +570,10 @@ public sealed partial class FloatingPanelInputTests
                 new TestExtensionAdapter(actions, supportsFavorite: true, supportsOpenApp: true, supportsPlaybackOrder: false,
                     sourceApp: "NoOrder", settingsSourceId: "noorder")
             ]);
-            using var panel = new LyricsControlPanelWindow(_ => { }, _ => { }, new PlayerExtensionController(registry));
+            var controller = new PlayerExtensionController(registry);
+            using var panel = new LyricsControlPanelWindow(_ => { }, _ => { }, controller);
             panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
+            controller.SetVisible(true);
             var openButton = (Button)panel.FindName("OpenPlayerButton");
             var openIcon = Assert.IsType<System.Windows.Shapes.Path>(panel.FindName("OpenPlayerIcon"));
             var favoriteButton = (Button)panel.FindName("FavoriteStatus");

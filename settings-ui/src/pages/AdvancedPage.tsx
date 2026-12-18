@@ -6,6 +6,9 @@ import { postHostMessage } from "@/lib/bridge";
 import { deriveSpectrumDisplayMode } from "@/lib/fallbackRules";
 import { t } from "@/lib/i18n";
 
+const maintenanceButtonClass =
+  "min-h-9 min-w-[74px] shrink-0 rounded-[var(--radius-sm)] border border-input bg-secondary px-3 text-[12px] font-semibold text-foreground shadow-none hover:bg-surface-hover";
+
 export function AdvancedPage() {
   const { settings, fallbackRules, setClearCacheDialogOpen, setRestoreDialogOpen } = useSettings();
   const granted = Boolean(settings?.spectrumAudioAccessGranted);
@@ -64,41 +67,43 @@ export function AdvancedPage() {
       </SettingsGroup>
 
       <SettingsGroup title={t("UI_DataMaintenance")}>
-        <SettingRow>
-          <div className="grid min-w-0 gap-[3px]">
-            <strong className="text-[13px] font-semibold">{t("UI_LyricCoverCache")}</strong>
-            <small className="ui-description text-muted-foreground">
-              {t("UI_TheFirstMatchMayBeSlowerAfterClearingSaved")}
-            </small>
-          </div>
-          <Button
-            id="clearCacheButton"
-            type="button"
-            variant="destructive"
-            className="min-h-[34px] shrink-0 rounded-[var(--radius-sm)] px-3 text-[12px] font-semibold"
-            onClick={() => setClearCacheDialogOpen(true)}
-          >
-            {t("UI_ClearCache")}
-          </Button>
-        </SettingRow>
+        <div className="max-[461px]:[&>div]:gap-2.5">
+          <SettingRow>
+            <div className="grid min-w-0 gap-[3px]">
+              <strong className="text-[13px] leading-[19px] font-semibold">{t("UI_LyricCoverCache")}</strong>
+              <small className="ui-description text-muted-foreground">
+                {t("UI_ClearCacheSummary")}
+              </small>
+            </div>
+            <Button
+              id="clearCacheButton"
+              type="button"
+              variant="secondary"
+              className={maintenanceButtonClass}
+              onClick={() => setClearCacheDialogOpen(true)}
+            >
+              {t("UI_ClearCache")}
+            </Button>
+          </SettingRow>
 
-        <SettingRow>
-          <div className="grid min-w-0 gap-[3px]">
-            <strong className="text-[13px] font-semibold">{t("UI_ResetAppSettings")}</strong>
-            <small className="ui-description text-muted-foreground">
-              {t("UI_SettingsWillResetAndApplyImmediatelyExistingSystemAudio")}
-            </small>
-          </div>
-          <Button
-            id="restoreButton"
-            type="button"
-            variant="destructive"
-            className="min-h-[34px] shrink-0 rounded-[var(--radius-sm)] px-3 text-[12px] font-semibold"
-            onClick={() => setRestoreDialogOpen(true)}
-          >
-            {t("UI_RestoreDefaults")}
-          </Button>
-        </SettingRow>
+          <SettingRow>
+            <div className="grid min-w-0 gap-[3px]">
+              <strong className="text-[13px] leading-[19px] font-semibold">{t("UI_ResetAppSettings")}</strong>
+              <small className="ui-description text-muted-foreground">
+                {t("UI_ResetDefaultsSummary")}
+              </small>
+            </div>
+            <Button
+              id="restoreButton"
+              type="button"
+              variant="secondary"
+              className={maintenanceButtonClass}
+              onClick={() => setRestoreDialogOpen(true)}
+            >
+              {t("UI_RestoreDefaults")}
+            </Button>
+          </SettingRow>
+        </div>
       </SettingsGroup>
     </div>
   );

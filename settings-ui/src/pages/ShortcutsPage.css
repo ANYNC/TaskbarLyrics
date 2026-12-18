@@ -1,0 +1,79 @@
+.shortcut-group-title {
+  background: color-mix(in srgb, var(--background) 58%, var(--card));
+}
+
+.shortcut-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(290px, 30%) 80px auto;
+  grid-template-areas: "action binding status toggle";
+  align-items: center;
+  column-gap: 10px;
+  min-height: 52px;
+  padding: 9px 18px;
+}
+
+.shortcut-row > strong { grid-area: action; }
+.shortcut-toggle { grid-area: toggle; justify-self: end; }
+.shortcut-row output {
+  grid-area: status;
+  justify-content: flex-end;
+  line-height: 17px;
+}
+
+.shortcut-binding {
+  grid-area: binding;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.shortcut-recorder > span {
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  gap: 4px 3px;
+}
+
+.shortcut-recorder > span > span { column-gap: 3px; }
+.shortcut-recorder kbd {
+  padding-inline: 4px;
+  line-height: 12px;
+  box-shadow: none;
+}
+
+.shortcut-row:not(:hover, :focus-within) .shortcut-actions button:enabled {
+  opacity: 0.72;
+}
+
+@container (max-width: 660px) {
+  .shortcut-group-title { padding-inline: 14px; }
+  .shortcut-row {
+    grid-template-columns: minmax(0, 1fr) minmax(255px, 56%) auto;
+    grid-template-areas: "action binding toggle" "action status .";
+    gap: 2px 8px;
+    min-height: 58px;
+    padding-inline: 14px;
+  }
+
+  .shortcut-row > strong { align-self: start; padding-top: 6px; }
+  .shortcut-row output { justify-content: flex-start; }
+  .shortcut-binding { gap: 3px; }
+  .shortcut-actions { gap: 0; }
+  .shortcut-actions button { width: 26px; }
+  .shortcut-recorder { padding-inline: 7px; }
+  .shortcut-recorder kbd { padding-inline: 3px; }
+  .shortcut-recorder > span,
+  .shortcut-recorder > span > span { column-gap: 2px; }
+}
+
+@container (max-width: 475px) {
+  .shortcut-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "action toggle" "binding binding" "status status";
+    row-gap: 4px;
+    padding-block: 10px 11px;
+  }
+  .shortcut-row > strong { align-self: center; padding-top: 0; }
+}
