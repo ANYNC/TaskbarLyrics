@@ -87,6 +87,7 @@ const INITIAL_UPDATE_STATUS: UpdateStatusState = {
   releaseNotesHtml: null,
   releaseNotes: null,
   notesComplete: null,
+  isCumulativeUpdate: false,
   noticeDismissed: false,
   noticeIgnored: false,
   lastAvailableMessage: "",
@@ -140,6 +141,7 @@ export interface LiveRangeEntry {
 }
 
 type SettingsNavigationOptions = {
+  updateVersion?: string;
   focusCurrentTrack?: boolean;
   openAddPlayer?: boolean;
   playerSourceId?: string;
@@ -165,6 +167,8 @@ export interface SettingsContextValue {
   markApplying: () => void;
   spectrumCaptureState: SpectrumCaptureState;
   updateStatus: UpdateStatusState;
+  updateNotesVersion: string;
+  setUpdateNotesVersion: (version: string) => void;
   checkForUpdates: () => void;
   pendingConsent: PendingSpectrumConsent | null;
   confirmSpectrumConsent: () => void;
@@ -287,6 +291,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     state: "disabled",
     message: "",
   });
+  const [updateNotesVersion, setUpdateNotesVersion] = useState("");
   const [updateStatus, setUpdateStatus] = useState<UpdateStatusState>(INITIAL_UPDATE_STATUS);
   const [pendingConsent, setPendingConsent] = useState<PendingSpectrumConsent | null>(null);
   const [failureDialogOpen, setFailureDialogOpen] = useState(false);
@@ -351,6 +356,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       const previous = activePageRef.current;
       activePageRef.current = page;
       setActivePageState(page);
+      setUpdateNotesVersion(page === "about" ? options?.updateVersion ?? "" : "");
       setPlayerSettingsSourceId(page === "sources" ? options?.playerSourceId ?? null : null);
       setFocusPlayerExtensionsPending(page === "displayArea" && Boolean(options?.focusPlayerExtensions));
       if (previous !== page) {
@@ -722,6 +728,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           if (typeof page === "string" && VALID_PAGES.has(page as PageId)) {
             setActivePage(page as PageId, {
               focusCurrentTrack: Boolean(payload.focusCurrentTrack),
+              updateVersion: typeof payload.updateVersion === "string" ? payload.updateVersion : undefined,
               playerSourceId: typeof payload.playerSourceId === "string" ? payload.playerSourceId : undefined,
             });
           }
@@ -910,6 +917,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
             }
             const nextKind = (payload.state as UpdateStatusKind | undefined) ?? "idle";
             const msg = typeof payload.message === "string" ? payload.message : "";
+            const nextVersion = typeof payload.version === "string" && payload.version ? payload.version : prev.version;
+            const versionChanged = nextVersion !== prev.version;
             const nextLastAvail =
               nextKind === "available"
                 ? msg || t("Update_Detected")
@@ -920,7 +929,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
             return {
               sequence: seq !== null && Number.isSafeInteger(seq) ? seq : prev.sequence,
               state: nextKind,
-              version: typeof payload.version === "string" ? payload.version : prev.version,
+              version: nextVersion,
               message: msg,
               url: typeof payload.url === "string" && payload.url ? payload.url : prev.url,
               hasUpdate:
@@ -944,15 +953,19 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
               releaseNotesHtml:
                 payload.releaseNotesHtml !== undefined
                   ? (payload.releaseNotesHtml as string | null)
-                  : prev.releaseNotesHtml,
+                  : versionChanged ? null : prev.releaseNotesHtml,
               releaseNotes:
                 payload.releaseNotes !== undefined
                   ? (payload.releaseNotes as string | null)
-                  : prev.releaseNotes,
+                  : versionChanged ? null : prev.releaseNotes,
               notesComplete:
                 typeof payload.notesComplete === "boolean"
                   ? payload.notesComplete
-                  : prev.notesComplete,
+                  : versionChanged ? null : prev.notesComplete,
+              isCumulativeUpdate:
+                typeof payload.isCumulativeUpdate === "boolean"
+                  ? payload.isCumulativeUpdate
+                  : !versionChanged && prev.isCumulativeUpdate,
               noticeDismissed: Boolean(payload.noticeDismissed),
               noticeIgnored: Boolean(payload.noticeIgnored),
               lastAvailableMessage: nextLastAvail,
@@ -998,6 +1011,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       markApplying,
       spectrumCaptureState,
       updateStatus,
+      updateNotesVersion,
+      setUpdateNotesVersion,
       checkForUpdates,
       pendingConsent,
       confirmSpectrumConsent,
@@ -1053,6 +1068,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       markApplying,
       spectrumCaptureState,
       updateStatus,
+      updateNotesVersion,
       checkForUpdates,
       pendingConsent,
       confirmSpectrumConsent,

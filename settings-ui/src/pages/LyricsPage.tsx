@@ -15,7 +15,6 @@ import {
   RollCurveEditor,
 } from "@/components/RollCurveEditor";
 import { SegmentedControl } from "@/components/SegmentedControl";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -68,6 +67,30 @@ const FALLBACK_STATES: readonly { key: FallbackStateKey; labelKey: string }[] = 
   { key: "instrumental", labelKey: "UI_Instrumental" },
   { key: "notFound", labelKey: "UI_NoLyrics" },
 ];
+
+function ModeStatus({ id, label, active, blocked = false }: {
+  id: string;
+  label: string;
+  active: boolean;
+  blocked?: boolean;
+}) {
+  return (
+    <span
+      id={id}
+      data-active={active}
+      className={cn(
+        "inline-flex items-center gap-1.5 text-[11px] font-medium @min-[468px]/playback:whitespace-nowrap",
+        blocked ? "text-destructive" : "text-muted-foreground"
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn("size-1.5 shrink-0 rounded-full", blocked ? "bg-destructive" : active ? "bg-success" : "bg-subtle")}
+      />
+      {label}
+    </span>
+  );
+}
 
 export function LyricsPage() {
   const {
@@ -122,7 +145,8 @@ export function LyricsPage() {
       ? t("UI_AllowedSystemAudioIsCapturedOnlyWhileTheSpectrum")
       : t("UI_AllowedSystemAudioIsNotCapturedWhileTheSpectrum")
     : t("UI_SystemAudioCaptureHasNotBeenAllowed");
-  const audioStatusMessage = spectrumCaptureState.message || audioStatusFallback;
+  const audioStatusMessage = spectrumCaptureState.message ||
+    (captureBlocked ? t("UI_AudioCaptureIsBlockedByWindowsOrSecuritySoftware") : audioStatusFallback);
 
   // Keep latest resting height tracked for both click switches and external host updates
   useEffect(() => {
@@ -221,20 +245,11 @@ export function LyricsPage() {
             {t("UI_PlaybackDisplayDescription")}
           </CardDescription>
           <CardAction className="self-center @max-[349px]/playback:self-start">
-            <span
+            <ModeStatus
               id="lyricSearchStatusBadge"
-              data-active={isLyricsMode}
-              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground @min-[468px]/playback:whitespace-nowrap"
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "size-1.5 rounded-full",
-                  isLyricsMode ? "bg-success" : "bg-subtle"
-                )}
-              />
-              <span>{t(isLyricsMode ? "UI_LyricSearchActive" : "UI_LyricSearchSkipped")}</span>
-            </span>
+              active={isLyricsMode}
+              label={t(isLyricsMode ? "UI_LyricSearchActive" : "UI_LyricSearchSkipped")}
+            />
           </CardAction>
         </CardHeader>
 
@@ -484,29 +499,29 @@ export function LyricsPage() {
       </Card>
 
       {/* Layer 3: Compact Dual Linked Cards (aligned to 18px horizontal padding) */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div
+        className={cn(
+          "grid gap-3",
+          isEnglish
+            ? "grid-cols-[repeat(auto-fit,minmax(min(100%,302px),1fr))]"
+            : "grid-cols-1 md:grid-cols-2"
+        )}
+      >
         <Card>
-          <CardHeader className="items-center px-[18px] pt-3.5 pb-2">
+          <CardHeader layout="row" className="min-h-11 items-center gap-2 pt-3 pb-2.5">
             <CardTitle compact>{t("UI_LyricsBehaviorTitle")}</CardTitle>
-            <CardAction className="self-center">
-              <Badge
-                id="lyricsBehaviorModeBadge"
-                variant="outline"
-                className="px-2 py-0 text-[11px] font-medium text-muted-foreground"
-              >
-                {t(isLyricsMode ? "UI_ModeEffectActive" : "UI_ModeEffectLyricsOnly")}
-              </Badge>
-            </CardAction>
+            <ModeStatus
+              id="lyricsBehaviorModeBadge"
+              active={isLyricsMode}
+              label={t(isLyricsMode ? "UI_ModeEffectActive" : "UI_ModeEffectLyricsOnly")}
+            />
           </CardHeader>
           <CardContent className="space-y-2 px-[18px] pt-1 pb-3.5">
             <div
               data-lyrics-mode-only=""
-              className={cn(
-                "flex min-h-[28px] items-center justify-between gap-3 transition-opacity",
-                !isLyricsMode && "opacity-45 hover:opacity-85 focus-within:opacity-85"
-              )}
+              className="flex min-h-[28px] items-center justify-between gap-3"
             >
-              <label htmlFor="showLyricTranslationSwitch" className="text-xs font-medium">
+              <label htmlFor="showLyricTranslationSwitch" className="text-xs font-semibold">
                 {t("UI_ShowLyricTranslations")}
               </label>
               <Switch
@@ -520,12 +535,9 @@ export function LyricsPage() {
 
             <div
               data-lyrics-mode-only=""
-              className={cn(
-                "flex min-h-[28px] items-center justify-between gap-3 transition-opacity",
-                !isLyricsMode && "opacity-45 hover:opacity-85 focus-within:opacity-85"
-              )}
+              className="flex min-h-[28px] items-center justify-between gap-3"
             >
-              <label htmlFor="enableWordScanningSwitch" className="text-xs font-medium">
+              <label htmlFor="enableWordScanningSwitch" className="text-xs font-semibold">
                 {t("UI_WordHighlighting")}
               </label>
               <Switch
@@ -540,26 +552,25 @@ export function LyricsPage() {
         </Card>
 
         <Card>
-          <CardHeader className="items-center px-[18px] pt-3.5 pb-2">
+          <CardHeader layout="row" className="min-h-11 items-center gap-2 pt-3 pb-2.5">
             <CardTitle compact>{t("UI_SystemAudioAccess")}</CardTitle>
-            <CardAction className="self-center">
-              <Badge
-                id="spectrumUsageBadge"
-                variant="outline"
-                className="px-2 py-0 text-[11px] font-medium text-muted-foreground"
-              >
-                {t(usesSpectrum ? "UI_SpectrumInUseBadge" : "UI_SpectrumNotInUseBadge")}
-              </Badge>
-            </CardAction>
+            <ModeStatus
+              id="spectrumUsageBadge"
+              active={usesSpectrum}
+              blocked={captureBlocked}
+              label={captureBlocked
+                ? t("UI_SpectrumCaptureBlocked")
+                : t(usesSpectrum ? "UI_SpectrumInUseBadge" : "UI_SpectrumNotInUseBadge")}
+            />
           </CardHeader>
-          <CardContent className="flex flex-1 flex-col justify-between gap-2.5 px-[18px] pt-1 pb-3.5">
+          <CardContent className="flex flex-1 flex-col justify-between gap-2 px-[18px] pt-1 pb-3.5">
             <p
               id="spectrumAudioAccessStatus"
               role="status"
               aria-live="polite"
               data-state={spectrumCaptureState.state}
               className={cn(
-                "m-0 text-xs leading-relaxed",
+                "m-0 flex min-h-7 items-center text-xs leading-relaxed",
                 captureBlocked ? "text-destructive" : "text-muted-foreground"
               )}
             >
@@ -571,9 +582,8 @@ export function LyricsPage() {
                   <Button
                     id="retrySpectrumAudioAccessButton"
                     type="button"
-                    variant="secondary"
                     size="compact"
-                    className="border border-input px-2.5 text-xs"
+                    className="px-2.5 text-xs"
                     onClick={retrySpectrumCapture}
                   >
                     {t("UI_Retry")}

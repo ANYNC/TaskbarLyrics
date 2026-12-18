@@ -1,11 +1,10 @@
-import { useCallback, useMemo, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import "./AboutPage.css";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Github, MessageSquareText, Scale, SquareArrowOutUpRight } from "lucide-react";
 import { AppLogo } from "@/components/AppLogo";
 import { Button } from "@/components/ui/button";
 import {
   Card,
-  CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -24,14 +23,83 @@ import { formatText, t } from "@/lib/i18n";
 import { sanitizeReleaseNotesFragment } from "@/lib/sanitizeReleaseNotes";
 import { cn } from "@/lib/utils";
 
-export function AboutPage() {
-  const { settings, updateStatus, checkForUpdates } = useSettings();
-  const [notesDialogOpen, setNotesDialogOpen] = useState(false);
+const operationErrors = new Set([
+  "DownloadFailed", "DownloadTimeout", "NetworkError", "InsufficientSpace", "VerificationFailed", "ApplyFailed",
+]);
 
-  const status = updateStatus.state;
-  const versionText = settings?.appVersion ? `Version ${settings.appVersion}` : "Version --";
-  const repoUrl = settings?.repositoryUrl || "https://github.com/ANYNC/TaskbarLyrics";
-  const releaseUrl = updateStatus.url;
+function releaseVersion(version: string) {
+  return "v" + version.replace(/^v/i, "");
+}
+
+function openLink(value: string) {
+  postHostMessage({ type: "openExternalLink", value });
+}
+
+function OutboundIcon() {
+  return <SquareArrowOutUpRight className="outbound-icon" size={15} strokeWidth={1.75} aria-hidden="true" />;
+}
+
+function AboutDetails({ repoUrl }: { repoUrl: string }) {
+  return (
+    <>
+      <Card className="project-support">
+        <CardHeader divided><CardTitle>{t("UI_AboutSupport")}</CardTitle></CardHeader>
+        <div className="support-links">
+          {([
+            [Github, "UI_GitHubRepository", "UI_AboutRepositoryHint", repoUrl],
+            [MessageSquareText, "UI_AboutFeedback", "UI_AboutFeedbackHint", repoUrl + "/issues"],
+          ] as const).map(([Icon, title, description, url]) => (
+            <button type="button" key={url} onClick={() => openLink(url)}>
+              <Icon size={19} strokeWidth={1.7} aria-hidden="true" />
+              <span>
+                <strong>{t(title)}</strong>
+                <small>{t(description)}</small>
+              </span>
+              <OutboundIcon />
+            </button>
+          ))}
+        </div>
+      </Card>
+      <Card className="about-tech">
+        <CardHeader layout="row" divided>
+          <CardTitle>{t("UI_AboutCredits")}</CardTitle>
+          <span className="tech-license">
+            <Scale size={15} strokeWidth={1.75} aria-hidden="true" />
+            <span className="sr-only">{t("UI_OpenSourceLicense")}</span>MIT License
+          </span>
+        </CardHeader>
+        <dl className="tech-rows">
+          {([
+            ["UI_AboutLanguages", ["C#", "TypeScript", "JavaScript"]],
+            ["UI_AboutFrameworks", [".NET 10", "WPF", "WebView2", "React"]],
+            ["UI_AboutComponents", ["Lyricify.Lyrics.Helper", "Radix UI", "Tailwind CSS"]],
+          ] as const).map(([label, items]) => (
+            <div key={label}>
+              <dt>{t(label)}</dt>
+              <dd>{items.map(item => <span key={item}>{item}</span>)}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
+      <p className="about-copyright">Copyright © 2026 ANYNC</p>
+    </>
+  );
+}
+
+export function AboutPage() {
+  const { settings, updateStatus, checkForUpdates, updateNotesVersion, setUpdateNotesVersion } = useSettings();
+  const { state: status, version, url: releaseUrl } = updateStatus;
+  const repoUrl = (settings?.repositoryUrl || "https://github.com/ANYNC/TaskbarLyrics").replace(/\/$/, "");
+  const manualCheck = useRef(false);
+  const readingPosition = useRef({ version: "", top: 0 });
+  const notesButton = useRef<HTMLButtonElement>(null);
+
+  // Only an explicit check, navigation request or notes button should open the dialog.
+  useEffect(() => {
+    if (!manualCheck.current || status === "checking") return;
+    manualCheck.current = false;
+    if (status === "available" && updateStatus.hasUpdate) setUpdateNotesVersion(version);
+  }, [status, version, updateStatus.hasUpdate, setUpdateNotesVersion]);
 
   const transferring = status === "downloading" || status === "verifying";
   const operationInProgress = [
@@ -43,8 +111,7 @@ export function AboutPage() {
   ].includes(status);
   const busy = status === "checking" || operationInProgress;
   const failed = status === "error";
-  const actionableError =
-    updateStatus.reasonCode === "DownloadFailed" || updateStatus.reasonCode === "ApplyFailed";
+  const actionableError = operationErrors.has(updateStatus.reasonCode);
   const canDownload = updateStatus.canDownload;
 
   const checkFailedLabel = t("UI_UpdateCheckFailed");
@@ -81,8 +148,10 @@ export function AboutPage() {
       : "");
 
   const hasPercent = status === "downloading" && updateStatus.progressPercent !== null;
+  // Only download progress is measurable. Verification and installation keep the completed bar.
+  const downloadProgress = status === "downloading" ? updateStatus.progressPercent : 100;
   const sizeLabel =
-    transferring && updateStatus.downloadSizeBytes !== null
+    updateStatus.downloadSizeBytes !== null
       ? formatText(
           "Update_PackageSize",
           (updateStatus.downloadSizeBytes / 1048576).toLocaleString(undefined, {
@@ -107,7 +176,22 @@ export function AboutPage() {
       sanitizeReleaseNotesFragment(updateStatus.releaseNotesHtml, updateStatus.releaseNotes),
     [updateStatus.releaseNotesHtml, updateStatus.releaseNotes]
   );
-  const hasNotes = sanitizedNotes.hasContent || updateStatus.notesComplete === false;
+  const canViewNotes = Boolean(version) && updateStatus.hasUpdate &&
+    (status === "available" || operationInProgress || status === "canceled" || (failed && actionableError));
+  const notesDialogOpen = canViewNotes && updateNotesVersion === version;
+  const progressLabel = status === "downloading"
+    ? t("Update_AutoRestartHint")
+    : status === "verifying" ? t("Update_VerifyingPackage") : statusTitle;
+  const download = () => postHostMessage({ type: "downloadUpdate", value: version });
+  const cancel = () => postHostMessage({ type: "cancelUpdateDownload" });
+  const closeNotes = () => setUpdateNotesVersion("");
+  const resumeReading = useCallback((node: HTMLDivElement | null) => {
+    if (node && readingPosition.current.version === version) node.scrollTop = readingPosition.current.top;
+  }, [version]);
+  const notesVersion = updateStatus.version ? releaseVersion(updateStatus.version) : "";
+  const notesRange = updateStatus.isCumulativeUpdate && settings?.appVersion && notesVersion
+    ? releaseVersion(settings.appVersion) + " → " + notesVersion
+    : notesVersion;
 
   const notesContainerRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -135,38 +219,17 @@ export function AboutPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <Card>
-        <div className="grid grid-cols-[58px_minmax(0,1fr)_auto] items-center gap-4 p-5">
-          <AppLogo className="size-[58px]" />
-          <div className="grid min-w-0 gap-[5px]">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="m-0 text-[19px] leading-[1.25] font-bold">TaskbarLyrics</h2>
-              <span className="inline-flex min-h-[22px] items-center rounded-full border border-border bg-secondary px-2 text-[11px] font-semibold tabular-nums text-secondary-foreground">
-                {versionText}
-              </span>
+      <Card className="@container/product">
+        <div className="product-identity">
+          <AppLogo className="product-mark" />
+          <div>
+            <div className="product-heading">
+              <h2>TaskbarLyrics</h2>
+              {settings?.appVersion && <span>{releaseVersion(settings.appVersion)}</span>}
             </div>
-            <p className="m-0 text-[12px] leading-[1.6] text-muted-foreground">
-              {t("UI_TaskbarLyricsIsAnOpenSource")}
-              <del
-                className="mx-0.5 opacity-75"
-                title={t("UI_ItUsedToBeLightweightBeforeAllThoseUpdates")}
-              >
-                {t("UI_Lightweight")}
-              </del>
-              {t("UI_ModernToolThatDisplaysLyricsInUnusedTaskbarSpace")}
-            </p>
+            <p>{t("UI_AboutTagline")}</p>
+            <small>by ANYNC</small>
           </div>
-
-          <Button
-            id="repositoryButton"
-            type="button"
-            variant="outline"
-            className="min-h-[34px] shrink-0 gap-1.5 rounded-[var(--radius-sm)] border-input bg-transparent px-3 text-[12px] font-semibold whitespace-nowrap text-foreground hover:bg-secondary"
-            onClick={() => postHostMessage({ type: "openExternalLink", value: repoUrl })}
-          >
-            <span>{t("UI_GitHubRepository")}</span>
-            <ExternalLink className="size-3.5" />
-          </Button>
         </div>
 
         {/* Update Status Strip */}
@@ -175,7 +238,7 @@ export function AboutPage() {
           data-update-state={status}
           className="border-t border-border bg-[color-mix(in_oklch,var(--foreground)_2.5%,var(--card))]"
         >
-          <div className="grid grid-cols-1 items-center gap-x-[18px] gap-y-3 px-5 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="about-update-row">
             <div className="grid min-w-0 gap-1">
               <div className="flex min-w-0 items-center gap-2">
                 <span aria-hidden="true" className={cn("size-[7px] shrink-0 rounded-full", statusDotColor)} />
@@ -200,20 +263,24 @@ export function AboutPage() {
                 id="updateNotesButton"
                 type="button"
                 variant="ghost"
-                disabled={!hasNotes || busy}
+                ref={notesButton}
+                disabled={status === "checking"}
                 className="min-h-[34px] rounded-[var(--radius-sm)] px-3 text-[12px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
-                onClick={() => setNotesDialogOpen(true)}
+                onClick={() => canViewNotes ? setUpdateNotesVersion(version) : openLink(repoUrl + "/releases")}
               >
-                {t("Update_ViewNotes")}
+                {canViewNotes ? t("Update_ViewNotes") : <>{t("Update_Notes")}<OutboundIcon /></>}
               </Button>
 
               <Button
                 id="checkUpdateButton"
                 type="button"
-                variant={showDirectUpdate || showManualPrimary ? "secondary" : "default"}
+                hidden={operationInProgress || showDirectUpdate || showManualPrimary}
                 disabled={busy}
                 className="min-h-[34px] rounded-[var(--radius-sm)] px-3 text-[12px] font-semibold"
-                onClick={checkForUpdates}
+                onClick={() => {
+                  manualCheck.current = true;
+                  checkForUpdates();
+                }}
               >
                 {t("UI_CheckForUpdates")}
               </Button>
@@ -224,9 +291,9 @@ export function AboutPage() {
                   type="button"
                   variant={showManualPrimary ? "default" : "ghost"}
                   className="min-h-[34px] rounded-[var(--radius-sm)] px-3 text-[12px] font-semibold"
-                  onClick={() => postHostMessage({ type: "openExternalLink", value: releaseUrl })}
+                  onClick={() => openLink(releaseUrl)}
                 >
-                  {t("Update_ManualDownload")}
+                  {t("Update_ManualDownload")}<OutboundIcon />
                 </Button>
               )}
 
@@ -235,9 +302,9 @@ export function AboutPage() {
                   id="updateDirectButton"
                   type="button"
                   className="min-h-[34px] rounded-[var(--radius-sm)] px-3 text-[12px] font-semibold"
-                  onClick={() => postHostMessage({ type: "downloadUpdate" })}
+                  onClick={download}
                 >
-                  {t(canRetryInline ? "UI_Retry" : "Update_DirectUpdate")}
+                  {t(canRetryInline ? "UI_Retry" : "Update_Download")}
                 </Button>
               )}
             </div>
@@ -246,9 +313,9 @@ export function AboutPage() {
           {operationInProgress && (
             <div id="updateInlineOperation" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 pb-3.5 text-[12px] text-muted-foreground">
               <Progress
-                value={hasPercent ? (updateStatus.progressPercent ?? 0) : 100}
-                aria-label={t("Update_Download")}
-                className={cn("h-1.5 flex-1", !hasPercent && "animate-pulse")}
+                value={downloadProgress}
+                aria-label={t("Update_DownloadProgress")}
+                className="h-1.5 flex-1"
               />
               {hasPercent && (
                 <span className="ui-caption tabular-nums whitespace-nowrap text-muted-foreground">
@@ -266,7 +333,7 @@ export function AboutPage() {
                   variant="ghost"
                   size="compact"
                   className="px-2"
-                  onClick={() => postHostMessage({ type: "cancelUpdateDownload" })}
+                  onClick={cancel}
                 >
                   {t("UI_Cancel")}
                 </Button>
@@ -276,76 +343,98 @@ export function AboutPage() {
         </div>
       </Card>
 
-      {/* Open Source Metadata Card (exact 2x2 hairline grid matching .about-meta-grid) */}
-      <Card>
-        <CardHeader divided>
-          <CardTitle>{t("UI_OpenSourceTechnology")}</CardTitle>
-          <CardDescription>{t("UI_SourceCodeLicenseAndKeyTechnologies")}</CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-          <dl className="m-0 grid grid-cols-1 sm:grid-cols-2">
-            {(
-              [
-                [t("UI_OpenSourceLicense"), "MIT License"],
-                [t("UI_SourceCode"), "GitHub"],
-                [t("UI_UITechnology"), "WPF + WebView2"],
-                [t("UI_MainDependencies"), "WPF / WebView2 / Lyricify"],
-              ] as const
-            ).map(([label, value], idx) => (
-              <div
-                key={label}
-                className={cn(
-                  "grid min-w-0 content-start gap-1 px-5 py-3.5",
-                  idx % 2 === 0 && "sm:border-r sm:border-border",
-                  idx >= 2 && "border-t border-border",
-                  idx === 1 && "border-t border-border sm:border-t-0"
-                )}
-              >
-                <dt className="ui-status text-muted-foreground">{label}</dt>
-                <dd className="m-0 text-[13px] leading-[1.45] font-semibold break-words text-foreground">
-                  {value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </CardContent>
-      </Card>
+      <AboutDetails repoUrl={repoUrl} />
 
-      {/* Release Notes Dialog */}
-      <Dialog open={notesDialogOpen} onOpenChange={setNotesDialogOpen}>
-        <DialogContent className="flex max-h-[82vh] flex-col sm:max-w-[580px]">
-          <DialogHeader>
-            <DialogTitle>{t("Update_Notes")}</DialogTitle>
-            <DialogDescription className="text-xs">{statusTitle}</DialogDescription>
-          </DialogHeader>
-          {updateStatus.notesComplete === false && (
-            <p className="m-0 text-xs text-muted-foreground">{t("Update_NotesIncomplete")}</p>
-          )}
-          <div
-            ref={notesContainerRef}
-            onClick={(event) => {
-              const link = (event.target as HTMLElement | null)?.closest("a[data-release-url]");
-              if (!link) return;
-              event.preventDefault();
-              const url = link.getAttribute("data-release-url");
-              if (url) postHostMessage({ type: "openExternalLink", value: url });
-            }}
-            className="min-h-0 flex-1 overflow-y-auto rounded-[var(--radius-sm)] border border-border bg-editor-bg p-3.5 text-xs leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_h1]:text-sm [&_h1]:font-bold [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h2]:text-[13px] [&_h2]:font-bold [&_h3]:mt-2.5 [&_h3]:mb-1 [&_h3]:font-semibold [&_li]:my-0.5 [&_p]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5"
-          />
-          <DialogFooter>
-            {releaseUrl && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => postHostMessage({ type: "openExternalLink", value: releaseUrl })}
-              >
-                {t("Update_ManualDownload")}
+      <Dialog open={notesDialogOpen} onOpenChange={(open) => { if (!open) closeNotes(); }}>
+        <DialogContent
+          className="release-notes-dialog"
+          showCloseButton={false}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            notesButton.current?.focus({ preventScroll: true });
+          }}
+          onOpenAutoFocus={(event) => {
+            if (!(event.currentTarget instanceof HTMLElement)) return;
+            event.preventDefault();
+            event.currentTarget.focus({ preventScroll: true });
+          }}
+        >
+          <DialogHeader className="release-notes-header">
+            <DialogTitle>{t("Update_DialogTitle")}</DialogTitle>
+            <DialogDescription className={notesRange ? "release-notes-version" : "sr-only"}>
+              {notesRange || statusTitle}
+            </DialogDescription>
+            {canDownload && releaseUrl && (
+              <Button className="release-page" variant="ghost" size="sm" onClick={() => openLink(releaseUrl)}>
+                {t("Update_ReleasePage")}<OutboundIcon />
               </Button>
             )}
-            <Button type="button" size="sm" onClick={() => setNotesDialogOpen(false)}>
-              {t("UI_Close")}
-            </Button>
+          </DialogHeader>
+          <div
+            key={version}
+            className="release-notes-body"
+            ref={resumeReading}
+            onScroll={(event) => { readingPosition.current = { version, top: event.currentTarget.scrollTop }; }}
+            tabIndex={0}
+            role="region"
+            aria-label={t("Update_Notes")}
+          >
+            {!sanitizedNotes.hasContent && updateStatus.notesComplete !== false && (
+              <p role="status">{t(updateStatus.notesComplete === null ? "Update_NotesLoading" : "Update_NoNotes")}</p>
+            )}
+            {updateStatus.notesComplete === false && (
+              <p className="release-notes-warning">{t("Update_NotesIncomplete")}</p>
+            )}
+            <div
+              ref={notesContainerRef}
+              onClick={(event) => {
+                const link = (event.target as HTMLElement | null)?.closest("a[data-release-url]");
+                if (!link) return;
+                event.preventDefault();
+                const url = link.getAttribute("data-release-url");
+                if (url) postHostMessage({ type: "openExternalLink", value: url });
+              }}
+            />
+          </div>
+          <DialogFooter className="release-notes-footer">
+            <div className="flow-state">
+              {operationInProgress ? (
+                <>
+                  <div className="flow-line">
+                    <span role="status">{progressLabel}</span>
+                    {hasPercent && <span>{Math.round(updateStatus.progressPercent ?? 0)}%</span>}
+                  </div>
+                  <Progress value={downloadProgress} aria-label={t("Update_DownloadProgress")} />
+                </>
+              ) : (
+                <span role="status" className={failed ? "text-destructive" : undefined}>
+                  {reasonText || (status === "canceled" || failed ? statusTitle : sizeLabel)}
+                </span>
+              )}
+            </div>
+            <div className="flow-actions">
+              {operationInProgress ? (
+                <>
+                  {transferring && updateStatus.canCancel && (
+                    <Button size="sm" variant="ghost" onClick={cancel}>{t("Update_CancelDownload")}</Button>
+                  )}
+                  <Button size="sm" variant="outline" onClick={closeNotes}>{t("Update_Hide")}</Button>
+                </>
+              ) : (
+                <>
+                  <Button size="sm" variant="ghost" onClick={closeNotes}>{t("Update_Later")}</Button>
+                  {showDirectUpdate ? (
+                    <Button size="sm" onClick={download}>
+                      {t(canRetryInline ? "Update_RetryRestart" : "Update_Download")}
+                    </Button>
+                  ) : releaseUrl && (
+                    <Button size="sm" onClick={() => openLink(releaseUrl)}>
+                      {t("UI_OpenReleasePage")}<OutboundIcon />
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

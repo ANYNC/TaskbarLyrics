@@ -164,7 +164,8 @@ describe("update actions and release notes", () => {
 
       receive({ state: "verifying" });
       expect(document.querySelector("#updateStatusTitle").textContent).toBe("正在验证更新包");
-      expect(document.querySelector("#updateInlineProgress").hasAttribute("value")).toBe(false);
+      expect(document.querySelector("#updateInlineProgress").value).toBe(100);
+      expect(document.querySelector("#updateProgress").value).toBe(100);
       expect(document.querySelector("#updateInlinePercent").hidden).toBe(true);
 
       receive({ state: "readyToRestart", canApply: true });
@@ -287,7 +288,7 @@ describe("release update presentation", () => {
       expect(document.querySelector("#updateStatusDetail").hidden).toBe(true);
       expect([notes.hidden, manual.hidden, direct.hidden, check.hidden]).toEqual([false, true, false, false]);
       expect([notes.disabled, direct.disabled, check.disabled]).toEqual([true, false, false]);
-      expect(direct.textContent).toBe("直接更新");
+      expect(direct.textContent).toBe("下载并重启");
       expect(check.classList.contains("secondary")).toBe(true);
 
       const releaseUrl = "https://github.com/ANYNC/TaskbarLyrics/releases/tag/v1.8.0";
@@ -310,6 +311,11 @@ describe("release update presentation", () => {
       expect(check.classList.contains("secondary")).toBe(true);
       expect(document.querySelector("#updateReason").hidden).toBe(false);
       expect(document.querySelector("#updateReason").textContent).toBe("下载或校验失败，请重试或从发布页手动更新。");
+
+      receive({ state: "error", hasUpdate: true, canDownload: true, reasonCode: "DownloadTimeout" });
+      expect(document.querySelector("#updateStatusDetail").textContent).toBe("下载超时，请重试。");
+      expect(direct.textContent).toBe("重试");
+      expect(manual.hidden).toBe(false);
 
       receive({
         state: "latest", hasUpdate: false, reasonCode: "Unsupported", downloadSizeBytes: 112197632,
@@ -413,5 +419,27 @@ it("unifies the About page hierarchy, labels release notes, and restores focus w
     expect(document.activeElement).toBe(direct);
     receive({ state: "downloading", progressPercent: 12, downloadSizeBytes: 104857600, canCancel: true });
     expect(document.activeElement).toBe(document.querySelector("#updateInlineCancel"));
+  } finally { dom.window.close(); }
+});
+
+it("opens the fallback update dialog only for a requested check or matching notification", async () => {
+  const dom = await createDom();
+  try {
+    const { document, settingsApp } = dom.window;
+    const receive = (type, payload) => settingsApp.receive({ version: 1, type, payload });
+    const dialog = document.querySelector("#updateDialog");
+    dialog.showModal = () => { dialog.open = true; };
+    const available = { state: "available", version: "2.0.0", hasUpdate: true, canDownload: true };
+    receive("updateStatus", available);
+    receive("navigate", { page: "about", updateVersion: "1.9.0" });
+    expect(dialog.open).toBe(false);
+    receive("navigate", { page: "about", updateVersion: "2.0.0" });
+    expect(dialog.open).toBe(true);
+    dialog.open = false;
+    receive("updateStatus", { ...available, notesComplete: true });
+    expect(dialog.open).toBe(false);
+    document.querySelector("#checkUpdateButton").click();
+    receive("updateStatus", available);
+    expect(dialog.open).toBe(true);
   } finally { dom.window.close(); }
 });

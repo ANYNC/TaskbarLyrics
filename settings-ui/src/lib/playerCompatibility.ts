@@ -14,6 +14,10 @@ export interface PlayerCompatibilityProfile {
   progress: string;
   preparation: string;
   summary: string;
+  guideSummary?: string;
+  guideLabel?: string;
+  guideLevel?: CompatibilityLevel;
+  extensionGuide?: string;
   detailsLabel?: string;
   steps?: string[];
   link?: string;
@@ -42,6 +46,7 @@ function buildProfiles(): Record<string, Omit<PlayerCompatibilityProfile, "id">>
       information: t("UI_Supported"),
       progress: t("UI_Supported"),
       preparation: "inflink-rs",
+      guideSummary: t("UI_GuideNetease"),
       summary: t("UI_InstallInflinkRsToEnableLyricSynchronization"),
       detailsLabel: t("UI_SetupSteps"),
       steps: [
@@ -61,6 +66,8 @@ function buildProfiles(): Record<string, Omit<PlayerCompatibilityProfile, "id">>
       information: t("UI_Supported"),
       progress: t("UI_Supported"),
       preparation: t("UI_NoSetupNeeded"),
+      guideSummary: t("UI_GuideDirect"),
+      extensionGuide: t("UI_GuideQQExtensions"),
       summary: t("UI_QqMusicCompatibilitySummary"),
     },
     kugou: {
@@ -72,6 +79,8 @@ function buildProfiles(): Record<string, Omit<PlayerCompatibilityProfile, "id">>
       information: t("UI_Supported"),
       progress: t("UI_LimitedSupport"),
       preparation: t("UI_EnableKugouSystemPlaybackControls"),
+      guideSummary: t("UI_GuideKugou"),
+      extensionGuide: t("UI_GuideKugouExtensions"),
       summary: t("UI_KugouCompatibilitySummary"),
     },
     spotify: {
@@ -82,6 +91,7 @@ function buildProfiles(): Record<string, Omit<PlayerCompatibilityProfile, "id">>
       information: t("UI_Supported"),
       progress: t("UI_Supported"),
       preparation: t("UI_NoSetupNeeded"),
+      guideSummary: t("UI_GuideDirect"),
       summary: t("UI_FullySupportedJustStartPlaying"),
     },
     applemusic: {
@@ -93,6 +103,9 @@ function buildProfiles(): Record<string, Omit<PlayerCompatibilityProfile, "id">>
       information: t("UI_Supported"),
       progress: t("UI_Imprecise"),
       preparation: t("UI_NoSetupNeeded"),
+      guideSummary: t("UI_GuideApple"),
+      guideLevel: "limited",
+      guideLabel: t("UI_GuideSyncDrift"),
       summary: t("UI_PlaybackIsSupportedButTimelineDataIsImprecise"),
     },
     sodamusic: {
@@ -104,6 +117,7 @@ function buildProfiles(): Record<string, Omit<PlayerCompatibilityProfile, "id">>
       information: t("UI_Supported"),
       progress: t("UI_Supported"),
       preparation: t("UI_NoSetupNeeded"),
+      guideSummary: t("UI_GuideDirect"),
       summary: t("UI_FullySupportedJustStartPlaying"),
     },
     foobar2000: {
@@ -115,6 +129,7 @@ function buildProfiles(): Record<string, Omit<PlayerCompatibilityProfile, "id">>
       information: t("UI_Supported"),
       progress: t("UI_Supported"),
       preparation: "foo_mediacontrol",
+      guideSummary: t("UI_GuideFoobar"),
       summary: t("UI_InstallFooMediacontrolToProvideTimelineData"),
       detailsLabel: t("UI_SetupSteps"),
       steps: [
@@ -134,6 +149,7 @@ function buildProfiles(): Record<string, Omit<PlayerCompatibilityProfile, "id">>
       information: t("UI_DependsOnTheWebsite"),
       progress: t("UI_DependsOnTheWebsite"),
       preparation: t("UI_SystemMediaSession"),
+      guideSummary: t("UI_GuideBrowser"),
       summary: t("UI_TheWebsiteMustProvideCompleteMediaInformationAndPlayback"),
     },
     other: {
@@ -145,6 +161,7 @@ function buildProfiles(): Record<string, Omit<PlayerCompatibilityProfile, "id">>
       information: t("UI_Unverified"),
       progress: t("UI_Unverified"),
       preparation: t("UI_SystemMediaSession"),
+      guideSummary: t("UI_GuideOther"),
       summary: t("UI_SynchronizationRequiresAPlayerThatProvidesCompleteSystemMedia"),
       detailsLabel: t("UI_HowToCheck"),
       steps: [

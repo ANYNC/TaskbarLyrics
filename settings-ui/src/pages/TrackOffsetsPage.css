@@ -1,8 +1,8 @@
 .current-offset {
   --offset-info-bg: color-mix(in srgb, var(--preview-bg) 48%, var(--card));
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(360px, 1.15fr);
-  grid-template-areas: "song adjust" "sources summary";
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 1.15fr) auto;
+  grid-template-areas: "song step reset" "sources summary summary";
 }
 
 .offset-song {
@@ -10,16 +10,25 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  gap: 5px;
-  padding: 16px 18px;
+  gap: 3px;
+  padding: 12px 18px;
 }
 
-.offset-adjust {
-  grid-area: adjust;
-  padding: 12px 18px 15px;
-  display: grid;
-  align-content: center;
-  grid-template-columns: minmax(0, 1fr);
+.offset-adjust { display: contents; }
+
+.offset-adjust > div {
+  grid-area: step;
+  min-width: 0;
+  width: auto;
+  align-self: center;
+  margin-left: 18px;
+}
+
+.offset-adjust > button {
+  grid-area: reset;
+  align-self: center;
+  justify-self: end;
+  margin-inline: 8px 18px;
 }
 
 .offset-sources,
@@ -84,22 +93,33 @@
 
 @container (width < 748px) {
   .current-offset {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "song" "sources" "adjust" "summary";
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "song song" "sources sources" "step reset" "summary summary";
   }
 
   .offset-song { padding-bottom: 0; }
+  .offset-adjust > div { margin-block: 12px; }
 
   .offset-sources {
-    padding-block: 12px 15px;
+    padding-block: 8px 0;
     background: transparent;
-    border-bottom: 1px solid var(--border);
   }
 }
 
 @container (width < 410px) {
   .offset-summary > svg { display: none; }
   .offset-sources { column-gap: 12px; }
+  .offset-adjust > div button { min-width: 48px; padding-inline: 3px; }
+  .offset-adjust > button { padding-inline: 7px; font-size: 11px; }
+}
+
+@container (width < 322px) {
+  .current-offset {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "song" "sources" "step" "reset" "summary";
+  }
+  .offset-adjust > div { margin: 10px 18px 6px; }
+  .offset-adjust > button { margin-bottom: 10px; }
 }
 
 /* Use the same grid for the column headings, saved tracks and expanded controls. */

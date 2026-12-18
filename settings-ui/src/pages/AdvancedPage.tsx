@@ -6,7 +6,7 @@ import { postHostMessage } from "@/lib/bridge";
 import { deriveSpectrumDisplayMode } from "@/lib/fallbackRules";
 import { t } from "@/lib/i18n";
 
-const maintenanceButtonClass =
+const actionButtonClass =
   "min-h-9 min-w-[74px] shrink-0 rounded-[var(--radius-sm)] border border-input bg-secondary px-3 text-[12px] font-semibold text-foreground shadow-none hover:bg-surface-hover";
 
 export function AdvancedPage() {
@@ -35,7 +35,7 @@ export function AdvancedPage() {
             id="smtcMonitorButton"
             type="button"
             variant="secondary"
-            className="min-h-[34px] shrink-0 rounded-[var(--radius-sm)] border border-input bg-secondary px-3 text-[12px] font-semibold text-foreground hover:bg-surface-hover"
+            className={actionButtonClass}
             onClick={() => postHostMessage({ type: "openSmtcMonitor" })}
           >
             {t("UI_OpenMonitor")}
@@ -58,7 +58,7 @@ export function AdvancedPage() {
             variant="secondary"
             disabled={!tuningAvailable}
             aria-describedby="spectrumTuningDescription"
-            className="min-h-[34px] shrink-0 rounded-[var(--radius-sm)] border border-input bg-secondary px-3 text-[12px] font-semibold text-foreground hover:bg-surface-hover"
+            className={actionButtonClass}
             onClick={() => postHostMessage({ type: "openSpectrumTuning" })}
           >
             {t("UI_OpenTuning")}
@@ -79,7 +79,7 @@ export function AdvancedPage() {
               id="clearCacheButton"
               type="button"
               variant="secondary"
-              className={maintenanceButtonClass}
+              className={actionButtonClass}
               onClick={() => setClearCacheDialogOpen(true)}
             >
               {t("UI_ClearCache")}
@@ -97,7 +97,7 @@ export function AdvancedPage() {
               id="restoreButton"
               type="button"
               variant="secondary"
-              className={maintenanceButtonClass}
+              className={actionButtonClass}
               onClick={() => setRestoreDialogOpen(true)}
             >
               {t("UI_RestoreDefaults")}

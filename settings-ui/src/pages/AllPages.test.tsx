@@ -57,8 +57,21 @@ const TEST_STRINGS: Record<string, string> = {
   UI_YouAreUpToDate: "当前已是最新版本",
   UI_NewVersionAvailable: "发现新版本 {0}",
   Update_ViewNotes: "查看更新说明",
-  Update_DirectUpdate: "直接更新",
-  Update_Download: "立即下载",
+  Update_Download: "下载并重启",
+  Update_Notes: "更新日志",
+  Update_DialogTitle: "版本更新",
+  Update_NotesLoading: "正在加载更新日志…",
+  Update_CancelDownload: "取消下载",
+  Update_Hide: "收起",
+  Update_Later: "稍后",
+  Update_RetryRestart: "重试并重启",
+  Update_VerifyingPackage: "下载完成，正在校验更新包…",
+  UI_AboutSupport: "项目与支持",
+  UI_AboutFeedback: "问题反馈",
+  UI_GitHubRepository: "GitHub 仓库",
+  Update_Failed: "更新失败",
+  Update_Reason_DownloadTimeout: "下载超时，请重试。",
+  Update_ManualDownload: "手动下载",
   UI_OpenReleasePage: "打开发布页",
   UI_GlobalShortcuts: "全局快捷键",
   UI_EnableGlobalShortcuts: "启用全局快捷键",
@@ -235,6 +248,23 @@ const neteaseExtensionProfile = {
   ],
 };
 
+const dispatchPointer = (
+  target: Element | Window,
+  type: "pointerdown" | "pointermove" | "pointerup",
+  clientX: number,
+  pointerId = 7
+) => {
+  const ev = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    clientX,
+    clientY: 160,
+  });
+  Object.defineProperty(ev, "pointerId", { value: pointerId });
+  fireEvent(target, ev);
+};
+
 describe("shadcn/ui Settings Pages Integration", () => {
   afterEach(() => {
     cleanup();
@@ -246,6 +276,129 @@ describe("shadcn/ui Settings Pages Integration", () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("keeps update actions with release notes from a manual check through retry and verification", async () => {
+    const sent = setupHostMock("about");
+    const user = userEvent.setup();
+    render(<App />);
+    const receive = (payload: Record<string, unknown>) => act(() => {
+      window.settingsApp?.receive({ version: 1, type: "updateStatus", payload });
+    });
+    const release = { version: "v2.5.0", url: "https://github.com/ANYNC/TaskbarLyrics/releases", hasUpdate: true, canDownload: true };
+    const dialog = () => within(screen.getByRole("dialog", { name: "版本更新" }));
+    await user.click(screen.getByRole("button", { name: "检查更新" }));
+    expect(sent.at(-1)?.type).toBe("checkForUpdates");
+    receive({ sequence: 1, state: "latest", hasUpdate: false });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "检查更新" }));
+    receive({ ...release, sequence: 2, state: "available" });
+    expect(dialog().getByText("正在加载更新日志…")).toBeVisible();
+    receive({ ...release, sequence: 3, state: "available", releaseNotesHtml: "<p>Release text</p>", notesComplete: true });
+    const body = dialog().getByRole("region");
+    body.scrollTop = 80;
+    fireEvent.scroll(body);
+    await user.click(dialog().getByRole("button", { name: "下载并重启" }));
+    expect(sent.at(-1)).toEqual({ version: 1, type: "downloadUpdate", payload: release.version });
+    receive({ ...release, sequence: 4, state: "downloading", progressPercent: 54 });
+    expect(dialog().getByRole("progressbar")).toHaveAttribute("aria-valuenow", "54");
+    await user.click(dialog().getByRole("button", { name: "收起" }));
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "54");
+    await user.click(screen.getByRole("button", { name: "查看更新说明" }));
+    expect(dialog().getByRole("region").scrollTop).toBe(80);
+    receive({ ...release, sequence: 5, state: "verifying" });
+    expect(dialog().getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
+    expect(dialog().getByText("下载完成，正在校验更新包…")).toBeVisible();
+    await user.click(dialog().getByRole("button", { name: "取消下载" }));
+    expect(sent.at(-1)?.type).toBe("cancelUpdateDownload");
+    receive({ ...release, sequence: 6, state: "canceled" });
+    await user.click(dialog().getByRole("button", { name: "重试并重启" }));
+    expect(sent.at(-1)?.type).toBe("downloadUpdate");
+    receive({ ...release, sequence: 7, state: "error", reasonCode: "DownloadTimeout" });
+    expect(dialog().getByText("下载超时，请重试。")).toBeVisible();
+    await user.click(dialog().getByRole("button", { name: "稍后" }));
+    receive({ ...release, sequence: 8, state: "available" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens a matching update from the notice or tray and keeps external actions separate", async () => {
+    const sent = setupHostMock("general");
+    const user = userEvent.setup();
+    render(<App />);
+    const receive = (type: string, payload: Record<string, unknown>) => act(() => {
+      window.settingsApp?.receive({ version: 1, type, payload });
+    });
+    const url = "https://github.com/ANYNC/TaskbarLyrics/releases";
+    receive("updateStatus", { state: "available", hasUpdate: true, version: "2.5.0", url, canDownload: false });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "查看更新说明" }));
+    expect(document.getElementById("updateNotice")).toBeNull();
+    const manual = within(screen.getByRole("dialog")).getByRole("button", { name: "打开发布页" });
+    expect(manual.querySelector(".lucide-square-arrow-out-up-right")).not.toBeNull();
+    await user.click(manual);
+    expect(sent.at(-1)).toMatchObject({ type: "openExternalLink", payload: url });
+    await user.keyboard("{Escape}");
+    receive("navigate", { page: "about", updateVersion: "2.4.9" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    receive("navigate", { page: "about", updateVersion: "2.5.0" });
+    expect(screen.getByRole("dialog")).toBeVisible();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: /问题反馈/ }));
+    expect(sent.at(-1)).toMatchObject({ type: "openExternalLink", payload: "https://github.com/ANYNC/TaskbarLyrics/issues" });
+    expect(document.querySelectorAll(".support-links .lucide-square-arrow-out-up-right")).toHaveLength(2);
+  });
+
+  it("keeps the narrow sidebar temporary and preserves the wide layout through resizing", async () => {
+    setupHostMock("general");
+    const user = userEvent.setup();
+    const matchMedia = window.matchMedia.bind(window);
+    const viewport = new EventTarget() as MediaQueryList;
+    let narrow = true;
+    Object.defineProperty(viewport, "matches", { get: () => narrow });
+    vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+      query === "(width < 640px)" ? viewport : matchMedia(query)
+    );
+    const resize = (next: boolean) => act(() => {
+      narrow = next;
+      viewport.dispatchEvent(new Event("change"));
+    });
+
+    render(<App />);
+    const sidebar = screen.getByRole("complementary", { name: "设置导航" });
+    const rail = within(sidebar).getByRole("button", { name: "展开侧栏" });
+    const sources = within(sidebar).getByRole("button", { name: "歌词来源" });
+    expect(sidebar).toHaveAttribute("data-compact", "true");
+    await user.click(rail);
+    expect(rail).toHaveAttribute("aria-expanded", "true");
+    act(() => sources.focus());
+    await user.keyboard("{Escape}");
+    expect(rail).toHaveFocus();
+    expect(rail).toHaveAttribute("aria-expanded", "false");
+
+    await user.keyboard("{Enter}");
+    await user.click(sources);
+    expect(sources).toHaveAttribute("aria-current", "page");
+    expect(rail).toHaveAttribute("aria-expanded", "false");
+    await user.click(rail);
+    fireEvent.pointerDown(screen.getByRole("main"));
+    expect(rail).toHaveAttribute("aria-expanded", "false");
+
+    dispatchPointer(rail, "pointerdown", 64);
+    dispatchPointer(window, "pointermove", 108);
+    expect(sidebar).toHaveAttribute("data-dragging", "true");
+    resize(false);
+    expect(sidebar).not.toHaveAttribute("data-dragging");
+    expect(sidebar.style.getPropertyValue("--sidebar-drag-width")).toBe("");
+    expect(rail).toHaveAttribute("aria-expanded", "true");
+    await user.click(rail);
+    resize(true);
+    await user.click(rail);
+    expect(rail).toHaveAttribute("aria-expanded", "true");
+    resize(false);
+    expect(sidebar).toHaveAttribute("data-compact", "false");
+    expect(rail).toHaveAttribute("aria-expanded", "false");
+    resize(true);
+    expect(rail).toHaveAttribute("aria-expanded", "false");
   });
 
   it("keeps navigation focus, removes sidebar restore and header trigger buttons, and supports rail click, keyboard, and drag", async () => {
@@ -285,23 +438,6 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(rail).toHaveAttribute("aria-expanded", "true");
     expect(within(sidebar).getByRole("button", { name: "歌词来源" })).toBe(sources);
     expect(sources).not.toHaveAttribute("aria-describedby");
-
-    const dispatchPointer = (
-      target: Element | Window,
-      type: "pointerdown" | "pointermove" | "pointerup",
-      clientX: number,
-      pointerId = 7
-    ) => {
-      const ev = new MouseEvent(type, {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        clientX,
-        clientY: 160,
-      });
-      Object.defineProperty(ev, "pointerId", { value: pointerId });
-      fireEvent(target, ev);
-    };
 
     // Short drag below snap threshold snaps back to expanded
     dispatchPointer(rail, "pointerdown", 220, 7);
@@ -494,14 +630,32 @@ describe("shadcn/ui Settings Pages Integration", () => {
           releaseNotes: "## What's New\n- shadcn/ui settings",
           releaseNotesHtml: "<h2>What's New</h2><ul><li>shadcn/ui settings</li></ul>",
           notesComplete: true,
+          isCumulativeUpdate: true,
+          url: "https://github.com/ANYNC/TaskbarLyrics/releases",
         },
       });
     });
 
-    expect(screen.getByText("Version 2.4.0")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "直接更新" })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "查看更新说明" }));
-    expect(screen.getByText("shadcn/ui settings")).toBeInTheDocument();
+    expect(screen.getByText("v2.4.0")).toBeInTheDocument();
+    const notesButton = screen.getByRole("button", { name: "查看更新说明" });
+    await user.click(notesButton);
+    const notesDialog = screen.getByRole("dialog", { name: "版本更新" });
+    expect(notesDialog).toHaveAccessibleDescription("v2.4.0 → v2.5.0");
+    expect(notesDialog).toHaveFocus();
+    expect(within(notesDialog).getByRole("region", { name: "更新日志" })).toHaveTextContent("shadcn/ui settings");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(notesButton).toHaveFocus());
+    expect(within(document.getElementById("aboutUpdateSection")!).getByRole("button", { name: "下载并重启" })).toBeEnabled();
+
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "updateStatus",
+        payload: { sequence: 2, state: "error", reasonCode: "DownloadTimeout", hasUpdate: true, canDownload: true },
+      });
+    });
+    expect(screen.getByText("下载超时，请重试。")).toBeVisible();
+    expect(screen.getByRole("button", { name: "手动下载" })).toBeEnabled();
   });
 
   it.each([
@@ -638,6 +792,8 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(input()).toHaveValue(-100);
     expect(screen.getByText("同步")).toHaveAttribute("aria-live", "polite");
     const reset = screen.getByRole("button", { name: "重置为 0" });
+    expect(advance).toAppearBefore(reset);
+    expect(within(reset.parentElement!).queryByText("单曲偏移")).toBeNull();
     await user.click(reset);
     expect(reset).toBeDisabled();
     expect(input()).toHaveValue(0);
@@ -697,6 +853,32 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(pagination()).toHaveTextContent("1 / 2");
   });
 
+  it("keeps player guidance in sync with filtering and opens sources without enabling a disabled player", async () => {
+    const sent = setupHostMock("gettingStarted");
+    const user = userEvent.setup();
+    render(<App />);
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1, type: "settingsState", payload: { settings: { enableKugou: false } },
+      });
+    });
+    const search = screen.getByRole("searchbox", { name: "搜索播放器" });
+    await user.type(search, "unknown-player");
+    expect(screen.getByRole("radio", { name: "其他播放器" })).toBeChecked();
+    expect(screen.getByRole("heading", { name: "其他播放器" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "UI_GuideClearSearch" }));
+    expect(search).toHaveFocus();
+    await user.type(search, "ku gou{ArrowDown}");
+    expect(screen.getByRole("radio", { name: "酷狗音乐" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(screen.getByRole("radio", { name: "酷狗音乐" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "UI_GuideOpenSources" }));
+    expect(screen.queryByRole("searchbox", { name: "搜索播放器" })).toBeNull();
+    expect(sent.some((m) => m.type === "showLyricsWindow" || m.type === "update")).toBe(false);
+  });
+
   it("renders GettingStartedPage, TrackOffsetsPage, and LyricDiagnosticsPage workflows", async () => {
     const sent = setupHostMock("gettingStarted");
     const user = userEvent.setup();
@@ -706,7 +888,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
       window.settingsApp?.receive({
         version: 1,
         type: "settingsState",
-        payload: { settings: {} },
+        payload: { settings: { enableNetease: true, enableQQMusic: true, enableKugou: false } },
       });
     });
 
@@ -716,13 +898,16 @@ describe("shadcn/ui Settings Pages Integration", () => {
     const playerSearch = screen.getByRole("searchbox", { name: "搜索播放器" });
     await user.type(playerSearch, "qq");
     expect(screen.getByRole("radio", { name: "QQ 音乐" })).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("heading", { name: "QQ 音乐" })).toBeVisible();
     await user.clear(playerSearch);
+    expect(screen.getByRole("heading", { name: "网易云音乐" })).toBeVisible();
     await user.click(screen.getByRole("radio", { name: "酷狗音乐" }));
     expect(screen.getByText("UI_EnableKugouSystemPlaybackControls")).toBeInTheDocument();
-    expect(screen.getByText("UI_KugouCompatibilitySummary")).toBeInTheDocument();
+    expect(screen.getByText("UI_GuideKugouExtensions")).toBeInTheDocument();
     const kugouGuide = screen.getByRole("heading", { name: "酷狗音乐" }).closest<HTMLElement>("[data-support-level]")!;
-    expect(within(kugouGuide).queryByRole("button")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "显示歌词" })).toBeInTheDocument();
+    expect(within(kugouGuide).getByText("UI_GuideSourceOff")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "显示歌词" })).toBeNull();
+    expect(screen.getByRole("button", { name: "UI_GuideOpenSources" })).toBeEnabled();
 
     const other = screen.getByRole("radio", { name: "其他播放器" });
     const scroll = vi.fn();
@@ -736,7 +921,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
 
     await user.type(screen.getByRole("searchbox", { name: "搜索播放器" }), "qq");
     await user.click(screen.getByRole("radio", { name: "QQ 音乐" }));
-    expect(screen.getByText("UI_QqMusicCompatibilitySummary")).toBeInTheDocument();
+    expect(screen.getByText("UI_GuideQQExtensions")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "显示歌词" }));
     expect(sent.some((m) => m.type === "showLyricsWindow")).toBe(true);
 

@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from "react";
-import { Activity, ExternalLink } from "lucide-react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Activity, ArrowRight, ExternalLink, Info } from "lucide-react";
 import { PlayerCompatibilityCard } from "@/components/PlayerCompatibilityCard";
 import { SearchInput } from "@/components/SearchInput";
 import { Button } from "@/components/ui/button";
@@ -9,287 +9,193 @@ import { postHostMessage } from "@/lib/bridge";
 import { formatText, t } from "@/lib/i18n";
 import {
   getCompatibilityPlayers,
-  getCompatibilityProfile,
   playerIconAssetUrl,
   resolveSourceProfile,
-  type CompatibilityLevel,
+  type PlayerCompatibilityProfile,
 } from "@/lib/playerCompatibility";
 import { buildSourceCatalog } from "@/lib/sourceCatalog";
-import { cn } from "@/lib/utils";
+import "./GettingStartedPage.css";
 
-function supportDotClass(level: CompatibilityLevel): string {
-  if (level === "supported") return "bg-success";
-  if (level === "setup" || level === "limited") return "bg-warning";
-  return "bg-subtle";
+function normalizeQuery(value: string) {
+  return value.toLowerCase().replace(/\s+/g, "");
 }
 
 export function GettingStartedPage() {
   const { settings, setActivePage } = useSettings();
   const players = useMemo(() => getCompatibilityPlayers(), []);
-  const [selectedPlayerId, setSelectedPlayerId] = useState<string>(players[0]?.id ?? "netease");
+  const [chosen, setChosen] = useState(players[0].id);
+  const [otherSelected, setOtherSelected] = useState(false);
   const [search, setSearch] = useState("");
+  const searchRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-
   const sourceCatalog = useMemo(() => buildSourceCatalog(settings), [settings]);
 
-  const normalizedQuery = search.trim().toLowerCase().replace(/\s+/g, "");
-  const primaryPlayers = useMemo(
-    () =>
-      players.filter((p) => {
-        if (p.id === "other") return false;
-        if (!normalizedQuery) return true;
-        const haystack = `${p.name} ${p.search ?? ""}`.toLowerCase().replace(/\s+/g, "");
-        return haystack.includes(normalizedQuery);
-      }),
-    [players, normalizedQuery]
+  const query = normalizeQuery(search);
+  const otherPlayer = players.find((p) => p.id === "other")!;
+  const matches = players.filter((p) =>
+    p.id !== "other" && normalizeQuery(`${p.name} ${p.search ?? ""}`).includes(query)
   );
-
-  const otherPlayer = useMemo(() => players.find((p) => p.id === "other"), [players]);
-  const visiblePlayers = useMemo(
-    () => [...primaryPlayers, ...(otherPlayer ? [otherPlayer] : [])],
-    [primaryPlayers, otherPlayer]
+  const visible = [...matches, otherPlayer];
+  // Filtering only previews a match. Clearing the query restores the last explicit choice.
+  const showOther = query ? otherSelected : chosen === "other";
+  const selected = showOther ? otherPlayer : matches.find((p) => p.id === chosen) ?? visible[0];
+  const source = selected.id === "other" ? undefined : sourceCatalog.find(
+    (item) => item.id === selected.id || (item.custom && resolveSourceProfile(item.adapter) === selected.id)
   );
+  const paused = source?.enabled === false;
+  const needsPlayer = selected.requiresAdding && !source;
+  const setupLink = selected.level === "setup" && selected.link;
+  const action = paused ? t("UI_GuideOpenSources") : needsPlayer ? t("UI_AddPlayer") : t("UI_ShowLyrics");
 
-  const selectedProfile = useMemo(
-    () => getCompatibilityProfile(selectedPlayerId),
-    [selectedPlayerId]
-  );
+  useLayoutEffect(() => {
+    const option = optionRefs.current[selected.id];
+    const list = option?.parentElement;
+    if (!option || !list || selected.id === "other") return;
+    // Keep the selected row visible without scrolling the whole settings page.
+    const reveal = () => {
+      const box = list.getBoundingClientRect();
+      const row = option.getBoundingClientRect();
+      if (row.top < box.top) list.scrollTop += row.top - box.top;
+      else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [selected.id, query]);
 
-  const matchingSource = useMemo(() => {
-    if (selectedPlayerId === "other") return null;
-    return (
-      sourceCatalog.find(
-        (source) =>
-          source.id === selectedPlayerId ||
-          (source.custom && resolveSourceProfile(source.adapter) === selectedPlayerId)
-      ) ?? null
-    );
-  }, [selectedPlayerId, sourceCatalog]);
+  function changeSearch(value: string) {
+    setSearch(value);
+    setOtherSelected(false);
+    if (!value) searchRef.current?.querySelector("input")?.focus();
+  }
 
-  const needsPlayer = useMemo(() => {
-    if (!selectedProfile.requiresAdding) return false;
-    if (selectedPlayerId === "other") return true;
-    return !matchingSource;
-  }, [selectedPlayerId, selectedProfile.requiresAdding, matchingSource]);
-
-  const sourceStatusLabel = matchingSource
-    ? matchingSource.enabled
-      ? t("UI_Enabled")
-      : t("UI_Disabled")
-    : null;
-
-  const handleOpenExternal = (url: string) => {
-    if (url) postHostMessage({ type: "openExternalLink", value: url });
-  };
-
-  const handleOpenLyricsOrAdd = () => {
-    if (needsPlayer) {
-      setActivePage("sources", { openAddPlayer: true });
-    } else {
-      postHostMessage({ type: "showLyricsWindow" });
-      setActivePage("sources");
+  function selectPlayer(id: string, focus = false) {
+    const temporary = !!query && id === "other";
+    setOtherSelected(temporary);
+    if (!temporary) setChosen(id);
+    if (focus) {
+      const option = optionRefs.current[id];
+      option?.focus({ preventScroll: true });
+      option?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     }
-  };
+  }
 
-  const handlePrimaryAction = () => {
-    if (selectedProfile.level === "setup" && selectedProfile.link) {
-      handleOpenExternal(selectedProfile.link);
-      return;
+  function handleOptionKey(event: React.KeyboardEvent) {
+    const index = visible.indexOf(selected);
+    const last = visible.length - 1;
+    let next = index;
+    switch (event.key) {
+      case "Home": next = 0; break;
+      case "End": next = last; break;
+      case "ArrowUp": next = index === 0 ? last : index - 1; break;
+      case "ArrowDown": next = index === last ? 0 : index + 1; break;
+      case "Escape":
+        event.preventDefault();
+        changeSearch("");
+        return;
+      default: return;
     }
-    handleOpenLyricsOrAdd();
-  };
-
-  const primaryActionLabel =
-    selectedProfile.level === "setup"
-      ? t("UI_ViewSetupGuide")
-      : needsPlayer
-        ? t("UI_AddPlayer")
-        : t("UI_ShowLyrics");
-
-  const handleOptionKeyDown = (event: React.KeyboardEvent, playerId: string) => {
-    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
-    const len = visiblePlayers.length;
-    if (len === 0) return;
     event.preventDefault();
-    const currentIdx = visiblePlayers.findIndex((p) => p.id === playerId);
-    const nextIdx =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? len - 1
-          : (Math.max(0, currentIdx) + (event.key === "ArrowDown" ? 1 : -1) + len) % len;
-    const nextId = visiblePlayers[nextIdx].id;
-    setSelectedPlayerId(nextId);
-    const option = optionRefs.current[nextId];
-    option?.focus({ preventScroll: true });
-    option?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  };
+    selectPlayer(visible[next].id, true);
+  }
 
-  const tabStop = visiblePlayers.find((p) => p.id === selectedPlayerId) ?? visiblePlayers[0];
-  const renderPlayerOption = (player: (typeof players)[number]) => {
-    const active = player.id === selectedPlayerId;
+  function renderOption(player: PlayerCompatibilityProfile) {
+    const active = player === selected;
+    const label = player.guideLabel ?? player.label;
     return (
       <button
         key={player.id}
-        ref={(el) => {
-          optionRefs.current[player.id] = el;
-        }}
+        ref={(node) => { optionRefs.current[player.id] = node; }}
         type="button"
         role="radio"
         aria-checked={active}
         aria-label={player.name}
-        tabIndex={player === tabStop ? 0 : -1}
-        title={`${player.name} · ${player.label}`}
-        onClick={() => setSelectedPlayerId(player.id)}
-        onKeyDown={(e) => handleOptionKeyDown(e, player.id)}
-        className={cn(
-          "flex min-h-[48px] w-full items-center gap-2.5 rounded-[var(--radius-sm)] border px-2.5 py-2 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-          active
-            ? "border-input bg-accent text-foreground"
-            : "border-transparent bg-transparent text-foreground hover:bg-nav-hover"
-        )}
+        aria-description={label}
+        tabIndex={active ? 0 : -1}
+        title={`${player.name} · ${label}`}
+        data-level={player.guideLevel ?? player.level}
+        className="guide-option"
+        onClick={() => selectPlayer(player.id)}
+        onKeyDown={handleOptionKey}
       >
-        <img
-          src={playerIconAssetUrl(player.icon)}
-          alt=""
-          draggable={false}
-          className={cn(
-            "size-7 shrink-0 object-contain",
-            player.id === "other" && "dark:invert"
-          )}
-        />
-        <span className="grid min-w-0 flex-1 gap-0.5">
-          <span className="truncate text-[12px] font-semibold text-foreground">{player.name}</span>
-          <span className="inline-flex items-center gap-1.5 truncate ui-status text-muted-foreground">
-            <span
-              aria-hidden="true"
-              className={cn("size-1.5 shrink-0 rounded-full", supportDotClass(player.level))}
-            />
-            <span className="truncate">{player.label}</span>
-          </span>
-        </span>
+        <img src={playerIconAssetUrl(player.icon)} width="23" height="23" alt="" draggable={false}
+          className={player.id === "other" ? "dark:invert" : undefined} />
+        <span>{player.name}</span>
+        <small>{label}</small>
       </button>
     );
-  };
+  }
+
+  function handleAction() {
+    if (needsPlayer) {
+      setActivePage("sources", { openAddPlayer: true });
+      return;
+    }
+    if (!paused) postHostMessage({ type: "showLyricsWindow" });
+    setActivePage("sources");
+  }
 
   return (
-    <div className="w-full">
-      <Card className="grid min-h-[480px] grid-cols-1 md:grid-cols-[236px_minmax(0,1fr)]">
-        {/* Left Player Selector */}
-        <aside className="flex min-h-0 min-w-0 flex-col gap-3.5 border-b border-border bg-background px-3 pt-4 pb-3 md:border-r md:border-b-0">
-          <div className="flex items-center justify-between gap-2 px-1.5">
-            <h2 className="m-0 text-[13px] font-semibold text-foreground">
-              {t("UI_ChooseAPlayer")}
-            </h2>
-            <span
-              aria-label={t("UI_PlayerCount")}
-              className="rounded-[var(--radius-sm)] bg-secondary px-[7px] py-0.5 ui-caption tabular-nums text-muted-foreground"
-            >
-              {players.length}
+    <div className="guide-container">
+      <Card className="player-guide">
+        <aside>
+          <div className="guide-selector">
+            <h2>{t("UI_ChooseAPlayer")}</h2>
+            <span role="status">
+              {formatText(query ? "UI_GuideMatchCount" : "UI_GuidePlayerCount", matches.length)}
             </span>
           </div>
-
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder={t("UI_SearchPlayers")}
-            ariaLabel={t("UI_SearchPlayers_2")}
-          />
-
-          <div
-            role="radiogroup"
-            aria-label={t("UI_WhichPlayerDoYouUseMost")}
-            className="flex min-h-0 flex-1 flex-col gap-2.5"
-          >
-            <div className="grid max-h-[clamp(156px,calc(100dvh-280px),540px)] min-h-0 auto-rows-min gap-1 overflow-y-auto p-[2px] [scrollbar-gutter:stable]">
-              {primaryPlayers.map(renderPlayerOption)}
-              {primaryPlayers.length === 0 ? (
-                <p className="m-0 px-2 py-2 text-[12px] leading-[1.6] text-muted-foreground">
-                  {t("UI_NoMatchesYouCanChooseOtherPlayerBelow")}
-                </p>
-              ) : null}
-            </div>
-            {otherPlayer ? (
-              <div className="border-t border-border pt-2.5">
-                {renderPlayerOption(otherPlayer)}
-              </div>
-            ) : null}
-          </div>
-
-          <span className="sr-only" role="status">
-            {normalizedQuery
-              ? formatText("UI_FoundPlayersOtherPlayerRemainsAvailable", primaryPlayers.length)
-              : ""}
-          </span>
-        </aside>
-
-        {/* Right Guidance Content */}
-        <div className="flex min-h-0 min-w-0 flex-col gap-6 px-7 py-6">
-          <div aria-live="polite" className="shrink-0">
-            <PlayerCompatibilityCard
-              playerId={selectedPlayerId}
-              onboarding
-              sourceStatusLabel={sourceStatusLabel}
-              sourceStatusEnabled={Boolean(matchingSource?.enabled)}
-              onOpenLink={handleOpenExternal}
+          <div ref={searchRef} onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || !(event.target instanceof HTMLInputElement)) return;
+            if (event.key === "ArrowDown" || event.key === "Enter") {
+              event.preventDefault();
+              selectPlayer(selected.id, true);
+            }
+          }}>
+            <SearchInput
+              value={search}
+              onChange={changeSearch}
+              placeholder={t("UI_SearchPlayers")}
+              ariaLabel={t("UI_SearchPlayers_2")}
             />
           </div>
-
-          <div className="grid shrink-0 justify-items-start gap-2.5 border-t border-border pt-4">
-            {needsPlayer ? (
-              <p className="m-0 text-[12px] leading-[1.55] text-muted-foreground">
-                {t("UI_PlayASongThenSelectAndAddThePlayer")}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                className="h-9 px-3.5 text-[12px] font-semibold"
-                onClick={handlePrimaryAction}
-              >
-                <span>{primaryActionLabel}</span>
-                {selectedProfile.level === "setup" ? (
-                  <ExternalLink className="size-3.5" />
-                ) : null}
-              </Button>
-
-              {selectedProfile.level === "setup" ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="h-9 border border-input bg-secondary px-3.5 text-[12px] font-semibold text-foreground hover:bg-surface-hover"
-                  onClick={handleOpenLyricsOrAdd}
-                >
-                  {needsPlayer ? t("UI_AddPlayer") : t("UI_ShowLyrics")}
-                </Button>
-              ) : null}
-
-              {selectedPlayerId === "other" ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  className="h-9 gap-1.5 border border-input bg-secondary px-3.5 text-[12px] font-semibold text-foreground hover:bg-surface-hover"
-                  onClick={() => postHostMessage({ type: "openSmtcMonitor" })}
-                >
-                  <Activity className="size-3.5 shrink-0" />
-                  <span>{t("UI_OpenMonitor")}</span>
-                </Button>
-              ) : null}
-
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-9 px-3 text-[12px] font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground"
-                onClick={() => setActivePage("sources")}
-              >
-                {t("UI_SkipSetup")}
+          {matches.length === 0 && (
+            <div className="guide-empty">
+              {t("UI_GuideNoMatches")}
+              <Button size="compact" variant="ghost" onClick={() => changeSearch("")}>
+                {t("UI_GuideClearSearch")}
               </Button>
             </div>
-            <p className="m-0 ui-description text-muted-foreground">
-              {t("UI_ThisSelectionOnlyChangesTheGuideNotYourSource")}
-            </p>
+          )}
+          <div role="radiogroup" aria-label={t("UI_WhichPlayerDoYouUseMost")} aria-orientation="vertical" className="guide-options">
+            {matches.length > 0 && <div className="guide-scroll">{matches.map(renderOption)}</div>}
+            <div className="guide-other">{renderOption(otherPlayer)}</div>
           </div>
-        </div>
+        </aside>
+        <section className="guide-reading" aria-labelledby="guide-name">
+          <PlayerCompatibilityCard profile={selected} sourceEnabled={source?.enabled} />
+          <div className="guide-actions">
+            {paused && <p>{formatText("UI_GuideSourceHint", selected.name)}</p>}
+            <div>
+              {setupLink && (
+                <Button onClick={() => postHostMessage({ type: "openExternalLink", value: setupLink })}>
+                  {t("UI_ViewSetupGuide")}<ExternalLink aria-hidden />
+                </Button>
+              )}
+              <Button variant={setupLink ? "secondary" : "default"} onClick={handleAction}>
+                {action}{paused && <ArrowRight aria-hidden />}
+              </Button>
+              {selected.id === "other" && (
+                <Button variant="secondary" onClick={() => postHostMessage({ type: "openSmtcMonitor" })}>
+                  <Activity aria-hidden />{t("UI_OpenMonitor")}
+                </Button>
+              )}
+              {!paused && <Button variant="ghost" onClick={() => setActivePage("sources")}>{t("UI_SkipSetup")}</Button>}
+            </div>
+          </div>
+          <div className="guide-foot"><Info size={14} aria-hidden />{t("UI_ThisSelectionOnlyChangesTheGuideNotYourSource")}</div>
+        </section>
       </Card>
     </div>
   );

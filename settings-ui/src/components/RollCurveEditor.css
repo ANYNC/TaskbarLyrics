@@ -1,5 +1,6 @@
 .roll-card {
   container: roll / inline-size;
+  --roll-surface: color-mix(in srgb, var(--preview-bg) 56%, var(--card));
 }
 
 .roll-header {
@@ -38,12 +39,13 @@
 
 .roll-summary {
   display: flex;
-  gap: 14px;
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--background);
+  gap: 16px;
+  color: var(--muted-foreground);
   font-size: 11px;
+}
+
+.roll-summary .font-mono {
+  color: var(--foreground);
 }
 
 .roll-listen {
@@ -54,8 +56,8 @@
 .roll-listen > * {
   min-height: 64px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--preview-bg);
+  border-radius: var(--radius-sm);
+  background: var(--roll-surface);
 }
 
 .roll-listen button {
@@ -66,16 +68,16 @@
 }
 
 .roll-listen button:hover {
-  background: color-mix(in oklch, var(--foreground) 8%, var(--preview-bg));
+  background: var(--surface-hover);
   border-color: var(--input);
 }
 
 .roll-plot {
   min-width: 0;
-  padding: 8px 10px 12px;
+  padding: 8px 10px 0;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: color-mix(in oklch, var(--background) 72%, var(--card));
+  border-radius: var(--radius-sm);
+  background: var(--roll-surface);
 }
 
 .roll-canvas {
@@ -114,8 +116,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px clamp(16px, 4cqw, 48px);
-  margin: 6px 5px 0;
-  padding-top: 8px;
+  margin: 8px -10px 0;
+  padding: 9px 15px;
+  background: var(--card);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
   border-top: 1px solid var(--border);
 }
 
@@ -272,15 +276,48 @@
 }
 
 @container roll (width < 445px) {
-  .roll-controls {
-    margin-inline: 0;
-  }
-
   .roll-coordinates > div {
     gap: 4px;
   }
 
   .roll-listen button {
     width: 48px;
+  }
+}
+
+@container roll (width < 390px) {
+  .roll-modes button {
+    height: auto;
+    min-height: 30px;
+    padding: 3px;
+    line-height: 15px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .roll-listen > div {
+    gap: 8px;
+    padding-inline: 8px;
+  }
+
+  .roll-listen img {
+    width: 30px;
+    height: 30px;
+  }
+
+  .roll-preset-row {
+    flex-wrap: wrap;
+  }
+}
+
+@container roll (width < 370px) {
+  .roll-listen > div {
+    gap: 6px;
+    padding-inline: 6px;
+  }
+
+  .roll-listen img {
+    width: 28px;
+    height: 28px;
   }
 }

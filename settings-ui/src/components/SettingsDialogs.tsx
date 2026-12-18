@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -9,6 +10,29 @@ import {
 } from "@/components/ui/dialog";
 import { useSettings } from "@/context/SettingsContext";
 import { t } from "@/lib/i18n";
+
+function SettingsDialogContent({ title, description, children, onOpenAutoFocus }: {
+  title: string;
+  description: ReactNode;
+  children: ReactNode;
+  onOpenAutoFocus?: (event: Event) => void;
+}) {
+  return (
+    <DialogContent
+      showCloseButton={false}
+      onOpenAutoFocus={onOpenAutoFocus}
+      className="w-[calc(100%-2rem)] max-w-[420px] gap-5 p-5 sm:max-w-[420px]"
+    >
+      <DialogHeader className="gap-2.5 text-left">
+        <DialogTitle className="text-[15px] leading-[22px]">{title}</DialogTitle>
+        <DialogDescription className="text-xs leading-5">{description}</DialogDescription>
+      </DialogHeader>
+      <DialogFooter className="flex-row flex-wrap justify-end max-[351px]:flex-col-reverse [&>button]:min-w-[72px]">
+        {children}
+      </DialogFooter>
+    </DialogContent>
+  );
+}
 
 export function SettingsDialogs() {
   const {
@@ -37,48 +61,43 @@ export function SettingsDialogs() {
           if (!open) cancelSpectrumConsent();
         }}
       >
-        <DialogContent showCloseButton={false} className="sm:max-w-[420px]">
-          <DialogHeader>
-            <DialogTitle>{t("UI_EnableSystemAudioSpectrum")}</DialogTitle>
-            <DialogDescription className="text-xs leading-relaxed">
-              {t("UI_TaskbarLyricsNeedsSpeakerOrHeadphoneOutputToGenerateThe")}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="ghost" size="sm" onClick={cancelSpectrumConsent}>
-              {t("UI_NotNow")}
-            </Button>
-            <Button
-              id="confirmSpectrumAudioAccess"
-              type="button"
-              size="sm"
-              onClick={confirmSpectrumConsent}
-            >
-              {t("UI_EnableSpectrum")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+        <SettingsDialogContent
+          title={t("UI_EnableSystemAudioSpectrum")}
+          description={t("UI_TaskbarLyricsNeedsSpeakerOrHeadphoneOutputToGenerateThe")}
+        >
+          <Button type="button" variant="ghost" size="sm" onClick={cancelSpectrumConsent}>
+            {t("UI_NotNow")}
+          </Button>
+          <Button
+            id="confirmSpectrumAudioAccess"
+            type="button"
+            size="sm"
+            onClick={confirmSpectrumConsent}
+          >
+            {t("UI_EnableSpectrum")}
+          </Button>
+        </SettingsDialogContent>
       </Dialog>
 
       {/* System Audio Capture Failure Dialog */}
       <Dialog open={failureDialogOpen} onOpenChange={setFailureDialogOpen}>
-        <DialogContent showCloseButton={false} className="sm:max-w-[420px]">
-          <DialogHeader>
-            <DialogTitle>{t("UI_CannotCaptureSystemAudio")}</DialogTitle>
-            <DialogDescription className="text-xs leading-relaxed">
-              {spectrumCaptureState.message ||
-                t("UI_AudioCaptureIsBlockedByWindowsOrSecuritySoftware")}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="ghost" size="sm" onClick={disableSpectrum}>
-              {t("UI_TurnOffSpectrum")}
-            </Button>
-            <Button type="button" size="sm" onClick={retrySpectrumCapture}>
-              {t("UI_Retry")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+        <SettingsDialogContent
+          title={t("UI_CannotCaptureSystemAudio")}
+          description={spectrumCaptureState.message || t("UI_AudioCaptureIsBlockedByWindowsOrSecuritySoftware")}
+          onOpenAutoFocus={(event) => {
+            // Capture can fail asynchronously while the user is pressing Enter.
+            if (!(event.currentTarget instanceof HTMLElement)) return;
+            event.preventDefault();
+            event.currentTarget.focus({ preventScroll: true });
+          }}
+        >
+          <Button type="button" variant="ghost" size="sm" onClick={disableSpectrum}>
+            {t("UI_TurnOffSpectrum")}
+          </Button>
+          <Button type="button" size="sm" onClick={retrySpectrumCapture}>
+            {t("UI_Retry")}
+          </Button>
+        </SettingsDialogContent>
       </Dialog>
 
       <MaintenanceDialog
@@ -119,23 +138,22 @@ function MaintenanceDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="w-[calc(100%-2rem)] max-w-[420px] gap-5 p-5 sm:max-w-[420px]">
-        <DialogHeader className="gap-2.5 text-left">
-          <DialogTitle className="text-[15px] leading-[22px]">{title}</DialogTitle>
-          <DialogDescription className="text-xs leading-5 font-normal text-foreground">
-            <span className="block">{impact}</span>
-            <span className="mt-1.5 block text-muted-foreground">{note}</span>
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="flex-row justify-end">
-          <Button type="button" variant="ghost" size="sm" className="min-w-[68px] text-xs" onClick={() => onOpenChange(false)}>
-            {t("UI_Cancel")}
-          </Button>
-          <Button id={confirmId} type="button" variant="destructive" size="sm" className="min-w-[68px] text-xs" onClick={onConfirm}>
-            {action}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      <SettingsDialogContent
+        title={title}
+        description={
+          <>
+            <span className="block text-foreground">{impact}</span>
+            <span className="mt-1.5 block">{note}</span>
+          </>
+        }
+      >
+        <Button type="button" variant="ghost" size="sm" className="text-xs" onClick={() => onOpenChange(false)}>
+          {t("UI_Cancel")}
+        </Button>
+        <Button id={confirmId} type="button" variant="destructive" size="sm" className="text-xs" onClick={onConfirm}>
+          {action}
+        </Button>
+      </SettingsDialogContent>
     </Dialog>
   );
 }

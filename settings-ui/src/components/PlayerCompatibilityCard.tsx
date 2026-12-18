@@ -1,207 +1,65 @@
-import { Button } from "@/components/ui/button";
+import { AudioLines, Music2, Wrench } from "lucide-react";
 import { t } from "@/lib/i18n";
-import {
-  getCompatibilityProfile,
-  playerIconAssetUrl,
-} from "@/lib/playerCompatibility";
-import { cn } from "@/lib/utils";
+import { playerIconAssetUrl, type PlayerCompatibilityProfile } from "@/lib/playerCompatibility";
 
 interface PlayerCompatibilityCardProps {
-  playerId: string;
-  onboarding?: boolean;
-  sourceStatusLabel?: string | null;
-  sourceStatusEnabled?: boolean;
-  onOpenLink: (url: string) => void;
+  profile: PlayerCompatibilityProfile;
+  sourceEnabled?: boolean;
 }
 
-export function PlayerCompatibilityCard({
-  playerId,
-  onboarding = false,
-  sourceStatusLabel,
-  sourceStatusEnabled = false,
-  onOpenLink,
-}: PlayerCompatibilityCardProps) {
-  const profile = getCompatibilityProfile(playerId);
-  const explainSetup = onboarding && profile.level === "setup";
-  const mark = profile.level === "supported" ? "✓" : profile.level === "unknown" ? "?" : "!";
-
+export function PlayerCompatibilityCard({ profile, sourceEnabled }: PlayerCompatibilityCardProps) {
+  const setup = profile.level === "setup";
+  const level = profile.guideLevel ?? profile.level;
   const metrics = [
-    [onboarding ? t("UI_TrackRecognition") : t("UI_TrackInformation"), profile.information],
-    [
-      onboarding ? t("UI_LyricSynchronization") : t("UI_TimelineInformation"),
-      profile.progress + (explainSetup ? t("UI_PluginRequired_1") : ""),
-    ],
-    [t("UI_Preparation"), (explainSetup ? t("UI_Install") : "") + profile.preparation],
+    { icon: Music2, label: t("UI_TrackRecognition"), value: profile.information },
+    { icon: AudioLines, label: t("UI_LyricSynchronization"),
+      value: setup ? t("UI_GuidePluginSync") : profile.guideLabel ?? profile.progress },
+    { icon: Wrench, label: t("UI_Preparation"),
+      value: (setup ? t("UI_Install") : "") + profile.preparation },
   ];
 
-  const levelBadgeClass = cn(
-    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] leading-[1.4] font-medium whitespace-nowrap",
-    profile.level === "supported"
-      ? "border-success/35 bg-success/10 text-success"
-      : profile.level === "setup" || profile.level === "limited"
-        ? "border-warning/35 bg-warning/12 text-warning"
-        : "border-input bg-secondary text-muted-foreground"
-  );
-
   return (
-    <div
-      className={cn(
-        "min-w-0 break-words",
-        !onboarding && "rounded-[var(--radius)] border border-border bg-background px-3.5 py-3"
-      )}
-      data-support-level={profile.level}
-      aria-label={t("UI_PlayerCompatibilityReferenceNotALiveTest")}
-    >
-      <div
-        className={cn(
-          "flex flex-wrap items-center justify-between gap-2.5",
-          onboarding && "mb-2.5"
-        )}
-      >
-        {onboarding ? (
-          <div className="flex min-w-0 items-center gap-3">
-            <img
-              src={playerIconAssetUrl(profile.icon)}
-              alt=""
-              draggable={false}
-              className={cn(
-                "size-10 shrink-0 object-contain",
-                profile.id === "other" && "dark:invert"
-              )}
-            />
-            <h2 className="m-0 truncate text-[19px] leading-[1.3] font-bold">{profile.name}</h2>
-          </div>
-        ) : (
-          <strong className="text-[12px] font-semibold">{t("UI_CompatibilityReference")}</strong>
-        )}
-
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {onboarding && sourceStatusLabel ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] leading-[1.4] font-medium whitespace-nowrap text-muted-foreground">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "size-1.5 rounded-full",
-                  sourceStatusEnabled ? "bg-success" : "bg-subtle"
-                )}
-              />
-              <span>{sourceStatusLabel}</span>
-            </span>
-          ) : null}
-          <span className={levelBadgeClass}>
-            <span aria-hidden="true">{mark}</span>
-            <span>{explainSetup ? t("UI_PluginRequired") : profile.label}</span>
+    <div data-support-level={level}>
+      <div className="guide-header">
+        <img src={playerIconAssetUrl(profile.icon)} width="40" height="40" alt="" draggable={false}
+          className={profile.id === "other" ? "dark:invert" : undefined} />
+        <div aria-live="polite" aria-atomic="true">
+          <h2 id="guide-name">{profile.name}</h2>
+          <span className="guide-level">
+            <i aria-hidden />
+            {setup ? t("UI_PluginRequired") : profile.guideLabel ?? profile.label}
           </span>
         </div>
-      </div>
-
-      {onboarding ? (
-        <p className="m-0 text-[13px] leading-[1.6] text-muted-foreground">{profile.summary}</p>
-      ) : null}
-
-      <div
-        className={cn(
-          "@container/metrics",
-          onboarding && "my-5 border-y border-border py-4"
+        {sourceEnabled !== undefined && (
+          <span className="guide-source">{t(sourceEnabled ? "UI_GuideSourceOn" : "UI_GuideSourceOff")}</span>
         )}
-      >
-        <dl
-          className={cn(
-            "grid grid-cols-1 @min-[470px]/metrics:grid-cols-3",
-            onboarding ? "m-0 gap-2.5" : "mt-3 mb-2.5 gap-2"
-          )}
-        >
-          {metrics.map(([label, value]) => (
-            <div
-              key={label}
-              className={cn(
-                "flex min-w-0 items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-border @min-[470px]/metrics:block",
-                onboarding
-                  ? "bg-[color-mix(in_oklch,var(--foreground)_3%,var(--card))] px-3 py-2.5"
-                  : "px-2.5 py-[9px]"
-              )}
-            >
-              <dt className="ui-status text-muted-foreground @min-[470px]/metrics:mb-1">{label}</dt>
-              <dd
-                className={cn(
-                  "m-0 text-right leading-[1.45] font-semibold text-foreground @min-[470px]/metrics:text-left",
-                  onboarding ? "text-[13px]" : "text-[12px]"
-                )}
-              >
-                {value}
-              </dd>
+      </div>
+      <p className="guide-summary">{profile.guideSummary ?? profile.summary}</p>
+      <div className="guide-metrics">
+        <dl>
+          {metrics.map(({ icon: Icon, label, value }) => (
+            <div key={label}>
+              <dt><Icon size={14} aria-hidden />{label}</dt>
+              <dd>{value}</dd>
             </div>
           ))}
         </dl>
-
-        {onboarding ? (
-          <p className="mt-3 mb-0 ui-description text-muted-foreground">
-            {t("UI_CompatibilityReferenceNotALiveTest")}
-          </p>
-        ) : null}
+        <p>{t("UI_CompatibilityReferenceNotALiveTest")}</p>
       </div>
-
-      {!onboarding ? (
-        <p className="m-0 text-[12px] leading-[1.6] text-muted-foreground">{profile.summary}</p>
-      ) : null}
-
-      {profile.detailsLabel ? (
-        <div className={cn(!onboarding && "mt-2.5")}>
-          <h3
-            className={cn(
-              "m-0 leading-[1.5] font-semibold text-foreground",
-              onboarding ? "text-[13px]" : "text-[12px]"
-            )}
-          >
-            {profile.detailsLabel}
-          </h3>
-
-          {profile.steps && profile.steps.length > 0 ? (
-            onboarding ? (
-              <ol className="my-3 grid list-none gap-2.5 p-0 text-[12px] leading-[1.65] text-muted-foreground">
-                {profile.steps.map((step, idx) => (
-                  <li
-                    key={idx}
-                    className="grid grid-cols-[22px_minmax(0,1fr)] items-start gap-2.5"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="grid size-[20px] place-items-center rounded-full border border-input bg-secondary text-[11px] leading-none font-semibold text-foreground"
-                    >
-                      {idx + 1}
-                    </span>
-                    <span>{step}</span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <ol className="my-2.5 list-decimal space-y-[5px] pl-5 text-[12px] leading-[1.7] text-muted-foreground">
-                {profile.steps.map((step, idx) => (
-                  <li key={idx}>{step}</li>
-                ))}
-              </ol>
-            )
-          ) : null}
-
-          {profile.link && !explainSetup ? (
-            <div className="mt-2.5 text-[12px] leading-[1.7] text-muted-foreground">
-              <Button
-                type="button"
-                variant="secondary"
-                size="compact"
-                className="border border-input bg-secondary px-[9px] font-semibold text-foreground hover:bg-surface-hover"
-                onClick={() => onOpenLink(profile.link!)}
-              >
-                {profile.linkLabel}
-              </Button>
-            </div>
-          ) : null}
-
-          {profile.note ? (
-            <p className="mt-2 mb-0 ui-description text-muted-foreground">{profile.note}</p>
-          ) : null}
+      {(profile.steps || profile.extensionGuide) && (
+        <div className="guide-steps">
+          <h3>{profile.extensionGuide ? t("UI_PlayerExtensions") : profile.detailsLabel}</h3>
+          {profile.steps && (
+            <ol>
+              {profile.steps.map((step, index) => (
+                <li key={step}><b aria-hidden>{index + 1}</b><span>{step}</span></li>
+              ))}
+            </ol>
+          )}
+          {profile.extensionGuide && <p>{profile.extensionGuide}</p>}
+          {profile.note && <small>{profile.note}</small>}
         </div>
-      ) : null}
+      )}
     </div>
   );
 }

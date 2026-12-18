@@ -83,6 +83,17 @@
     let colorPointerActive = false;
     let activeColorTrigger = null;
     let updateState = "idle";
+    let availableUpdateVersion = "";
+    let requestedUpdateVersion = "";
+    let manualUpdateCheck = false;
+
+    function openRequestedUpdate() {
+      if (updateState !== "available" || !requestedUpdateVersion || !availableUpdateVersion) return;
+      const matches = requestedUpdateVersion === availableUpdateVersion;
+      requestedUpdateVersion = "";
+      const dialog = $("#updateDialog");
+      if (matches && !dialog.open) dialog.showModal();
+    }
     let updateSequence = -1;
     let updateNoticeVersion = "";
     let lastAvailableUpdateMessage = "";
@@ -1446,6 +1457,10 @@
         $("#pageSubtitle").textContent = pageMeta[pageId][1];
       };
 
+      if (pageId !== "about") {
+        requestedUpdateVersion = "";
+        manualUpdateCheck = false;
+      }
       if (state) state.page = pageId;
       window.taskbarLyricsDisplayPresentation?.sync(state);
       if (previousPageId !== pageId) bridge.post({ type: "settingsPageChanged", value: pageId });
@@ -2945,6 +2960,11 @@
       const previousActionFocus = document.activeElement;
       const status = payload.state ?? "idle";
       updateState = status;
+      availableUpdateVersion = status === "available" && payload.hasUpdate && typeof payload.version === "string" ? payload.version : "";
+      if (manualUpdateCheck && status !== "checking") {
+        requestedUpdateVersion = availableUpdateVersion;
+        manualUpdateCheck = false;
+      }
       if (typeof payload.hasUpdate === "boolean") {
         const about = $('[data-nav="about"]');
         const showIndicator = payload.hasUpdate && !payload.noticeIgnored;
@@ -2978,7 +2998,7 @@
       const transferring = ["downloading", "verifying"].includes(status);
       const operationInProgress = ["downloading", "verifying", "readyToRestart", "preparing", "applying"].includes(status);
       const failed = status === "error";
-      const actionableError = ["DownloadFailed", "ApplyFailed"].includes(payload.reasonCode);
+      const actionableError = ["DownloadFailed", "DownloadTimeout", "NetworkError", "InsufficientSpace", "VerificationFailed", "ApplyFailed"].includes(payload.reasonCode);
       const canDownload = !!payload.canDownload;
       if (typeof payload.url === "string" && payload.url) updateReleaseUrl = payload.url;
       renderUpdateNotice(payload, status);
@@ -3010,7 +3030,8 @@
       inlineOperation.hidden = !operationInProgress;
       inlineProgress.hidden = !operationInProgress;
       const hasDownloadPercent = status === "downloading" && Number.isFinite(payload.progressPercent) && payload.progressPercent >= 0 && payload.progressPercent <= 100;
-      if (hasDownloadPercent) inlineProgress.value = payload.progressPercent;
+      if (operationInProgress && status !== "downloading") inlineProgress.value = 100;
+      else if (hasDownloadPercent) inlineProgress.value = payload.progressPercent;
       else inlineProgress.removeAttribute("value");
       if (inlinePercent) {
         inlinePercent.hidden = !hasDownloadPercent;
@@ -3057,7 +3078,8 @@
 
       const progress = $("#updateProgress");
       progress.hidden = !transferring;
-      if (Number.isFinite(payload.progressPercent) && payload.progressPercent >= 0 && payload.progressPercent <= 100) progress.value = payload.progressPercent;
+      if (status === "verifying") progress.value = 100;
+      else if (hasDownloadPercent) progress.value = payload.progressPercent;
       else progress.removeAttribute("value");
       const size = $("#updateSize");
       size.hidden = !transferring || !Number.isFinite(payload.downloadSizeBytes) || payload.downloadSizeBytes <= 0;
@@ -3076,7 +3098,7 @@
       const showDirectUpdate = (status === "available" && canDownload) || canRetryInline;
       directButton.hidden = !showDirectUpdate;
       directButton.disabled = !showDirectUpdate;
-      directButton.textContent = window.taskbarLyricsI18n.t(canRetryInline ? "UI_Retry" : "Update_DirectUpdate");
+      directButton.textContent = window.taskbarLyricsI18n.t(canRetryInline ? "UI_Retry" : "Update_Download");
 
       const showManualPrimary = !!updateReleaseUrl && !showDirectUpdate && ((status === "available" && !canDownload) || (failed && actionableError) || (status === "canceled" && !canDownload));
       const showManualSecondary = !!updateReleaseUrl && canRetryInline;
@@ -3087,7 +3109,8 @@
       checkButton.classList.toggle("secondary", showDirectUpdate || showManualPrimary);
 
       notesButton.hidden = false;
-      notesButton.disabled = $("#releaseNotesPanel").hidden || ["checking", "downloading", "verifying", "readyToRestart", "preparing", "applying"].includes(status);
+      notesButton.disabled = $("#releaseNotesPanel").hidden || status === "checking";
+      openRequestedUpdate();
       if (previousActionFocus?.closest(".update-dialog-actions") && (previousActionFocus.disabled || previousActionFocus.hidden)) {
         const next = [actionButton, releaseButton, checkButton].find(button => !button.disabled && !button.hidden);
         if (next) next.focus();
@@ -4168,6 +4191,7 @@
     });
     $("#checkUpdateButton").addEventListener("click", () => {
       if (["checking", "downloading", "verifying", "preparing", "applying", "readyToRestart"].includes(updateState)) return;
+      manualUpdateCheck = true;
       setUpdateStatus({ state: "checking", message: window.taskbarLyricsI18n.t("UI_ConnectingToGitHubReleases") });
       bridge.post({ type: "checkForUpdates" });
     });
@@ -4315,6 +4339,10 @@
           break;
         case "navigate":
           navigateToPage(message.payload?.page, Boolean(message.payload?.focusCurrentTrack), message.payload?.playerSourceId);
+          if (message.payload?.page === "about") {
+            requestedUpdateVersion = typeof message.payload.updateVersion === "string" ? message.payload.updateVersion : "";
+            openRequestedUpdate();
+          }
           break;
         case "windowState":
           setWindowState(message.payload);

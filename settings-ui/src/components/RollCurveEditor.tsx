@@ -613,7 +613,7 @@ export function RollCurveEditor({
         </div>
         <CollapsibleContent>
           <Separator />
-          <CardContent id="rollCurveEditor" className="grid gap-3.5 px-[18px] py-4">
+          <CardContent id="rollCurveEditor" className="grid grid-cols-1 gap-3.5 px-[18px] py-4">
             <div className="roll-listen">
               <div className="flex min-w-0 flex-1 items-center gap-3 px-3.5">
                 <AppLogo className="size-[38px]" />
@@ -747,7 +747,7 @@ export function RollCurveEditor({
               </button>
             </div>
             <div className="roll-plot">
-              <div className="flex items-center justify-between">
+              <div className="roll-preset-row flex items-center justify-between">
                 <Select
                   value={activePreset?.id ?? "custom"}
                   onValueChange={(id) => {

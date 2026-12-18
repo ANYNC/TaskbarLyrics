@@ -90,8 +90,10 @@ const TEST_STRINGS: Record<string, string> = {
   UI_RollModeSwitchAria: "翻滚曲线模式",
   UI_SystemAudioAccess: "系统音频访问",
   UI_SpectrumInUseBadge: "已启用频谱",
+  UI_SpectrumCaptureBlocked: "采集受阻",
   UI_SpectrumNotInUseBadge: "未使用频谱",
   UI_Retry: "重试",
+  UI_TurnOffSpectrum: "关闭频谱",
   UI_OpenTuning: "打开调优",
   UI_StopAndRevoke: "停止并撤销",
   UI_EnableSystemAudioSpectrum: "启用系统音频频谱",
@@ -294,7 +296,8 @@ describe("shadcn/ui Settings LyricsPage", () => {
     });
   });
 
-  it("shows Retry button only when spectrum capture is blocked", () => {
+  it("keeps lyric options editable in spectrum mode and identifies blocked capture", async () => {
+    const user = userEvent.setup();
     render(<App />);
 
     act(() => {
@@ -317,6 +320,10 @@ describe("shadcn/ui Settings LyricsPage", () => {
 
     expect(screen.queryByRole("button", { name: "重试" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "停止并撤销" })).toBeInTheDocument();
+    expect(screen.getByText("已启用频谱")).toBeInTheDocument();
+    expect(screen.getByText("仅歌词模式生效")).toBeInTheDocument();
+    await user.click(screen.getByRole("switch", { name: "显示歌词翻译" }));
+    expect(sent.at(-1)?.payload).toEqual({ key: "showLyricTranslation", value: true });
 
     act(() => {
       window.settingsApp?.receive({
@@ -326,7 +333,21 @@ describe("shadcn/ui Settings LyricsPage", () => {
       });
     });
 
-    expect(screen.getAllByRole("button", { name: "重试" }).length).toBeGreaterThan(0);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(dialog).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "关闭频谱" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "重试" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("switch", { name: "显示歌词翻译" })).toHaveFocus();
+    expect(screen.getByText("采集受阻")).toBeInTheDocument();
+    expect(screen.queryByText("已启用频谱")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "重试" }));
+    expect(sent.at(-1)?.type).toBe("retrySpectrumCapture");
+    expect(screen.queryByText("采集受阻")).not.toBeInTheDocument();
   });
 
   it("uses the initial lyrics layout when the host sends its settings after mount", async () => {

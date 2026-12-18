@@ -107,6 +107,7 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
   },
 ];
 
+const COMPACT_SIDEBAR_QUERY = "(width < 640px)";
 const SIDEBAR_WIDTH_EXPANDED = 220;
 const SIDEBAR_WIDTH_COLLAPSED = 64;
 const SIDEBAR_DRAG_THRESHOLD = 4;
@@ -134,7 +135,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     updateStatus,
     toastMessage,
   } = useSettings();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [compact, setCompact] = useState(() => window.matchMedia(COMPACT_SIDEBAR_QUERY).matches);
+  const [wideCollapsed, setWideCollapsed] = useState(false);
+  const [compactCollapsed, setCompactCollapsed] = useState(true);
+  const sidebarCollapsed = compact ? compactCollapsed : wideCollapsed;
+  const setSidebarCollapsed = compact ? setCompactCollapsed : setWideCollapsed;
   const [isDraggingSidebar, setIsDraggingSidebar] = useState(false);
   const [sidebarTooltip, setSidebarTooltip] = useState<PageId | null>(null);
 
@@ -197,13 +202,49 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [currentPageIndex]);
 
   useEffect(() => {
+    const query = window.matchMedia(COMPACT_SIDEBAR_QUERY);
+    const syncLayout = () => {
+      activeDragCleanupRef.current?.();
+      setSidebarTooltip(null);
+      setCompactCollapsed(true);
+      setCompact(query.matches);
+    };
+    query.addEventListener("change", syncLayout);
     return () => {
+      query.removeEventListener("change", syncLayout);
       activeDragCleanupRef.current?.();
     };
   }, []);
 
+  useEffect(() => {
+    if (!compact || compactCollapsed) return;
+
+    const dismissOutside = (event: Event) => {
+      if (event.target instanceof Node && !asideRef.current?.contains(event.target)) {
+        setCompactCollapsed(true);
+      }
+    };
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      activeDragCleanupRef.current?.();
+      setCompactCollapsed(true);
+      asideRef.current?.querySelector<HTMLButtonElement>("[data-sidebar-rail]")?.focus({ preventScroll: true });
+    };
+
+    document.addEventListener("pointerdown", dismissOutside, true);
+    document.addEventListener("focusin", dismissOutside);
+    document.addEventListener("keydown", dismissOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside, true);
+      document.removeEventListener("focusin", dismissOutside);
+      document.removeEventListener("keydown", dismissOnEscape);
+    };
+  }, [compact, compactCollapsed]);
+
   const showAboutUpdateDot = updateStatus.hasUpdate && !updateStatus.noticeIgnored;
   const showUpdateNotice =
+    activePage !== "about" &&
     updateStatus.state === "available" &&
     Boolean(updateStatus.version) &&
     updateStatus.hasUpdate &&
@@ -374,7 +415,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         : t("UI_ChangesAppliedImmediately");
 
   return (
-    <div className="relative flex h-full w-full overflow-hidden bg-background text-foreground">
+    <div className="settings-shell relative flex h-full w-full overflow-hidden bg-background text-foreground">
       {/* Native window resize edges */}
       {!windowMaximized && (
         <div className="pointer-events-none fixed inset-0 z-50" aria-hidden="true">
@@ -434,6 +475,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside
         ref={asideRef}
         aria-label={t("UI_SettingsNavigation")}
+        data-compact={compact}
         data-collapsed={sidebarCollapsed}
         className="settings-sidebar relative h-full shrink-0 bg-sidebar text-sidebar-foreground"
       >
@@ -494,7 +536,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                       data-nav={item.id}
                       aria-label={label}
                       aria-current={active ? "page" : undefined}
-                      onClick={() => setActivePage(item.id)}
+                      onClick={() => {
+                        setActivePage(item.id);
+                        if (compact) setCompactCollapsed(true);
+                      }}
                       className={cn(
                         "relative z-10 flex h-10 w-full items-center gap-2.5 overflow-hidden rounded-[var(--radius-sm)] border border-transparent pr-2.5 pl-[11px] text-[13px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         active
@@ -633,7 +678,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </p>
               )}
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                size="compact"
+                variant="ghost"
+                onClick={() => setActivePage("about", { updateVersion: updateStatus.version })}
+              >
+                {t("Update_ViewNotes")}
+              </Button>
               <Button
                 id="updateNoticePrimary"
                 type="button"
@@ -703,7 +756,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-[var(--radius)] border border-input bg-popover px-3.5 py-2 ui-feedback text-popover-foreground shadow-lg animate-in fade-in-0 slide-in-from-bottom-2 duration-150"
+          className="fixed bottom-6 left-1/2 z-50 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 [overflow-wrap:anywhere] rounded-[var(--radius)] border border-input bg-popover px-3.5 py-2 ui-feedback text-popover-foreground shadow-(--popover-shadow) animate-in fade-in-0 slide-in-from-bottom-2 duration-150"
         >
           {toastMessage}
         </div>

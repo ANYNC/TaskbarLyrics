@@ -250,6 +250,7 @@ export interface UpdateStatusState {
   releaseNotesHtml: string | null;
   releaseNotes: string | null;
   notesComplete: boolean | null;
+  isCumulativeUpdate: boolean;
   noticeDismissed: boolean;
   noticeIgnored: boolean;
   lastAvailableMessage: string;

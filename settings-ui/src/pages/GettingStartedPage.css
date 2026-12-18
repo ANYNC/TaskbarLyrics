@@ -1,0 +1,373 @@
+.guide-container {
+  container: player-guide / inline-size;
+}
+
+.player-guide {
+  min-height: 492px;
+  display: grid;
+  grid-template-columns: 248px minmax(0,1fr);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.player-guide aside {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: color-mix(in oklab,var(--card) 48%,var(--background));
+  border-right: 1px solid var(--border);
+  padding: 16px 12px 10px;
+  gap: 12px;
+}
+
+.guide-selector, .guide-option, .guide-header, .guide-level, .guide-foot, .guide-metrics dt, .guide-actions > div {
+  display: flex;
+  align-items: center;
+}
+
+.guide-selector {
+  justify-content: space-between;
+  padding-inline: 5px;
+}
+
+.guide-selector h2, .guide-steps h3 {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.guide-selector span, .guide-source, .guide-level, .guide-option small, .guide-metrics dt, .guide-steps small, .guide-foot, .guide-metrics p, .guide-empty, .guide-actions p {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.guide-selector span {
+  font-variant-numeric: tabular-nums;
+}
+
+.guide-options {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex: 1;
+}
+
+.guide-scroll {
+  max-height: 336px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  display: grid;
+  grid-auto-rows: min-content;
+  gap: 2px;
+  scroll-padding: 2px;
+}
+
+.guide-option {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border-radius: var(--radius-sm);
+  padding: 6px 9px;
+  gap: 9px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  text-align: left;
+}
+
+.guide-option span {
+  font-weight: 550;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guide-option small {
+  font-size: 11px;
+}
+
+.guide-option:hover {
+  background: var(--nav-hover);
+}
+
+.guide-option[aria-checked=true] {
+  background: var(--accent);
+  border-color: var(--input);
+}
+
+.guide-option[aria-checked=true] span {
+  font-weight: 700;
+}
+
+.guide-option:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.guide-option[data-level=limited] small, .guide-option[data-level=setup] small {
+  color: var(--warning);
+}
+
+.guide-other {
+  margin-top: auto;
+}
+
+.guide-other button:not([aria-checked=true]):not(:hover) {
+  border-color: var(--border);
+}
+
+.guide-empty {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding: 20px 4px;
+}
+
+.guide-reading {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 24px 26px 20px;
+  container: reading / inline-size;
+}
+
+.guide-header {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.guide-header h2 {
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+.guide-level {
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.guide-level i {
+  background: var(--subtle);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.guide-source {
+  margin-left: auto;
+  align-self: flex-start;
+  padding-top: 4px;
+}
+
+.guide-summary {
+  margin: 16px 0 0;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.guide-metrics {
+  margin: 18px 0 0;
+}
+
+.guide-metrics dl {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab,var(--card) 48%,var(--background));
+  padding: 13px 16px;
+  display: grid;
+  grid-template-columns: 1fr 1.18fr 1.25fr;
+  gap: 12px;
+}
+
+.guide-metrics dt {
+  gap: 6px;
+}
+
+.guide-metrics dd {
+  font-weight: 600;
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.guide-metrics p {
+  margin: 8px 0 0;
+}
+
+.guide-steps {
+  margin-top: 22px;
+}
+
+.guide-steps ol {
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+.guide-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.65;
+}
+
+.guide-steps b {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  font-weight: 600;
+  font-size: 11px;
+  border: 1px solid var(--border);
+  background: var(--secondary);
+}
+
+.guide-steps small {
+  display: block;
+  margin-top: 9px;
+}
+
+.guide-steps p {
+  line-height: 1.75;
+  margin: 7px 0 0;
+  color: var(--muted-foreground);
+}
+
+.guide-actions {
+  margin-top: 24px;
+}
+
+.guide-actions p {
+  margin-bottom: 10px;
+}
+
+.guide-actions > div {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.guide-actions button {
+  font-size: 12px;
+  font-weight: 600;
+  padding-inline: 14px;
+  gap: 7px;
+}
+
+.guide-actions button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.guide-actions button[data-variant=secondary] {
+  border: 1px solid var(--input);
+}
+
+.guide-actions button[data-variant=ghost] {
+  color: var(--muted-foreground);
+}
+
+.guide-foot {
+  margin-top: auto;
+  gap: 7px;
+  padding-top: 20px;
+}
+
+.guide-foot svg {
+  flex: none;
+}
+
+@container reading (max-width: 465px) {
+  .guide-metrics dl {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .guide-metrics dl > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .guide-metrics dd {
+    margin: 0;
+    text-align: right;
+  }
+
+  .guide-metrics dt {
+    flex: none;
+  }
+}
+@container player-guide (max-width: 780px) {
+  .player-guide {
+    min-height: 0;
+    grid-template-columns: minmax(0,1fr);
+  }
+
+  .player-guide aside {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 14px 14px 12px;
+    gap: 10px;
+  }
+
+  .guide-options {
+    gap: 5px;
+  }
+
+  .guide-scroll {
+    height: 133px;
+    max-height: 133px;
+  }
+
+  .guide-reading {
+    padding: 18px;
+  }
+
+  .guide-other {
+    margin: 0;
+  }
+
+  .guide-empty {
+    min-height: 111px;
+    align-content: center;
+    padding: 6px 0;
+  }
+}
+@container player-guide (max-width: 375px) {
+  .guide-reading { padding: 14px; }
+  .guide-header { gap: 8px; }
+  .guide-source { font-size: 11px; }
+  .guide-option { gap: 7px; }
+  .guide-actions button { padding-inline: 10px; }
+}
+
+.guide-header img, .guide-option img {
+  flex-shrink: 0;
+}
+
+.guide-reading [data-support-level=supported] i {
+  background: var(--success);
+}
+
+.guide-reading :is([data-support-level=setup], [data-support-level=limited]) i {
+  background: var(--warning);
+}
+
+.guide-reading {
+  overflow-wrap: anywhere;
+}
+
+.guide-scroll {
+  grid-template-columns: minmax(0,1fr);
+}
+
+.guide-option:lang(en) small {
+  max-width: 46%;
+  line-height: 1.25;
+  text-align: right;
+}

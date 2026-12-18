@@ -98,10 +98,12 @@ describe("shared player compatibility", () => {
     const { dom, container, render } = await createCompatibility();
     render(container, "kugou", undefined, true);
     const summary = container.querySelector(".compatibility-summary").textContent;
-    expect(summary).toContain("使用酷狗保存的位置估算");
-    expect(summary).toContain("从本地歌单读取收藏状态");
-    expect(summary).toContain("全局收藏快捷键一致");
-    expect(summary).toContain("取消喜欢请在酷狗音乐中确认");
+    expect(summary).toContain("优先读取实时进度和时长");
+    expect(summary).toContain("用酷狗保存的位置估算");
+    expect(summary).toContain("显示收藏状态");
+    expect(summary).toContain("开启酷狗的全局快捷键");
+    expect(summary).toContain("将两边的收藏键设为一致");
+    expect(summary).toContain("取消喜欢请在酷狗中操作");
     expect(container.querySelector(".compatibility-details, [data-compatibility-link]")).toBeNull();
     dom.window.close();
   });

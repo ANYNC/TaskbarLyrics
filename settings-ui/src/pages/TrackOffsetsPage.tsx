@@ -98,13 +98,14 @@ export function TrackOffsetsPage() {
   }, [focusCurrentTrackToken, currentTrackOffset?.lyricSourceReady]);
 
   useEffect(() => {
+    if (search === debouncedSearch) return;
     const timer = window.setTimeout(() => {
       setDebouncedSearch(search);
       setPage(1);
       setExpandedKeyId(null);
     }, 200);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, debouncedSearch]);
 
   useEffect(() => {
     queryTrackOffsets({
@@ -231,20 +232,6 @@ export function TrackOffsetsPage() {
               </div>
 
               <div className="offset-adjust">
-                <div className="mb-[5px] flex items-center justify-between gap-2">
-                  <span className="text-[12px] font-semibold">{t("UI_TrackOffsets")}</span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    disabled={trackOffset === 0}
-                    className="-mr-1.5 text-[11px] font-medium text-muted-foreground"
-                    onClick={() => commitCurrentTrackOffset(0)}
-                  >
-                    <RotateCcw className="size-3" aria-hidden />
-                    {t("UI_ResetTo0")}
-                  </Button>
-                </div>
                 <NumberStepper
                   key={JSON.stringify([
                     currentTrackOffset.title,
@@ -266,6 +253,16 @@ export function TrackOffsetsPage() {
                   onCommit={commitCurrentTrackOffset}
                   className="w-full"
                 />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={trackOffset === 0}
+                  className="gap-1.5 border border-input px-3 text-[12px] font-semibold hover:bg-surface-hover"
+                  onClick={() => commitCurrentTrackOffset(0)}
+                >
+                  <RotateCcw className="size-3.5" strokeWidth={1.75} aria-hidden />
+                  {t("UI_ResetTo0")}
+                </Button>
               </div>
 
               <div className="offset-summary">
