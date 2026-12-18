@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>TaskbarLyrics</AssemblyName>
+    <Product>TaskbarLyrics.App</Product>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <StartupObject Condition="'$(StartupObject)' == ''">Verification</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\updater\TaskbarLyrics.Updater.exe" LogicalName="TaskbarLyrics.Updater.Payload" />
+    <ProjectReference Include="..\TaskbarLyrics.Updater\TaskbarLyrics.Updater.csproj"
+                      GlobalPropertiesToRemove="StartupObject;Version" />
+  </ItemGroup>
+</Project>

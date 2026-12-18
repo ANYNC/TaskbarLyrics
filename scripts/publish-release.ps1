@@ -89,6 +89,26 @@ try {
         throw "Failed to rename published executable to: $executablePath"
     }
 
+    $programFiles = [System.Collections.Generic.List[string]]::new()
+    $fingerprints = [ordered]@{}
+    foreach ($file in Get-ChildItem -LiteralPath $stagingPackage -File -Recurse) {
+        $relative = ($file.FullName.Substring($stagingPackage.TrimEnd('\', '/').Length + 1)) -replace '\\', '/'
+        $programFiles.Add($relative)
+        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        $fingerprints[$relative] = '{0}:{1}' -f $file.Length, $hash
+    }
+    $programManifest = [ordered]@{
+        formatVersion = 1
+        version = $Version
+        installedAtUtc = [DateTime]::UtcNow.ToString('O')
+        files = $programFiles.ToArray()
+        fileFingerprints = $fingerprints
+        startMenuShortcut = $false
+        desktopShortcut = $false
+    }
+    $manifestJson = ConvertTo-Json -InputObject $programManifest -Depth 4
+    [IO.File]::WriteAllText((Join-Path $stagingPackage '.tbl-program-files.json'), $manifestJson)
+
     Write-Host "Creating ZIP archive..." -ForegroundColor Cyan
     Compress-Archive -Path $stagingPackage -DestinationPath $stagingArchive -CompressionLevel Optimal
     & $updaterPayload --validate-package $stagingArchive $Version

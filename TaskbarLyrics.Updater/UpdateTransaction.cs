@@ -16,6 +16,7 @@ public static class UpdateTransaction
         public string Phase { get; set; } = "Prepared";
         public List<string> BackedUp { get; set; } = [];
         public List<string> Installed { get; set; } = [];
+        public List<string>? Removed { get; set; }
     }
     public static void Save(string directory, Journal journal)
     {
@@ -24,6 +25,7 @@ public static class UpdateTransaction
         using (var stream = new FileStream(path + ".tmp", FileMode.Create, FileAccess.Write, FileShare.None))
         {
             JsonSerializer.Serialize(stream, journal, UpdateJsonContext.Default.Journal);
+            if (stream.Length > 4 * 1024 * 1024) throw new InvalidDataException("Update journal is too large.");
             stream.Flush(true);
         }
         File.Move(path + ".tmp", path, true);
@@ -40,55 +42,73 @@ public static class UpdateTransaction
         return total;
     }
 
+    public static UpdateFilePlan Prepare(string root, string transaction, string staging, IReadOnlyList<string> files,
+        string previousVersion, string targetVersion) =>
+        UpdateFilePlan.Prepare(root, transaction, staging, files, previousVersion, targetVersion);
+
     public static void Apply(string root, string transaction, string staging, IReadOnlyList<string> files,
-        string previousVersion, string targetVersion, Action<string>? checkpoint = null)
+        string previousVersion, string targetVersion, Action<string>? checkpoint = null) =>
+        Apply(Prepare(root, transaction, staging, files, previousVersion, targetVersion), checkpoint);
+
+    public static void Apply(UpdateFilePlan plan, Action<string>? checkpoint = null)
     {
+        foreach (var change in plan.Changes)
+        {
+            var target = UpdatePackage.Contained(plan.Root, change.RelativePath);
+            if (UpdateFilePlan.ReadExistingFingerprint(target) != change.Original)
+                throw new IOException($"File changed during update preparation: {change.RelativePath}");
+            if (change.Replacement is not null &&
+                UpdateFilePlan.ReadExistingFingerprint(UpdatePackage.Contained(plan.Staging, change.RelativePath)) != change.Replacement)
+                throw new IOException($"Staged file changed during update preparation: {change.RelativePath}");
+        }
+
         var journal = new Journal
         {
-            TransactionId = Path.GetFileName(transaction),
-            Root = Path.GetFullPath(root),
-            PreviousVersion = previousVersion,
-            TargetVersion = targetVersion
+            SchemaVersion = 2,
+            TransactionId = Path.GetFileName(plan.Transaction),
+            Root = Path.GetFullPath(plan.Root),
+            PreviousVersion = plan.PreviousVersion,
+            TargetVersion = plan.TargetVersion,
+            Removed = plan.Changes.Where(change => change.Replacement is null).Select(change => change.RelativePath).ToList()
         };
-        Save(transaction, journal);
+        Save(plan.Transaction, journal);
         try
         {
-            // The ZIP is the source of truth for files this update replaces. Preserve unrelated
-            // files in the installation directory because there is no ownership manifest.
-            if (files.Count > UpdatePackage.MaximumFiles || files.Distinct(StringComparer.OrdinalIgnoreCase).Count() != files.Count)
-                throw new InvalidDataException("Invalid update file list.");
-            foreach (var relative in files)
+            foreach (var change in plan.Changes)
             {
-                var target = UpdatePackage.Contained(root, relative);
-                if (!File.Exists(target)) continue;
+                if (change.Original is null) continue;
+                var relative = change.RelativePath;
+                var target = UpdatePackage.Contained(plan.Root, relative);
                 journal.BackedUp.Add(relative);
-                Save(transaction, journal);
-                var backup = UpdatePackage.Contained(Path.Combine(transaction, "backup"), relative);
+                Save(plan.Transaction, journal);
+                var backup = UpdatePackage.Contained(Path.Combine(plan.Transaction, "backup"), relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
                 checkpoint?.Invoke("backup:" + relative);
-                var backupStaging = UpdatePackage.Contained(transaction, "backup-staging");
+                var backupStaging = UpdatePackage.Contained(plan.Transaction, "backup-staging");
                 Directory.CreateDirectory(backupStaging);
                 var temporaryBackup = UpdatePackage.Contained(backupStaging, Guid.NewGuid().ToString("N") + ".tmp");
                 CopyDurable(target, temporaryBackup);
                 File.Move(temporaryBackup, backup, true);
                 File.Delete(target);
             }
-            foreach (var relative in files)
+            foreach (var change in plan.Changes)
             {
+                if (change.Replacement is null) continue;
+                var relative = change.RelativePath;
                 journal.Installed.Add(relative);
-                Save(transaction, journal);
-                var path = UpdatePackage.Contained(root, relative);
+                Save(plan.Transaction, journal);
+                var path = UpdatePackage.Contained(plan.Root, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 checkpoint?.Invoke("install:" + relative);
-                CopyDurable(UpdatePackage.Contained(staging, relative), path);
-                File.Delete(UpdatePackage.Contained(staging, relative));
+                CopyDurable(UpdatePackage.Contained(plan.Staging, relative), path);
+                File.Delete(UpdatePackage.Contained(plan.Staging, relative));
             }
             journal.Phase = "Installed";
-            Save(transaction, journal);
+            Save(plan.Transaction, journal);
         }
         catch
         {
-            Recover(root, transaction);
+            Recover(plan.Root, plan.Transaction);
             throw;
         }
     }
@@ -109,20 +129,36 @@ public static class UpdateTransaction
         var journal = JsonSerializer.Deserialize(File.ReadAllText(path), UpdateJsonContext.Default.Journal)
             ?? throw new InvalidDataException("Invalid transaction journal.");
         // Earlier versions could leave a same-version reinstall journal that still needs recovery.
-        if (journal.SchemaVersion != 1 || journal.Product != "TaskbarLyrics" ||
+        if (journal.SchemaVersion is not (1 or 2) || journal.Product != "TaskbarLyrics" ||
             journal.TransactionId != Path.GetFileName(transaction) ||
-            !string.Equals(journal.Root, Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase) ||
+            !Path.TrimEndingDirectorySeparator(journal.Root).Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), StringComparison.OrdinalIgnoreCase) ||
             journal.OperationKind is not ("upgrade" or "reinstall") ||
-            journal.BackedUp is not { Count: <= 10001 } || journal.Installed is not { Count: <= 10001 } ||
+            journal.BackedUp is not { Count: <= 30000 } || journal.Installed is not { Count: <= 10001 } ||
+            journal.Removed?.Count > 20000 ||
             journal.Phase is not ("Prepared" or "Installed" or "Committed" or "Recovered")) throw new InvalidDataException("Invalid transaction journal.");
         if (journal.Phase is "Committed" or "Recovered") return;
         // Validate the entire journal before touching files.
         foreach (var relative in journal.Installed.Concat(journal.BackedUp))
         {
-            if (UpdatePackage.IsProtected(relative))
+            if (UpdateFilePlan.IsReserved(relative) && !(UpdateFilePlan.IsManifest(relative) && (journal.SchemaVersion == 2 || UpdateFilePlan.IsPortableManifest(relative))))
                 throw new InvalidDataException("Reserved recovery path.");
             _ = UpdatePackage.Contained(root, relative);
             _ = UpdatePackage.Contained(Path.Combine(transaction, "backup"), relative);
+        }
+        // Intent is durable before each backup. Only the last copy can still be in flight.
+        for (var index = 0; index < journal.BackedUp.Count; index++)
+        {
+            var relative = journal.BackedUp[index];
+            var backup = UpdatePackage.Contained(Path.Combine(transaction, "backup"), relative);
+            if (File.Exists(backup)) continue;
+            if (journal.Phase == "Prepared" && journal.Installed.Count == 0 &&
+                index == journal.BackedUp.Count - 1 && File.Exists(UpdatePackage.Contained(root, relative)))
+            {
+                journal.BackedUp.RemoveAt(index);
+                break;
+            }
+            throw new InvalidDataException($"Missing recovery backup: {relative}");
         }
         foreach (var relative in journal.Installed.AsEnumerable().Reverse())
         {
@@ -132,7 +168,6 @@ public static class UpdateTransaction
         foreach (var relative in journal.BackedUp)
         {
             var backup = UpdatePackage.Contained(Path.Combine(transaction, "backup"), relative);
-            if (!File.Exists(backup)) continue;
             var target = UpdatePackage.Contained(root, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(backup, target, true);
@@ -146,7 +181,36 @@ public static class UpdateTransaction
     {
         var journal = JsonSerializer.Deserialize(File.ReadAllText(UpdatePackage.Contained(transaction, "journal.json")), UpdateJsonContext.Default.Journal)
             ?? throw new InvalidDataException("Invalid transaction journal.");
+        if (journal.Phase != "Installed") throw new InvalidDataException("Update has not finished replacing files.");
         journal.Phase = "Committed";
         Save(transaction, journal);
+        if (journal.SchemaVersion == 2)
+        {
+            UpdateFilePlan.SyncInstallerRegistration(journal.Root);
+            PruneEmptyDirectories(journal.Root, journal.Removed ?? []);
+        }
+    }
+
+    private static void PruneEmptyDirectories(string root, IEnumerable<string> removed)
+    {
+        root = Path.TrimEndingDirectorySeparator(root);
+        foreach (var relative in removed)
+        {
+            try
+            {
+                var path = UpdatePackage.Contained(root, relative);
+                var directory = Path.GetDirectoryName(path);
+                while (directory is not null && !directory.Equals(root, StringComparison.OrdinalIgnoreCase) &&
+                       Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any())
+                {
+                    Directory.Delete(directory);
+                    directory = Path.GetDirectoryName(directory);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                // An empty directory left behind does not affect the committed update.
+            }
+        }
     }
 }

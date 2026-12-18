@@ -11,4 +11,8 @@
         And '$(BundledNETCoreAppPackageVersion)' != ''
         And $([MSBuild]::VersionLessThan('$(BundledNETCoreAppPackageVersion)', '10.0.15'))">10.0.15</RuntimeFrameworkVersion>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\TaskbarLyrics.Installer\Core\InstallManifest.cs" Link="InstallManifest.cs" />
+    <EmbeddedResource Include="LegacyFileFingerprints.tsv" LogicalName="TaskbarLyrics.Updater.LegacyFileFingerprints" />
+  </ItemGroup>
 </Project>

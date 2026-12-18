@@ -10,6 +10,20 @@ public sealed class ApplicationUpdateTests
 {
     private static readonly JsonSerializerOptions LegacyJsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
+    [Theory]
+    [InlineData("about", "v2.0.0", true)]
+    [InlineData("about", "1.9.0", false)]
+    [InlineData("about", null, false)]
+    [InlineData("sources", "2.0.0", false)]
+    public void OnlyMatchingTrayNavigationRequestsUpdateNotes(string page, string? version, bool shouldOpen)
+    {
+        var current = new UpdateCheckResult(UpdateCheckState.Available, "2.0.0", "1.0.0", "", true);
+        var payload = SettingsWindow.CreateNavigationPayload(page, false, null, version, current);
+        var json = JsonSerializer.SerializeToElement(payload, LegacyJsonOptions);
+        Assert.Equal(shouldOpen, json.TryGetProperty("updateVersion", out var target));
+        if (shouldOpen) Assert.Equal(current.Version, target.GetString());
+    }
+
     [Fact]
     public void UpdateRequestJsonInteroperatesWithLegacyUpdater()
     {

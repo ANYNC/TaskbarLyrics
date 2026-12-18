@@ -23,6 +23,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\TaskbarLyrics.Updater\UpdateGuard.cs" Link="Core\UpdateGuard.cs" />
     <InternalsVisibleTo Include="TaskbarLyrics.Installer.Tests" />
   </ItemGroup>
 </Project>

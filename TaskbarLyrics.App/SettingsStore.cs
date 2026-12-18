@@ -19,8 +19,11 @@ public sealed class SettingsStore
         _filePath = filePath;
     }
 
+    internal bool LoadFailed { get; private set; }
+
     public AppSettings Load()
     {
+        LoadFailed = false;
         try
         {
             if (!File.Exists(_filePath))
@@ -82,6 +85,7 @@ public sealed class SettingsStore
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
+            LoadFailed = true;
             Log.Warn($"Failed to load settings from '{_filePath}': {exception.Message}");
             return new AppSettings();
         }

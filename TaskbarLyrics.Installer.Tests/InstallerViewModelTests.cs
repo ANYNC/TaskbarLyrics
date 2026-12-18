@@ -164,4 +164,45 @@ public sealed class InstallerViewModelTests
         Assert.NotNull(main);
         Assert.True(Attribute.IsDefined(main!, typeof(STAThreadAttribute)));
     }
+
+    [Fact]
+    public void ThemesUseNeutralGrayPaletteAlignedWithSettingsUi()
+    {
+        static void AssertNeutral(ColorF color)
+        {
+            Assert.Equal(color.R, color.G);
+            Assert.Equal(color.G, color.B);
+        }
+
+        foreach (var theme in new[] { InstallerTheme.Dark, InstallerTheme.Light })
+        {
+            AssertNeutral(theme.WindowBg);
+            AssertNeutral(theme.WindowBorder);
+            AssertNeutral(theme.SubtleBg);
+            AssertNeutral(theme.HoverBg);
+            AssertNeutral(theme.Border);
+            AssertNeutral(theme.BorderStrong);
+            AssertNeutral(theme.Fg);
+            AssertNeutral(theme.Muted);
+            AssertNeutral(theme.Faint);
+            AssertNeutral(theme.Primary);
+            AssertNeutral(theme.PrimaryHover);
+            AssertNeutral(theme.PrimaryFg);
+            AssertNeutral(theme.Secondary);
+            AssertNeutral(theme.SecondaryHover);
+            AssertNeutral(theme.InputBg);
+            AssertNeutral(theme.Track);
+        }
+
+        Assert.Equal(0x00111111u, InstallerTheme.Dark.WindowBg.ToColorRef());
+        Assert.Equal(0x00181818u, InstallerTheme.Dark.SubtleBg.ToColorRef());
+        Assert.Equal(0x00F2F2F2u, InstallerTheme.Dark.Fg.ToColorRef());
+        Assert.Equal(0x00E5E5E5u, InstallerTheme.Dark.Primary.ToColorRef());
+
+        Assert.Equal(0x00F5F5F5u, InstallerTheme.Light.WindowBg.ToColorRef());
+        Assert.Equal(0x00EFEFEFu, InstallerTheme.Light.SubtleBg.ToColorRef());
+        Assert.Equal(0x00171717u, InstallerTheme.Light.Fg.ToColorRef());
+        Assert.Equal(0x00202020u, InstallerTheme.Light.Primary.ToColorRef());
+        Assert.NotEqual(InstallerTheme.Light.SubtleBg.ToColorRef(), InstallerTheme.Light.Secondary.ToColorRef());
+    }
 }

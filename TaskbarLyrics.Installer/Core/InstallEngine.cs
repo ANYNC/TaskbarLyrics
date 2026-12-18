@@ -1,3 +1,4 @@
+using TaskbarLyrics.Updates;
 using System.IO.Compression;
 
 namespace TaskbarLyrics.Installer.Core;
@@ -99,7 +100,7 @@ internal sealed class InstallEngine
 
         InstallerLogger.Info($"Starting {request.Mode} v{request.Metadata.Version} -> '{targetDir}'.");
 
-        var previousManifestProbe = Directory.Exists(targetDir) ? InstallManifest.TryRead(targetDir) : null;
+        var previousManifestProbe = Directory.Exists(targetDir) ? ReadFileOwnership(targetDir) : null;
         var backupOverheadBytes = ComputeBackupSizeBytes(targetDir, previousManifestProbe);
         var validation = InstallEnvironment.ValidateInstallDirectory(
             targetDir,
@@ -125,6 +126,8 @@ internal sealed class InstallEngine
 
         progress?.Report(new InstallProgress(InstallProgressPhase.CheckingEnvironment, 4, CanCancel: true));
 
+        using var updateLock = TryLockUpdates(targetDir);
+        if (updateLock is null) return new InstallResult(InstallOutcomeCode.LockBusy);
         var acquired = request.AllowForceCloseOnLockBusy
             ? _lockGuard.TryTerminateRunningAppAndAcquire(TimeSpan.FromSeconds(2), targetDir)
             : _lockGuard.TryAcquire();
@@ -203,8 +206,9 @@ internal sealed class InstallEngine
             progress?.Report(new InstallProgress(InstallProgressPhase.CheckingEnvironment, 16, CanCancel: true));
 
             var previousManifest = InstallManifest.TryRead(targetDir);
+            var previousOwnership = ReadFileOwnership(targetDir, previousManifest);
             var previousOwnedSet = new HashSet<string>(
-                previousManifest?.Files ?? [],
+                previousOwnership?.Files ?? [],
                 StringComparer.OrdinalIgnoreCase);
             var isLegacyOrExistingInstall = isUpgradeOrReinstall ||
                                             previousManifest is not null ||
@@ -278,21 +282,19 @@ internal sealed class InstallEngine
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Build affected file list for transactional backup & rollback
+            var fileFingerprints = extractedFiles.ToDictionary(relative => relative,
+                relative => InstallManifest.Fingerprint(PayloadArchive.Contained(stagingDir, relative)),
+                StringComparer.OrdinalIgnoreCase);
+            var obsolete = (previousOwnership?.Files ?? []).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(relative => !fileFingerprints.ContainsKey(relative) && !PayloadArchive.IsProtected(relative) &&
+                    MatchesPreviousFile(targetDir, previousOwnership!, relative)).ToList();
             var affectedFiles = new HashSet<string>(extractedFiles, StringComparer.OrdinalIgnoreCase);
-            if (previousManifest is not null)
-            {
-                foreach (var oldRelative in previousManifest.Files)
-                {
-                    if (!PayloadArchive.IsProtected(oldRelative))
-                    {
-                        affectedFiles.Add(oldRelative);
-                    }
-                }
-            }
-
+            affectedFiles.UnionWith(obsolete);
             affectedFiles.Add("Uninstall.exe");
             affectedFiles.Add(InstallManifest.FileName);
+            var portableManifestPath = PayloadArchive.Contained(targetDir, InstallManifest.PortableFileName);
+            if (InstallManifest.TryReadPath(portableManifestPath) is not null)
+                affectedFiles.Add(InstallManifest.PortableFileName);
 
             // Point of no return (72%): prepare durable transaction backup, then commit atomically
             var applyPhase = isUpgradeOrReinstall
@@ -314,24 +316,14 @@ internal sealed class InstallEngine
                     MoveWithLockDiagnostics(stagedPath, finalPath, request.AllowForceCloseOnLockBusy);
                 }
 
-                // Remove obsolete files from previous manifest that are no longer shipped
-                if (previousManifest is not null)
+                foreach (var relative in obsolete)
                 {
-                    var currentSet = new HashSet<string>(extractedFiles, StringComparer.OrdinalIgnoreCase);
-                    foreach (var oldRelative in previousManifest.Files)
-                    {
-                        if (currentSet.Contains(oldRelative) || PayloadArchive.IsProtected(oldRelative))
-                        {
-                            continue;
-                        }
-
-                        var oldFullPath = PayloadArchive.Contained(targetDir, oldRelative);
-                        if (File.Exists(oldFullPath))
-                        {
-                            DeleteFileWithLockDiagnostics(oldFullPath, request.AllowForceCloseOnLockBusy);
-                        }
-                    }
+                    var path = PayloadArchive.Contained(targetDir, relative);
+                    if (MatchesPreviousFile(targetDir, previousOwnership!, relative))
+                        DeleteFileWithLockDiagnostics(path, request.AllowForceCloseOnLockBusy);
                 }
+                if (affectedFiles.Contains(InstallManifest.PortableFileName))
+                    File.Delete(portableManifestPath);
 
                 // Clean up legacy Inno Setup uninstaller artifacts if upgrading from Inno Setup
                 TryDeleteFile(Path.Combine(targetDir, "unins000.exe"));
@@ -364,6 +356,7 @@ internal sealed class InstallEngine
                     Version = request.Metadata.Version,
                     InstalledAtUtc = DateTime.UtcNow.ToString("O"),
                     Files = extractedFiles,
+                    FileFingerprints = fileFingerprints,
                     StartMenuShortcut = createStartMenu,
                     DesktopShortcut = createDesktop
                 };
@@ -446,6 +439,8 @@ internal sealed class InstallEngine
         InstallerLogger.Info($"Starting uninstall from '{targetDir}' (purgeData={request.PurgeUserData}).");
         progress?.Report(new InstallProgress(InstallProgressPhase.CheckingAppState, 8, CanCancel: true));
 
+        using var updateLock = TryLockUpdates(targetDir);
+        if (updateLock is null) return new InstallResult(InstallOutcomeCode.LockBusy);
         var acquired = request.AllowForceCloseOnLockBusy
             ? _lockGuard.TryTerminateRunningAppAndAcquire(TimeSpan.FromSeconds(2), targetDir)
             : _lockGuard.TryAcquire();
@@ -465,7 +460,7 @@ internal sealed class InstallEngine
 
             progress?.Report(new InstallProgress(InstallProgressPhase.PreparingUninstall, 20, CanCancel: true));
 
-            var manifest = InstallManifest.TryRead(targetDir);
+            var manifest = ReadFileOwnership(targetDir);
             cancellationToken.ThrowIfCancellationRequested();
 
             progress?.Report(new InstallProgress(InstallProgressPhase.RemovingFiles, 32, CanCancel: false));
@@ -478,7 +473,7 @@ internal sealed class InstallEngine
                 {
                     foreach (var relative in manifest.Files)
                     {
-                        if (!PayloadArchive.IsProtected(relative))
+                        if (!PayloadArchive.IsProtected(relative) && MatchesPreviousFile(targetDir, manifest, relative))
                         {
                             filesToDelete.Add(relative);
                         }
@@ -492,7 +487,8 @@ internal sealed class InstallEngine
                 var txFiles = new List<string>(filesToDelete)
                 {
                     "Uninstall.exe",
-                    InstallManifest.FileName
+                    InstallManifest.FileName,
+                    InstallManifest.PortableFileName
                 };
 
                 using (var tx = InstallTransaction.Begin(targetDir, "uninstall", txFiles, CancellationToken.None))
@@ -513,6 +509,9 @@ internal sealed class InstallEngine
 
                     TryDeleteFile(Path.Combine(targetDir, "Uninstall.exe"));
                     TryDeleteFile(InstallManifest.GetPath(targetDir));
+                    var portableManifestPath = PayloadArchive.Contained(targetDir, InstallManifest.PortableFileName);
+                    if (InstallManifest.TryReadPath(portableManifestPath) is not null)
+                        TryDeleteFile(portableManifestPath);
                     TryDeleteFile(Path.Combine(targetDir, "unins000.exe"));
                     TryDeleteFile(Path.Combine(targetDir, "unins000.dat"));
 
@@ -532,6 +531,7 @@ internal sealed class InstallEngine
                 : InstallProgressPhase.PreservingUserData;
             progress?.Report(new InstallProgress(dataPhase, 86, CanCancel: false));
 
+            updateLock.Dispose();
             // Release lock before purging %LOCALAPPDATA%\TaskbarLyrics so the lock file itself can be deleted.
             _lockGuard.Release();
 
@@ -657,6 +657,42 @@ internal sealed class InstallEngine
         }
 
         throw new FileLockedException(Path.GetFileName(lockedPath));
+    }
+
+    private static FileStream? TryLockUpdates(string directory)
+    {
+        FileStream? lease = null;
+        try
+        {
+            lease = UpdateGuard.Acquire(directory);
+            if (!UpdateGuard.Pending(directory)) return lease;
+            InstallerLogger.Warn("An interrupted in-app update needs recovery before setup.");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            InstallerLogger.Warn($"Cannot acquire update lock: {error.Message}");
+        }
+        lease?.Dispose();
+        return null;
+    }
+
+    private static InstallManifest? ReadFileOwnership(string directory, InstallManifest? installer = null)
+    {
+        installer ??= InstallManifest.TryRead(directory);
+        var portable = InstallManifest.TryReadPath(PayloadArchive.Contained(directory, InstallManifest.PortableFileName));
+        // The portable manifest identifies files from an existing application, not a fresh destination.
+        if (portable is null || !File.Exists(PayloadArchive.Contained(directory, PayloadArchive.EntryPoint))) return installer;
+        if (installer is null) return portable;
+        return PayloadArchive.CompareVersions(portable.Version, installer.Version) > 0 ? portable : installer;
+    }
+
+    private static bool MatchesPreviousFile(string root, InstallManifest manifest, string relative)
+    {
+        var target = PayloadArchive.Contained(root, relative);
+        if (!File.Exists(target)) return false;
+        if (manifest.FileFingerprints is null) return true; // Legacy installer explicitly recorded ownership.
+        return manifest.FileFingerprints.TryGetValue(relative, out var expected) &&
+            InstallManifest.Fingerprint(target) == expected;
     }
 
     private static long ComputeBackupSizeBytes(string targetDir, InstallManifest? manifest)

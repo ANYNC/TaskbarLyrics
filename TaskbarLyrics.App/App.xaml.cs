@@ -61,6 +61,12 @@ public partial class App : System.Windows.Application, IDisposable
 
         _settingsStore = new SettingsStore(settingsPath);
         Settings = _settingsStore.Load();
+        if (_settingsStore.LoadFailed && UpdateStartup.AwaitingConfirmation)
+        {
+            _settingsStore = null;
+            Shutdown(1);
+            return;
+        }
         Text.ApplyPreference(Settings.UiLanguage);
         Settings.FontFamily = AppSettings.NormalizeFontFamily(Settings.FontFamily);
         Settings.FloatingFontFamily = AppSettings.NormalizeFontFamily(Settings.FloatingFontFamily);
@@ -134,12 +140,28 @@ public partial class App : System.Windows.Application, IDisposable
         StartActivationServer();
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        if (UpdateStartup.AwaitingConfirmation)
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                TaskObserver.Observe(ConfirmStartupAsync(), "update startup confirmation")));
+        else if (UpdateStartup.RolledBack)
+            _trayService.ShowNotification("TaskbarLyrics", Text.T("Update_RolledBack"));
+        TaskObserver.Observe(Task.Run(() => TaskbarLyrics.Updates.UpdateMaintenance.Sweep(AppContext.BaseDirectory)), "update cleanup");
         _updateScheduler = new AutomaticUpdateScheduler(RunAutomaticUpdateCheckAsync);
         _updateScheduler.SetEnabled(true);
         if (!Settings.HasSeenGettingStarted)
         {
             OpenSettingsWindow("gettingStarted", focusCurrentTrack: false);
         }
+    }
+
+    private async Task ConfirmStartupAsync()
+    {
+        if (IsExiting) return;
+        if (await UpdateStartup.ConfirmAsync())
+            _trayService?.ShowNotification("TaskbarLyrics", Text.Format("Update_Installed", UpdateChecker.GetCurrentVersion()),
+                onClick: () => OpenSettingsWindow("about", focusCurrentTrack: false));
+        else
+            await ExitApplicationAsync();
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -296,7 +318,7 @@ public partial class App : System.Windows.Application, IDisposable
                     Text.Format("Update_AvailableNotification", result.Version, result.CurrentVersion),
                     onClick: () =>
                     {
-                        if (!IsExiting) OpenSettingsWindow("about", focusCurrentTrack: false);
+                        if (!IsExiting) OpenSettingsWindow("about", focusCurrentTrack: false, updateVersion: result.Version);
                     });
             }
         }
@@ -594,7 +616,7 @@ public partial class App : System.Windows.Application, IDisposable
         OpenSettingsWindow(pageId: null, focusCurrentTrack: false);
     }
 
-    private void OpenSettingsWindow(string? pageId, bool focusCurrentTrack, string? playerSourceId = null)
+    private void OpenSettingsWindow(string? pageId, bool focusCurrentTrack, string? playerSourceId = null, string? updateVersion = null)
     {
         if (_settingsWindow is { IsVisible: true })
         {
@@ -602,7 +624,7 @@ public partial class App : System.Windows.Application, IDisposable
             if (!string.IsNullOrWhiteSpace(pageId))
             {
                 TaskObserver.Observe(
-                    _settingsWindow.NavigateToPageAsync(pageId, focusCurrentTrack, playerSourceId),
+                    _settingsWindow.NavigateToPageAsync(pageId, focusCurrentTrack, playerSourceId, updateVersion),
                     "settings navigation");
             }
             return;
@@ -634,7 +656,7 @@ public partial class App : System.Windows.Application, IDisposable
         if (!string.IsNullOrWhiteSpace(pageId))
         {
             TaskObserver.Observe(
-                _settingsWindow.NavigateToPageAsync(pageId, focusCurrentTrack, playerSourceId),
+                _settingsWindow.NavigateToPageAsync(pageId, focusCurrentTrack, playerSourceId, updateVersion),
                 "settings navigation");
         }
     }

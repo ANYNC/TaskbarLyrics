@@ -1,6 +1,7 @@
 using TaskbarLyrics.Core.Utilities;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
@@ -59,9 +60,9 @@ internal sealed class AppUpdateService : IDisposable
         Cleanup();
         Current = null;
     }
-    public async Task DownloadAsync()
+    public async Task<bool> DownloadAsync()
     {
-        if (!await _gate.WaitAsync(0, _lifetime.Token)) return;
+        if (!await _gate.WaitAsync(0, _lifetime.Token)) return false;
         try
         {
             if (!IsSupported) throw new InvalidOperationException("Unsupported");
@@ -69,38 +70,98 @@ internal sealed class AppUpdateService : IDisposable
             var asset = SelectAsset(candidate) ?? throw new InvalidOperationException("AssetUnavailable");
             Cleanup();
             _download = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-            _download.CancelAfter(TimeSpan.FromMinutes(30));
-            var token = _download.Token;
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_download.Token);
+            deadline.CancelAfter(TimeSpan.FromMinutes(30));
+            var token = deadline.Token;
             _directory = Path.Combine(Path.GetTempPath(), "TaskbarLyrics", "Updates", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_directory);
+            EnsureDownloadSpace(_directory, asset.Size);
             var part = Path.Combine(_directory, "package.part");
             Publish(new("downloading", 0));
-            await DownloadFileAsync(asset, part, token);
+            await DownloadWithRetryAsync(asset, part, token);
             Publish(new("verifying"));
-            await using (var input = File.OpenRead(part)) await UpdatePackage.VerifyDigestAsync(input, asset.Digest!, token);
+            await using (var input = File.OpenRead(part))
+                await UpdatePackage.VerifyDigestAsync(input, asset.Digest!, token);
             var version = candidate.Version.TrimStart('v', 'V');
             var verified = Path.Combine(_directory, "verified");
-            await Task.Run(async () =>
-            {
-                await UpdatePackage.ExtractAsync(part, version, verified, token).ConfigureAwait(false);
-                UpdatePackage.ValidateExecutable(Path.Combine(verified, UpdatePackage.EntryPoint), version);
-            }, token);
+            await UpdatePackage.ValidateArchiveAsync(part, version, verified, token);
             token.ThrowIfCancellationRequested();
             File.Move(part, Path.Combine(_directory, "package.zip"));
             _candidate = candidate;
             Publish(new("readyToRestart"));
+            return true;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (OperationCanceledException) { Publish(new("canceled")); }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException or InvalidOperationException or UnauthorizedAccessException or JsonException)
-        { Log.Warn($"Update download failed: {ex}"); Publish(new("error", ErrorCode: "DownloadFailed")); }
+        catch (OperationCanceledException) when (_download?.IsCancellationRequested == true)
+        {
+            Publish(new("canceled"));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException or InvalidOperationException
+            or UnauthorizedAccessException or JsonException or TimeoutException or OperationCanceledException)
+        {
+            Log.Warn($"Update download failed: {ex}");
+            Publish(new("error", ErrorCode: DownloadErrorCode(ex)));
+        }
         finally
         {
             _download?.Dispose(); _download = null;
-            if (Current?.State != "readyToRestart") Cleanup();
+            if (Current?.State != "readyToRestart" || _lifetime.IsCancellationRequested) Cleanup();
             _gate.Release();
         }
+        return false;
     }
+    private static void EnsureDownloadSpace(string directory, long bytes)
+    {
+        var root = Path.GetPathRoot(directory);
+        if (root is not null && new DriveInfo(root).AvailableFreeSpace < bytes)
+            throw new IOException("Insufficient space for the update download.", unchecked((int)0x80070070));
+    }
+
+    internal static string DownloadErrorCode(Exception error) => error switch
+    {
+        TimeoutException or OperationCanceledException => "DownloadTimeout",
+        IOException io when (io.HResult & 0xffff) is 39 or 112 => "InsufficientSpace",
+        HttpRequestException { HttpRequestError: HttpRequestError.InvalidResponse } => "DownloadFailed",
+        HttpRequestException or HttpIOException => "NetworkError",
+        InvalidDataException or JsonException => "VerificationFailed",
+        _ => "DownloadFailed"
+    };
+
+    internal static bool IsTransientDownloadFailure(Exception error) => error switch
+    {
+        HttpRequestException { StatusCode: { } status } =>
+            status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || (int)status is >= 500 and < 600,
+        HttpRequestException request => request.HttpRequestError is HttpRequestError.ConnectionError
+            or HttpRequestError.NameResolutionError or HttpRequestError.ResponseEnded,
+        HttpIOException read => read.HttpRequestError is HttpRequestError.ResponseEnded or HttpRequestError.ConnectionError,
+        _ => false
+    };
+
+    private async Task DownloadWithRetryAsync(UpdateChecker.GitHubAsset asset, string path, CancellationToken token)
+    {
+        const int maximumAttempts = 3;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await DownloadFileAsync(asset, path, token);
+                return;
+            }
+            catch (OperationCanceledException ex) when (!token.IsCancellationRequested && attempt == maximumAttempts)
+            {
+                throw new TimeoutException("The update download stopped responding.", ex);
+            }
+            catch (Exception ex) when (attempt < maximumAttempts && !token.IsCancellationRequested &&
+                (ex is OperationCanceledException || IsTransientDownloadFailure(ex)))
+            {
+                Log.Debug($"Retrying update download after attempt {attempt}: {ex.GetType().Name}");
+                File.Delete(path);
+                Publish(new("downloading", 0));
+                await Task.Delay(TimeSpan.FromSeconds(1 << (attempt - 1)), token);
+            }
+        }
+    }
+
     private async Task DownloadFileAsync(UpdateChecker.GitHubAsset asset, string path, CancellationToken token)
     {
         using var handler = new HttpClientHandler { AllowAutoRedirect = false };
@@ -118,11 +179,11 @@ internal sealed class AppUpdateService : IDisposable
                 if ((int)response.StatusCode is < 300 or >= 400) break;
                 var location = response.Headers.Location;
                 response.Dispose(); response = null;
-                if (location is null) throw new HttpRequestException("Invalid redirect.");
+                if (location is null) throw new HttpRequestException(HttpRequestError.InvalidResponse, "Invalid redirect.");
                 url = new Uri(new Uri(url), location).AbsoluteUri;
-                if (!IsDownloadUrl(url, false)) throw new HttpRequestException("Untrusted redirect.");
+                if (!IsDownloadUrl(url, false)) throw new HttpRequestException(HttpRequestError.InvalidResponse, "Untrusted redirect.");
             }
-            if (response is null) throw new HttpRequestException("Too many redirects.");
+            if (response is null) throw new HttpRequestException(HttpRequestError.InvalidResponse, "Too many redirects.");
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is { } length && length != asset.Size) throw new InvalidDataException("Size mismatch.");
             await using var stream = await response.Content.ReadAsStreamAsync(token);
@@ -151,7 +212,7 @@ internal sealed class AppUpdateService : IDisposable
         if (!await _gate.WaitAsync(0, _lifetime.Token)) return;
         try
         {
-            if (Current?.State != "readyToRestart" || _candidate?.Release is not { } release || _directory is null || !IsSupported) return;
+            if (Current?.State != "readyToRestart" || _candidate?.Release is not { } release || _directory is null || !IsSupported) throw new InvalidOperationException("CandidateUnavailable");
             Publish(new("preparing"));
             var latest = await UpdateChecker.CheckLatestAsync(_lifetime.Token);
             var asset = SelectAsset(latest);
@@ -161,19 +222,32 @@ internal sealed class AppUpdateService : IDisposable
             await using (var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("TaskbarLyrics.Updater.Payload")!)
             await using (var output = File.Create(updater)) await payload.CopyToAsync(output, _lifetime.Token);
             using var process = Process.GetCurrentProcess();
-            var request = new UpdateRequest(1, AppContext.BaseDirectory, Path.Combine(_directory, "package.zip"),
+            var request = new UpdateRequest(2, AppContext.BaseDirectory, Path.Combine(_directory, "package.zip"),
                 latest.Version.TrimStart('v', 'V'), asset.Digest!, Environment.ProcessId, process.StartTime.ToUniversalTime().Ticks,
                 session, "upgrade", Text.T("Update_UpdaterFailed"), Text.T("Update_RecoveryInstructions"));
             var descriptor = Path.Combine(_directory, "request.json");
-            await File.WriteAllTextAsync(descriptor, JsonSerializer.Serialize(request, UpdateJsonContext.Default.UpdateRequest), _lifetime.Token);
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(request, UpdateJsonContext.Default.UpdateRequest);
+            await File.WriteAllBytesAsync(descriptor, bytes, _lifetime.Token);
+            using var handshake = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+            handshake.CancelAfter(TimeSpan.FromMinutes(6));
+            var token = handshake.Token;
+            using var server = UpdateChannel.Listen(session, "prepare");
             var start = new ProcessStartInfo(updater) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = _directory };
             start.ArgumentList.Add(descriptor);
             using var child = Process.Start(start) ?? throw new IOException("Updater did not start.");
+            await UpdateChannel.AcceptAsync(server, child, token);
+            await UpdateChannel.SendAsync(server, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), token);
+            await UpdateChannel.WaitUntilPreparedAsync(server, token);
+            await UpdateChannel.SendAsync(server, "exit", token);
             Publish(new("applying"));
             await exit();
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or HttpRequestException or InvalidOperationException or UnauthorizedAccessException or JsonException or OperationCanceledException or System.ComponentModel.Win32Exception or TimeoutException)
-        { Log.Warn($"Update handoff failed: {ex}"); Publish(new("error", ErrorCode: "ApplyFailed")); }
+        {
+            Log.Warn($"Update handoff failed: {ex}");
+            Publish(new("error", ErrorCode: ex is IOException io && (io.HResult & 0xffff) is 39 or 112
+                ? "InsufficientSpace" : "ApplyFailed"));
+        }
         finally { _gate.Release(); }
     }
     private void Cleanup()

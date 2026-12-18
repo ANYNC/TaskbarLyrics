@@ -24,153 +24,198 @@ internal static class Program
             { Console.Error.WriteLine(error.Message); return 1; }
             finally { if (Directory.Exists(temporary)) Directory.Delete(temporary, true); }
         }
-        string? transaction = null;
-        string? root = null;
-        var mainExited = false;
-        var newProcessStarted = false;
         var stage = "initialize";
         var failureMessage = "TaskbarLyrics";
+        string? transaction = null;
+        bool authorizedExit = false;
         try
         {
-            if (args.Length == 2 && args[0] == "--recover")
+            if (args.Length is 2 or 3 && args[0] == "--recover")
             {
+                stage = "recover interrupted update";
                 var messageFile = Path.Combine(AppContext.BaseDirectory, "failure-message.txt");
                 if (File.Exists(messageFile)) failureMessage = File.ReadAllText(messageFile);
-                root = Path.GetFullPath(args[1]);
-                using var recoveryLock = Lock(root);
-                var instancePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TaskbarLyrics", "TaskbarLyrics.lock");
-                using var instanceLock = new FileStream(instancePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-                RecoverPending(root);
-                instanceLock.Dispose();
-                recoveryLock.Dispose();
-                Start(root);
+                if (args.Length == 3) await WaitForLauncherAsync(int.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture));
+                var installation = Path.GetFullPath(args[1]);
+                using (UpdateGuard.Acquire(installation))
+                using (InstanceLock())
+                {
+                    RejectPendingSetup(installation);
+                    if (!UpdateGuard.Pending(installation)) return 0;
+                    foreach (var session in UpdateGuard.Sessions(installation))
+                        UpdateTransaction.Recover(installation, session);
+                }
+                Start(installation, "--update-rolled-back").Dispose();
                 return 0;
             }
+
             if (args.Length != 1 || new FileInfo(args[0]).Length > 16384) return 1;
             stage = "read request";
-            var request = JsonSerializer.Deserialize(File.ReadAllText(args[0]), UpdateJsonContext.Default.UpdateRequest)
+            var bytes = await File.ReadAllBytesAsync(args[0]);
+            var request = JsonSerializer.Deserialize(bytes, UpdateJsonContext.Default.UpdateRequest)
                 ?? throw new InvalidDataException("Invalid request.");
             failureMessage = request.FailureMessage;
-            if (request.ProtocolVersion != 1 || !Guid.TryParseExact(request.SessionId, "N", out _) ||
-                request.OperationKind != "upgrade")
-                throw new InvalidDataException("Invalid update session.");
-            root = Path.GetFullPath(request.Root);
-            stage = "acquire update lock";
-            using var directoryLock = Lock(root);
-            RecoverPending(root);
-            var current = UpdatePackage.ReadVersion(root);
-            if (!Version.TryParse(current, out var oldVersion) || !Version.TryParse(request.Version, out var newVersion) ||
-                newVersion <= oldVersion)
-                throw new InvalidDataException("Invalid target version.");
+            if (request.ProtocolVersion != 2 || !Guid.TryParseExact(request.SessionId, "N", out _) ||
+                request.OperationKind != "upgrade") throw new InvalidDataException("Invalid update session.");
+            var root = Path.GetFullPath(request.Root);
             using var main = Process.GetProcessById(request.MainPid);
             if (main.StartTime.ToUniversalTime().Ticks != request.MainStartedTicks ||
                 !string.Equals(main.MainModule?.FileName, Path.Combine(root, UpdatePackage.EntryPoint), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Invalid main process identity.");
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+            var token = timeout.Token;
+            using var pipe = await UpdateChannel.ConnectAsync(request.SessionId, "prepare", main.Id, token);
+            await UpdateChannel.ExpectAsync(pipe, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), token);
+
+            UpdateMaintenance.Record(request.SessionId, $"Preparing {request.Version}");
+            stage = "acquire update lock";
+            using var directoryLock = UpdateGuard.Acquire(root);
+            RejectPendingSetup(root);
+            if (UpdateGuard.Pending(root)) throw new InvalidDataException("Recovery required before updating.");
+            var current = UpdatePackage.ReadVersion(root);
+            if (!Version.TryParse(current, out var oldVersion) || !Version.TryParse(request.Version, out var newVersion) ||
+                newVersion <= oldVersion) throw new InvalidDataException("Invalid target version.");
+
             stage = "verify update package";
             using var package = File.OpenRead(request.Package);
-            await UpdatePackage.VerifyDigestAsync(package, request.Digest, timeout.Token);
+            await UpdatePackage.VerifyDigestAsync(package, request.Digest, token);
             var transactionRoot = UpdatePackage.GetTransactionRoot(root);
             transaction = UpdatePackage.Contained(transactionRoot, request.SessionId);
+            if (Directory.Exists(transaction)) throw new IOException("Duplicate transaction.");
             Directory.CreateDirectory(transaction);
+            File.WriteAllText(Path.Combine(transaction, "preparing"), request.SessionId);
             var staging = Path.Combine(transaction, "staging");
-            var files = await UpdatePackage.ExtractAsync(request.Package, request.Version, staging, timeout.Token);
             using (var archive = System.IO.Compression.ZipFile.OpenRead(request.Package))
             {
-                var required = checked(UpdateTransaction.InstalledSize(root, files) + archive.Entries.Sum(entry => entry.Length) + 64L * 1024 * 1024);
-                if (new DriveInfo(Path.GetPathRoot(root)!).AvailableFreeSpace < required)
-                    throw new IOException("Insufficient space for staging and rollback.");
+                var entries = UpdatePackage.Inspect(archive, request.Version, staging, token);
+                await RequireSpaceAsync(transaction, entries.Values.Sum(entry => entry.Length), pipe, token);
             }
+            var files = await UpdatePackage.ExtractAsync(request.Package, request.Version, staging, token);
             UpdatePackage.ValidateExecutable(Path.Combine(staging, UpdatePackage.EntryPoint), request.Version);
+            stage = "plan changes";
+            var plan = UpdateTransaction.Prepare(root, transaction, staging, files, current, request.Version);
+            var sameVolume = string.Equals(Path.GetPathRoot(root), Path.GetPathRoot(transaction), StringComparison.OrdinalIgnoreCase);
+            await RequireSpaceAsync(transaction, checked(plan.BackupBytes + (sameVolume ? plan.InstallBytes : 0)), pipe, token);
+            if (!sameVolume) await RequireSpaceAsync(root, plan.InstallBytes, pipe, token);
+            using (new FileStream(Path.Combine(root, ".tbl-probe-" + request.SessionId), FileMode.CreateNew,
+                       FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) { }
+
             stage = "prepare recovery files";
             File.Copy(Environment.ProcessPath!, Path.Combine(transaction, "recovery.exe"));
-            await File.WriteAllTextAsync(Path.Combine(transaction, "failure-message.txt"), request.FailureMessage);
-            await File.WriteAllTextAsync(Path.Combine(transaction, "RECOVERY.txt"),
-                request.RecoveryInstructions);
+            await File.WriteAllTextAsync(Path.Combine(transaction, "failure-message.txt"), request.FailureMessage, token);
+            await File.WriteAllTextAsync(Path.Combine(transaction, "RECOVERY.txt"), request.RecoveryInstructions, token);
+            await UpdateChannel.SendAsync(pipe, "prepared", token);
+            await UpdateChannel.ExpectAsync(pipe, "exit", token);
+            authorizedExit = true;
+            UpdateMaintenance.Record(request.SessionId, "Preparation confirmed, waiting for exit");
             stage = "wait for previous process exit";
-            using (var exitTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
-                await main.WaitForExitAsync(exitTimeout.Token);
-            mainExited = true;
-            // Holding this handle verifies no other normal instance owns the application lock.
-            var local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TaskbarLyrics", "TaskbarLyrics.lock");
-            stage = "replace package files";
-            using (var instanceLock = new FileStream(local, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            await main.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+            Process? updated = null;
+            var committed = false;
+            try
             {
-                if (UpdatePackage.ReadVersion(root) != current)
-                    throw new InvalidDataException("The installed version changed while preparing the update.");
-                UpdateTransaction.Apply(root, transaction, staging, files, current, request.Version);
-            }
-            stage = "start updated process";
-            using var updated = Start(root);
-            newProcessStarted = updated is not null;
-            stage = "commit update journal";
-            UpdateTransaction.Commit(transaction);
-            // Only the exact validated session is eligible for cleanup.
-            stage = "clean up committed transaction";
-            try { Directory.Delete(transaction, true); }
-            catch (Exception cleanupError) when (cleanupError is IOException or UnauthorizedAccessException)
-            { /* The committed journal allows safe cleanup on a later run. */ }
-            // Release the per-installation lock before reporting a completed handoff.
-            directoryLock.Dispose();
-            package.Dispose();
-            var cacheRoot = Path.Combine(Path.GetTempPath(), "TaskbarLyrics", "Updates", request.SessionId);
-            if (string.Equals(Path.GetFullPath(Path.GetDirectoryName(request.Package)!), Path.GetFullPath(cacheRoot), StringComparison.OrdinalIgnoreCase))
-            {
-                try
+                stage = "replace package files";
+                using (InstanceLock())
                 {
-                    File.Delete(Path.Combine(cacheRoot, "package.zip"));
-                    var verified = UpdatePackage.Contained(cacheRoot, "verified");
-                    if (Directory.Exists(verified)) Directory.Delete(verified, true);
+                    if (UpdatePackage.ReadVersion(root) != current)
+                        throw new InvalidDataException("The installed version changed while preparing the update.");
+                    UpdateTransaction.Apply(plan);
                 }
-                catch (Exception cleanupError) when (cleanupError is IOException or UnauthorizedAccessException)
-                { /* Cache cleanup cannot undo a committed update. */ }
+                UpdateMaintenance.Record(request.SessionId, "Installed, awaiting startup");
+                stage = "confirm new application startup";
+                using var server = UpdateChannel.Listen(request.SessionId, "startup");
+                using var startup = new CancellationTokenSource(TimeSpan.FromSeconds(UpdatePackage.StartupConfirmationTimeoutSeconds));
+                updated = Start(root, "--confirm-update", request.SessionId, Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                await UpdateChannel.AcceptAsync(server, updated, startup.Token);
+                await UpdateChannel.ExpectAsync(server, $"ready:{request.SessionId}:{request.Version}", startup.Token);
+                if (updated.HasExited) throw new IOException("Updated process exited during confirmation.");
+                stage = "commit update journal";
+                UpdateTransaction.Commit(transaction);
+                committed = true;
+                UpdateMaintenance.Record(request.SessionId, "Startup confirmed, committed");
+                try { await UpdateChannel.SendAsync(server, "committed", startup.Token); }
+                catch (Exception error) when (error is IOException or OperationCanceledException)
+                {
+                    // The client can still read the committed journal if acknowledgement was lost.
+                    UpdateMaintenance.Record(request.SessionId, "Commit acknowledgement interrupted");
+                    return 0;
+                }
             }
+            catch
+            {
+                // Closing the startup pipe asks the unconfirmed application to exit.
+                // Keep the journal intact if its process or another instance still owns the files.
+                if (!committed)
+                {
+                    if (updated is not null) await updated.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+                    using (InstanceLock())
+                    {
+                        if (File.Exists(Path.Combine(transaction, "journal.json"))) UpdateTransaction.Recover(root, transaction);
+                    }
+                    UpdateMaintenance.Record(request.SessionId, "Rolled back");
+                    directoryLock.Dispose();
+                    Start(root, "--update-rolled-back").Dispose();
+                }
+                throw;
+            }
+            finally { updated?.Dispose(); }
+            package.Dispose();
+            UpdateMaintenance.DeleteFinished(transaction);
+            UpdateMaintenance.CleanDownload(request);
             return 0;
         }
         catch (Exception ex)
         {
-            if (mainExited && !newProcessStarted && root is not null && transaction is not null && File.Exists(Path.Combine(transaction, "journal.json")))
-            {
-                try { UpdateTransaction.Recover(root, transaction); Start(root)?.Dispose(); }
-                catch (Exception recoveryError) { ex = new AggregateException(ex, recoveryError); }
-            }
             var logs = Path.Combine(Path.GetTempPath(), "TaskbarLyrics", "Updates");
             Directory.CreateDirectory(logs);
             var log = Path.Combine(logs, "failure-" + Guid.NewGuid().ToString("N") + ".log");
             await File.WriteAllTextAsync(log, "Stage: " + stage + "\n" + ex + "\nRecovery: " + transaction);
-            if (OperatingSystem.IsWindows()) ShowFailure(failureMessage, log);
+            if (OperatingSystem.IsWindows() && (authorizedExit || args.FirstOrDefault() == "--recover"))
+                ShowFailure(failureMessage, log);
             return 1;
         }
     }
-    private static FileStream Lock(string root)
+
+    private static async Task WaitForLauncherAsync(int pid)
     {
-        var directory = UpdatePackage.GetTransactionRoot(root);
-        Directory.CreateDirectory(directory);
-        return new FileStream(UpdatePackage.Contained(directory, "active.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-    }
-    private static void RecoverPending(string root)
-    {
-        var legacyDirectory = UpdatePackage.Contained(root, UpdatePackage.LegacyTransactionDirectory);
-        if (Directory.Exists(legacyDirectory)) RecoverPendingIn(root, legacyDirectory);
-        var cacheDirectory = UpdatePackage.GetTransactionRoot(root);
-        if (Directory.Exists(cacheDirectory)) RecoverPendingIn(root, cacheDirectory);
-    }
-    private static void RecoverPendingIn(string root, string directory)
-    {
-        foreach (var session in Directory.EnumerateDirectories(directory))
+        try
         {
-            if (!Guid.TryParseExact(Path.GetFileName(session), "N", out _)) throw new InvalidDataException("Unknown recovery directory.");
-            _ = UpdatePackage.Contained(directory, Path.GetFileName(session));
-            if (File.Exists(Path.Combine(session, "journal.json"))) UpdateTransaction.Recover(root, session);
+            using var launcher = Process.GetProcessById(pid);
+            await launcher.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
         }
+        catch (ArgumentException) { /* Already exited. */ }
     }
-    private static Process? Start(string root)
+
+    private static void RejectPendingSetup(string root)
+    {
+        if (UpdateGuard.SetupPending(root)) throw new IOException("Setup recovery required.");
+    }
+
+    private static async Task RequireSpaceAsync(string directory, long bytes, Stream pipe, CancellationToken token)
+    {
+        if (new DriveInfo(Path.GetPathRoot(directory)!).AvailableFreeSpace >= checked(bytes + 64L * 1024 * 1024)) return;
+        await UpdateChannel.SendAsync(pipe, "no-space", token);
+        throw new IOException("Insufficient disk space for update.");
+    }
+
+    private static FileStream InstanceLock() => new(Path.Combine(UpdateGuard.GetLocalRoot(), "TaskbarLyrics.lock"),
+        FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+    private static Process Start(string root, params string[] arguments)
     {
         var start = new ProcessStartInfo(Path.Combine(root, UpdatePackage.EntryPoint)) { WorkingDirectory = root, UseShellExecute = false };
-        return Process.Start(start);
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        return Process.Start(start) ?? throw new IOException("Failed to launch application.");
     }
-    private static void ShowFailure(string message, string log) => _ = MessageBox(IntPtr.Zero,
+
+    private static void ShowFailure(string message, string log)
+    {
+#if !UPDATE_TEST_HOST
+        _ = MessageBox(IntPtr.Zero,
         message + "\n\n" + log, "TaskbarLyrics", 0x10);
+#endif
+    }
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     private static extern int MessageBox(IntPtr window, string text, string caption, uint type);
 }

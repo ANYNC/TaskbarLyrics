@@ -78,7 +78,10 @@ internal static class PayloadArchive
                top.Equals(LegacyTransactionDirectory, StringComparison.OrdinalIgnoreCase) ||
                top.Equals(InstallTransaction.TransactionDirectoryName, StringComparison.OrdinalIgnoreCase) ||
                top.Equals("Uninstall.exe", StringComparison.OrdinalIgnoreCase) ||
-               top.Equals(InstallManifest.FileName, StringComparison.OrdinalIgnoreCase);
+               top.Equals(InstallManifest.FileName, StringComparison.OrdinalIgnoreCase) ||
+               top.Equals(InstallManifest.PortableFileName, StringComparison.OrdinalIgnoreCase) ||
+               top.Equals("unins000.exe", StringComparison.OrdinalIgnoreCase) ||
+               top.Equals("unins000.dat", StringComparison.OrdinalIgnoreCase);
     }
 
     public static string Contained(string root, string relative)
@@ -525,7 +528,7 @@ internal static class PayloadArchive
 
             if (isDirectory)
             {
-                if (entry.Length != 0)
+                if (entry.Length != 0 || relative.TrimEnd('/').Equals(InstallManifest.PortableFileName, StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidDataException("Invalid directory entry.");
                 }
@@ -535,6 +538,14 @@ internal static class PayloadArchive
             }
 
             _ = Contained(destinationRoot, relative);
+            if (relative.Equals(InstallManifest.PortableFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                if (entry.Length is <= 0 or > 4 * 1024 * 1024 ||
+                    directories.Contains(relative) || files.ContainsKey(relative))
+                    throw new InvalidDataException("Invalid portable file manifest.");
+                files.Add(relative, entry); // Reserve the path against file/directory collisions.
+                continue;
+            }
             if (IsProtected(relative))
             {
                 throw new InvalidDataException($"Reserved package path: {relative}");

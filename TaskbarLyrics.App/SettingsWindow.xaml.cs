@@ -53,6 +53,7 @@ public partial class SettingsWindow : Window
     private string? _localeBootstrapScriptId;
     private bool _pendingFocusCurrentTrack;
     private string? _pendingPlayerSourceId;
+    private string? _pendingUpdateVersion;
     private bool _hasPendingPreviewChanges;
     private string? _taskbarEmbeddingStatus;
     private SpectrumDisplayMode? _pendingSpectrumDisplayMode;
@@ -354,7 +355,10 @@ public partial class SettingsWindow : Window
                 _isNavigationReady = true;
                 await PushSettingsToWebAsync();
                 await PushWindowStateToWebAsync();
-                if (UpdateChecker.Current is { } update) await PushCheckedUpdateAsync(update);
+                if (UpdateChecker.Current is { } update)
+                    await PushCheckedUpdateAsync(update);
+                else if (UpdateService?.Current is { } action)
+                    await PushStandaloneUpdateAsync(action);
                 await PushPendingNavigationAsync();
                 await PushPendingSpectrumDisplayModeAsync();
                 await PushSpectrumCaptureStateAsync(force: true);
@@ -548,8 +552,7 @@ public partial class SettingsWindow : Window
                     (UpdateChecker.Current is { } downloadResult &&
                      SettingsWebMessageRouter.IsUpdateNoticeCommandFor(message, downloadResult))))
                 {
-                    await downloader.DownloadAsync();
-                    if (downloader.Current?.State == "readyToRestart" && System.Windows.Application.Current is App autoUpdateApp)
+                    if (await downloader.DownloadAsync() && System.Windows.Application.Current is App autoUpdateApp)
                         await downloader.ApplyAsync(autoUpdateApp.ExitForUpdateAsync);
                 }
                 break;
@@ -956,9 +959,10 @@ public partial class SettingsWindow : Window
         await PushPendingSpectrumDisplayModeAsync();
     }
 
-    public async Task NavigateToPageAsync(string pageId, bool focusCurrentTrack = false, string? playerSourceId = null)
+    public async Task NavigateToPageAsync(string pageId, bool focusCurrentTrack = false, string? playerSourceId = null, string? updateVersion = null)
     {
         _pendingPage = pageId;
+        _pendingUpdateVersion = pageId == "about" ? updateVersion : null;
         _pendingFocusCurrentTrack = focusCurrentTrack;
         _pendingPlayerSourceId = pageId == "sources" ? playerSourceId : null;
         await PushPendingNavigationAsync();
@@ -1234,9 +1238,19 @@ public partial class SettingsWindow : Window
         _pendingPage = null;
         _pendingFocusCurrentTrack = false;
         _pendingPlayerSourceId = null;
-        object payload = playerSourceId is null ? new { page, focusCurrentTrack } : new { page, focusCurrentTrack, playerSourceId };
+        var payload = CreateNavigationPayload(page, focusCurrentTrack, playerSourceId, _pendingUpdateVersion, UpdateChecker.Current);
+        _pendingUpdateVersion = null;
         await SettingsWebView.ExecuteScriptAsync(
             WebViewMessageScriptFactory.Dispatch("settingsApp", "navigate", payload));
+    }
+
+    internal static object CreateNavigationPayload(string page, bool focusCurrentTrack, string? playerSourceId,
+        string? updateVersion, UpdateCheckResult? current)
+    {
+        // A tray notification can outlive the release it announced.
+        if (page == "about" && current is not null && current.MatchesAvailableVersion(updateVersion))
+            return new { page, focusCurrentTrack, updateVersion = current.Version };
+        return playerSourceId is null ? new { page, focusCurrentTrack } : new { page, focusCurrentTrack, playerSourceId };
     }
 
     private async Task HandleSettingsPageChangedAsync(JsonElement? value)
@@ -2426,17 +2440,20 @@ public partial class SettingsWindow : Window
         Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_isClosed) return;
-            TaskObserver.Observe(PushUpdateStatusToWebAsync(new UpdateStatusPayload
-            {
-                State = action.State,
-                CurrentVersion = UpdateChecker.GetCurrentVersion(),
-                ProgressPercent = action.Progress,
-                CanCancel = action.State is "downloading" or "verifying",
-                ReasonCode = action.ErrorCode,
-                Message = action.ErrorCode is { } errorCode ? Text.T($"Update_Reason_{errorCode}") : ""
-            }), "standalone update action status");
+            TaskObserver.Observe(PushStandaloneUpdateAsync(action), "standalone update action status");
         }));
     }
+
+    private Task PushStandaloneUpdateAsync(UpdateActionSnapshot action) =>
+        PushUpdateStatusToWebAsync(new UpdateStatusPayload
+        {
+            State = action.State,
+            CurrentVersion = UpdateChecker.GetCurrentVersion(),
+            ProgressPercent = action.Progress,
+            CanCancel = action.State is "downloading" or "verifying",
+            ReasonCode = action.ErrorCode,
+            Message = action.ErrorCode is { } errorCode ? Text.T($"Update_Reason_{errorCode}") : ""
+        });
 
     private Task PushCheckedUpdateAsync(UpdateCheckResult result, string? noticeError = null)
     {
