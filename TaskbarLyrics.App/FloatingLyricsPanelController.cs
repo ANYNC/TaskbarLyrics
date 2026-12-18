@@ -248,7 +248,9 @@ internal sealed class FloatingLyricsPanelController : IDisposable
     {
         _targets.Add(new(window, display, contentVisible, surface, windowPlacement, dragCompleted)
         {
-            CoverBounds = coverBounds, LockChanged = lockChanged, RegionVisibility = regionVisibility,
+            CoverBounds = coverBounds,
+            LockChanged = lockChanged,
+            RegionVisibility = regionVisibility,
             BackgroundSampler = backgroundSampler
         });
         if (regionVisibility is not null) regionVisibility.SurfaceChanged += RegionSurfaceChanged;

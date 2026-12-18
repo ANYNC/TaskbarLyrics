@@ -120,8 +120,10 @@ public sealed partial class FloatingPanelInputTests
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         foreach (var pair in new Dictionary<string, object>
         {
-            ["_windowHandle"] = handle, ["_parentHandle"] = parentHandle,
-            ["_hasOriginalStyles"] = savedStyles, ["_originalStyle"] = style | 0x10000000L,
+            ["_windowHandle"] = handle,
+            ["_parentHandle"] = parentHandle,
+            ["_hasOriginalStyles"] = savedStyles,
+            ["_originalStyle"] = style | 0x10000000L,
             ["_originalExtendedStyle"] = extendedStyle
         }) typeof(EmbeddedTaskbarAnchor).GetField(pair.Key, flags)!.SetValue(anchor, pair.Value);
         Assert.True(IsRetiringWindowVisible(handle));

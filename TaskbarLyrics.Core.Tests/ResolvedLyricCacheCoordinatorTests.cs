@@ -110,7 +110,7 @@ public sealed class ResolvedLyricCacheCoordinatorTests
         using var coordinator = new LyricResolutionCoordinator([official, other], [], [new PlainTextParser()], new EmptyPipelineCache(),
             trustPolicy: new LyricProviderTrustPolicy(providers, providers),
             sourceSelectionResolver: _ => new LyricSourceSelection(enabled, null)
-                { PreferOfficialDirect = reason != OfficialLyricFallbackReason.None },
+            { PreferOfficialDirect = reason != OfficialLyricFallbackReason.None },
             officialSongIdReader: (_, _) =>
             {
                 reads++;

@@ -336,7 +336,8 @@ public sealed partial class FloatingPanelInputTests
             Assert.NotNull(binding);
             requests.Add(target);
             return Task.FromResult(true);
-        }, requiresKnownStatus: true) { Status = FavoriteStatus.Liked };
+        }, requiresKnownStatus: true)
+        { Status = FavoriteStatus.Liked };
         var profile = AppCompositionRoot.BuiltInPlayerExtensions.Find(sourceApp)!;
         var adapter = new TestExtensionAdapter(actions, sourceApp: sourceApp, settingsSourceId: profile.SettingsSourceId,
             favoriteShortcut: profile.FavoriteShortcut);
@@ -368,7 +369,8 @@ public sealed partial class FloatingPanelInputTests
         {
             Assert.Equal(FavoriteStatus.Liked, expected);
             return sent.Task;
-        }, requiresKnownStatus: true) { Status = FavoriteStatus.NotLiked };
+        }, requiresKnownStatus: true)
+        { Status = FavoriteStatus.NotLiked };
         using var controller = new PlayerExtensionController(new PlayerExtensionRegistry([new TestExtensionAdapter(actions)]));
         var context = ExtensionContext(ExtensionTrack(), null, false) with { NativeTrackId = 42 };
         controller.Update(context);
@@ -919,8 +921,14 @@ public sealed partial class FloatingPanelInputTests
         {
             var host = new Window
             {
-                Width = 80, Height = 80, ShowInTaskbar = false, WindowStyle = WindowStyle.None,
-                AllowsTransparency = true, Background = Brushes.Transparent, Left = -4000, Top = -4000
+                Width = 80,
+                Height = 80,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                Background = Brushes.Transparent,
+                Left = -4000,
+                Top = -4000
             };
             var button = new Button();
             var heart = new System.Windows.Shapes.Path();
