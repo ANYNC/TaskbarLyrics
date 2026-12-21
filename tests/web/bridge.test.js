@@ -78,6 +78,17 @@ const neteaseExtensionProfile = {
 };
 
 describe("settings WebView bridge", () => {
+  it("reports Getting Started when it is the initial page", async () => {
+    const { dom, sent, script } = await createSettingsDom();
+    try {
+      dom.window.taskbarLyricsInitialPage = "gettingStarted";
+      dom.window.eval(script);
+      expect(sent).toContainEqual({ version: 1, type: "settingsPageChanged", payload: "gettingStarted" });
+    } finally {
+      dom.window.close();
+    }
+  });
+
   it("configures each fallback line with metadata, editable literal text or no content", async () => {
     const { dom, sent, script } = await createSettingsDom();
     try {
