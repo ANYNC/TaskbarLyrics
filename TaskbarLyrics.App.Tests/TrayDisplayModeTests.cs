@@ -15,6 +15,61 @@ namespace TaskbarLyrics.App.Tests;
 
 public sealed partial class FloatingPanelInputTests
 {
+    [Fact]
+    public void TrayMenuOpensLyricMatchingAndStaysOpen()
+    {
+        RunSta(() =>
+        {
+            var closed = false;
+            var opened = false;
+            var menu = CreateModeMenu(false, _ => { }, openLyricMatching: () =>
+            {
+                Assert.False(closed);
+                opened = true;
+            });
+            menu.Closed += (_, _) => closed = true;
+            try
+            {
+                var button = Assert.IsType<Button>(menu.FindName("LyricMatchingButton"));
+                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.True(opened);
+                Assert.False(closed);
+            }
+            finally { menu.Close(); }
+        });
+    }
+
+    [Fact]
+    public void TrayMenuUsesTheSavedSwitchStates()
+    {
+        RunSta(() =>
+        {
+            var panelToggles = 0;
+            var closed = false;
+            var menu = CreateModeMenu(false, _ => { }, new(true, false, true, false), () => panelToggles++);
+            menu.Closed += (_, _) => closed = true;
+            try
+            {
+                Assert.True(Assert.IsType<ToggleButton>(menu.FindName("LyricsSwitch")).IsChecked);
+                Assert.False(Assert.IsType<ToggleButton>(menu.FindName("TranslationSwitch")).IsChecked);
+                Assert.True(Assert.IsType<ToggleButton>(menu.FindName("WordScanningSwitch")).IsChecked);
+                var panelSwitch = Assert.IsType<ToggleButton>(menu.FindName("ControlPanelSwitch"));
+                Assert.False(panelSwitch.IsChecked);
+
+                panelSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                PumpMessages();
+                Assert.Equal(1, panelToggles);
+                Assert.True(panelSwitch.IsChecked);
+                Assert.False(closed);
+                panelSwitch.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                PumpMessages();
+                Assert.Equal(2, panelToggles);
+                Assert.False(panelSwitch.IsChecked);
+            }
+            finally { menu.Close(); }
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -84,9 +139,13 @@ public sealed partial class FloatingPanelInputTests
         RunSta(() =>
         {
             NativeWindowTheme.SetMode(light ? ToolWindowTheme.Light : ToolWindowTheme.Dark);
-            var menu = CreateModeMenu(floating, _ => { });
+            const string modeHotkey = "Ctrl+Shift+F9";
+            var menu = CreateModeMenu(floating, _ => { }, new(true, false, true, false), modeHotkey: modeHotkey);
             try
             {
+                var shortcut = Assert.IsType<TextBlock>(menu.FindName("ToggleDisplayModeHotkeyText"));
+                Assert.Equal(modeHotkey, shortcut.Text);
+                Assert.Equal(Visibility.Visible, shortcut.Visibility);
                 var content = (FrameworkElement)menu.Content;
                 content.Measure(new System.Windows.Size(menu.Width, menu.Height));
                 content.Arrange(new Rect(0, 0, menu.Width, menu.Height));
@@ -94,6 +153,10 @@ public sealed partial class FloatingPanelInputTests
                 var taskbar = (RadioButton)menu.FindName("TaskbarModeButton");
                 var floatingButton = (RadioButton)menu.FindName("FloatingModeButton");
                 Assert.Equal(taskbar.ActualWidth, floatingButton.ActualWidth);
+                var settings = (Button)menu.FindName("SettingsButton");
+                var exit = (Button)menu.FindName("ExitButton");
+                Assert.InRange(Math.Abs(settings.ActualWidth - exit.ActualWidth), 0, 1);
+                Assert.True(settings.ActualWidth > 0 && exit.ActualWidth > 0);
                 Assert.InRange(taskbar.ActualWidth, 90, 100);
                 Assert.True(taskbar.ActualHeight >= 28);
                 Assert.True(taskbar.DesiredSize.Width <= taskbar.ActualWidth);
@@ -126,7 +189,7 @@ public sealed partial class FloatingPanelInputTests
         {
             var changes = new List<bool>();
             var closed = false;
-            var menu = CreateModeMenu(current, value => { Assert.True(closed); changes.Add(value); });
+            var menu = CreateModeMenu(current, value => { Assert.False(closed); changes.Add(value); });
             menu.Closed += (_, _) => closed = true;
             try
             {
@@ -135,8 +198,8 @@ public sealed partial class FloatingPanelInputTests
                 Assert.Equal(!current, taskbar.IsChecked);
                 Assert.Equal(current, floating.IsChecked);
                 Assert.Empty(changes);
-                (selected ? floating : taskbar).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Assert.True(closed);
+                (selected ? floating : taskbar).IsChecked = true;
+                Assert.False(closed);
                 if (current == selected) Assert.Empty(changes);
                 else Assert.Equal(selected, Assert.Single(changes));
             }
@@ -236,7 +299,15 @@ public sealed partial class FloatingPanelInputTests
         Assert.True(settings.UseFloatingWindow);
     }
 
-    private static TrayMenuWindow CreateModeMenu(bool floating, Action<bool> setMode) => new(
-        () => { }, "Alt+Shift+D", () => { }, "Alt+Shift+T", () => { }, "Alt+Shift+S",
-        _ => { }, SpectrumDisplayMode.Disabled, () => { }, () => { }, () => { }, () => { }, () => { }, setMode, floating);
+    private static TrayMenuWindow CreateModeMenu(bool floating, Action<bool> setMode, TrayToggleState toggles = default,
+        Action? toggleControlPanel = null, Action? openLyricMatching = null, string modeHotkey = "") => new(
+            () => { }, "Alt+Shift+D", () => { }, "Alt+Shift+T", () => { }, "Alt+Shift+S",
+            () =>
+            {
+                toggles = toggles with { ControlPanel = !toggles.ControlPanel };
+                toggleControlPanel?.Invoke();
+            },
+            () => toggles, _ => { }, () => SpectrumDisplayMode.Disabled,
+            openLyricMatching ?? (() => { }), () => { }, () => { },
+            value => { floating = value; setMode(value); }, () => floating, modeHotkey);
 }

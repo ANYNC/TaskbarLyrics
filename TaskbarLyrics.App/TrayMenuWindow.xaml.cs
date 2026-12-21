@@ -38,15 +38,15 @@ public partial class TrayMenuWindow : Window
     private readonly Action _toggleLyricsWindow;
     private readonly Action _toggleTranslation;
     private readonly Action _toggleWordScanning;
+    private readonly Action _toggleControlPanel;
+    private readonly Func<TrayToggleState> _getToggleState;
     private readonly Action<SpectrumDisplayMode> _setSpectrumDisplayMode;
-    private readonly SpectrumDisplayMode _spectrumDisplayMode;
-    private readonly Action _openCurrentTrackOffsetSettings;
+    private readonly Func<SpectrumDisplayMode> _getSpectrumDisplayMode;
+    private readonly Action _openLyricMatching;
     private readonly Action _openSettings;
-    private readonly Action _openSmtcMonitor;
-    private readonly Action _openSpectrumTuning;
     private readonly Action _exitApp;
     private readonly Action<bool> _setUseFloatingWindow;
-    private readonly bool _useFloatingWindow;
+    private readonly Func<bool> _getUseFloatingWindow;
     private bool _initializingDisplayMode = true;
     private bool _commandInvoked;
     private readonly DispatcherTimer _spectrumPopupCloseTimer;
@@ -62,15 +62,16 @@ public partial class TrayMenuWindow : Window
         string toggleTranslationHotkey,
         Action toggleWordScanning,
         string toggleWordScanningHotkey,
+        Action toggleControlPanel,
+        Func<TrayToggleState> getToggleState,
         Action<SpectrumDisplayMode> setSpectrumDisplayMode,
-        SpectrumDisplayMode spectrumDisplayMode,
-        Action openCurrentTrackOffsetSettings,
+        Func<SpectrumDisplayMode> getSpectrumDisplayMode,
+        Action openLyricMatching,
         Action openSettings,
-        Action openSmtcMonitor,
-        Action openSpectrumTuning,
         Action exitApp,
         Action<bool> setUseFloatingWindow,
-        bool useFloatingWindow)
+        Func<bool> getUseFloatingWindow,
+        string toggleDisplayModeHotkey)
     {
         InitializeComponent();
         AppIconProvider.ApplyWindowIcon(this);
@@ -86,24 +87,25 @@ public partial class TrayMenuWindow : Window
             ? Visibility.Collapsed
             : Visibility.Visible;
         _toggleWordScanning = toggleWordScanning;
+        _toggleControlPanel = toggleControlPanel;
         ToggleWordScanningHotkeyText.Text = toggleWordScanningHotkey;
         ToggleWordScanningHotkeyText.Visibility = string.IsNullOrWhiteSpace(toggleWordScanningHotkey)
             ? Visibility.Collapsed
             : Visibility.Visible;
+        _getToggleState = getToggleState;
         _setSpectrumDisplayMode = setSpectrumDisplayMode;
-        _spectrumDisplayMode = spectrumDisplayMode;
-        _openCurrentTrackOffsetSettings = openCurrentTrackOffsetSettings;
+        _getSpectrumDisplayMode = getSpectrumDisplayMode;
+        _openLyricMatching = openLyricMatching;
         _openSettings = openSettings;
-        _openSmtcMonitor = openSmtcMonitor;
-        _openSpectrumTuning = openSpectrumTuning;
         _exitApp = exitApp;
         _setUseFloatingWindow = setUseFloatingWindow;
-        _useFloatingWindow = useFloatingWindow;
-        TaskbarModeButton.IsChecked = !useFloatingWindow;
-        FloatingModeButton.IsChecked = useFloatingWindow;
-        _initializingDisplayMode = false;
+        _getUseFloatingWindow = getUseFloatingWindow;
+        ToggleDisplayModeHotkeyText.Text = toggleDisplayModeHotkey;
+        ToggleDisplayModeHotkeyText.Visibility = string.IsNullOrWhiteSpace(toggleDisplayModeHotkey)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         _mouseHookCallback = OnLowLevelMouseEvent;
-        SyncSpectrumModeChecks(spectrumDisplayMode);
+        RefreshMenuState();
         SourceInitialized += OnSourceInitialized;
         NativeWindowTheme.ThemeChanged += OnWindowThemeChanged;
         _spectrumPopupCloseTimer = new DispatcherTimer
@@ -148,6 +150,16 @@ public partial class TrayMenuWindow : Window
             : new Media.SolidColorBrush(light ? Media.Colors.White : Media.Color.FromRgb(66, 66, 66));
         Resources["TrayModeForegroundBrush"] = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Resources["TrayMenuTextBrush"];
         Resources["TrayModeSelectedForegroundBrush"] = SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : Resources["TrayMenuTextBrush"];
+        var highContrast = SystemParameters.HighContrast;
+        var thumb = new Media.SolidColorBrush(light ? Media.Color.FromRgb(250, 250, 250) : Media.Color.FromRgb(9, 9, 9));
+        Resources["TraySwitchTrackBrush"] = highContrast ? SystemColors.WindowBrush
+            : new Media.SolidColorBrush(light ? Media.Color.FromRgb(240, 240, 240) : Media.Color.FromRgb(38, 38, 38));
+        Resources["TraySwitchBorderBrush"] = highContrast ? SystemColors.WindowTextBrush
+            : new Media.SolidColorBrush(light ? Media.Color.FromArgb(38, 0, 0, 0) : Media.Color.FromArgb(38, 255, 255, 255));
+        Resources["TraySwitchCheckedBrush"] = highContrast ? SystemColors.HighlightBrush
+            : new Media.SolidColorBrush(light ? Media.Color.FromRgb(23, 23, 23) : Media.Color.FromRgb(229, 229, 229));
+        Resources["TraySwitchThumbBrush"] = highContrast ? SystemColors.WindowTextBrush : thumb;
+        Resources["TraySwitchCheckedThumbBrush"] = highContrast ? SystemColors.HighlightTextBrush : thumb;
         if (!SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast)
         {
             SpectrumModePopup.PopupAnimation = PopupAnimation.None;
@@ -369,18 +381,32 @@ public partial class TrayMenuWindow : Window
             point.Y <= topLeft.Y + height;
     }
 
-    private void DisplayModeButton_Click(object sender, RoutedEventArgs e) =>
-        SelectDisplayMode(ReferenceEquals(sender, FloatingModeButton));
-
     private void DisplayModeButton_Checked(object sender, RoutedEventArgs e)
     {
         if (!_initializingDisplayMode) SelectDisplayMode(ReferenceEquals(sender, FloatingModeButton));
     }
 
-    private void SelectDisplayMode(bool useFloatingWindow) => InvokeCommand(() =>
+    private void SelectDisplayMode(bool useFloatingWindow)
     {
-        if (useFloatingWindow != _useFloatingWindow) _setUseFloatingWindow(useFloatingWindow);
-    });
+        if (useFloatingWindow != _getUseFloatingWindow()) _setUseFloatingWindow(useFloatingWindow);
+        RefreshMenuState();
+    }
+
+    private void RefreshMenuState()
+    {
+        if (_commandInvoked) return;
+        var state = _getToggleState();
+        LyricsSwitch.IsChecked = state.Lyrics;
+        TranslationSwitch.IsChecked = state.Translation;
+        WordScanningSwitch.IsChecked = state.WordScanning;
+        ControlPanelSwitch.IsChecked = state.ControlPanel;
+        var floating = _getUseFloatingWindow();
+        _initializingDisplayMode = true;
+        TaskbarModeButton.IsChecked = !floating;
+        FloatingModeButton.IsChecked = floating;
+        _initializingDisplayMode = false;
+        SyncSpectrumModeChecks(_getSpectrumDisplayMode());
+    }
 
     private void DisplayModeButton_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
@@ -403,17 +429,28 @@ public partial class TrayMenuWindow : Window
 
     private void ToggleLyricsButton_Click(object sender, RoutedEventArgs e)
     {
-        InvokeCommand(_toggleLyricsWindow);
+        InvokeToggle(_toggleLyricsWindow);
     }
 
     private void ToggleTranslationButton_Click(object sender, RoutedEventArgs e)
     {
-        InvokeCommand(_toggleTranslation);
+        InvokeToggle(_toggleTranslation);
     }
 
     private void ToggleWordScanningButton_Click(object sender, RoutedEventArgs e)
     {
-        InvokeCommand(_toggleWordScanning);
+        InvokeToggle(_toggleWordScanning);
+    }
+
+    private void ToggleControlPanelButton_Click(object sender, RoutedEventArgs e)
+    {
+        InvokeToggle(_toggleControlPanel);
+    }
+
+    private void InvokeToggle(Action toggle)
+    {
+        toggle();
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RefreshMenuState));
     }
 
     private void SpectrumMenuButton_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
@@ -469,28 +506,19 @@ public partial class TrayMenuWindow : Window
 
         if (Enum.TryParse<SpectrumDisplayMode>(modeName, out var mode))
         {
-            InvokeCommand(() => _setSpectrumDisplayMode(mode));
+            _setSpectrumDisplayMode(mode);
+            RefreshMenuState();
         }
+    }
+
+    private void LyricMatchingButton_Click(object sender, RoutedEventArgs e)
+    {
+        _openLyricMatching();
     }
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
-        InvokeCommand(_openSettings);
-    }
-
-    private void TrackOffsetButton_Click(object sender, RoutedEventArgs e)
-    {
-        InvokeCommand(_openCurrentTrackOffsetSettings);
-    }
-
-    private void SmtcMonitorButton_Click(object sender, RoutedEventArgs e)
-    {
-        InvokeCommand(_openSmtcMonitor);
-    }
-
-    private void SpectrumTuningButton_Click(object sender, RoutedEventArgs e)
-    {
-        InvokeCommand(_openSpectrumTuning);
+        _openSettings();
     }
 
     private void ExitButton_Click(object sender, RoutedEventArgs e)

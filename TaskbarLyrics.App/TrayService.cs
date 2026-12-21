@@ -3,6 +3,8 @@ using System.Windows;
 
 namespace TaskbarLyrics.App;
 
+public readonly record struct TrayToggleState(bool Lyrics, bool Translation, bool WordScanning, bool ControlPanel);
+
 public sealed class TrayService : IDisposable
 {
     private readonly Icon _icon;
@@ -17,15 +19,16 @@ public sealed class TrayService : IDisposable
         Func<string> getToggleTranslationHotkey,
         Action toggleWordScanning,
         Func<string> getToggleWordScanningHotkey,
+        Action toggleControlPanel,
+        Func<TrayToggleState> getToggleState,
         Action<SpectrumDisplayMode> setSpectrumDisplayMode,
         Func<SpectrumDisplayMode> getSpectrumDisplayMode,
-        Action openCurrentTrackOffsetSettings,
+        Action openLyricMatching,
         Action openSettings,
-        Action openSmtcMonitor,
-        Action openSpectrumTuning,
         Action exitApp,
         Action<bool> setUseFloatingWindow,
-        Func<bool> getUseFloatingWindow)
+        Func<bool> getUseFloatingWindow,
+        Func<string> getToggleDisplayModeHotkey)
     {
         _icon = AppIconProvider.LoadTrayIcon();
         _notifyIcon = new NativeTrayIcon(_icon, "TaskbarLyrics");
@@ -47,15 +50,16 @@ public sealed class TrayService : IDisposable
                     getToggleTranslationHotkey(),
                     toggleWordScanning,
                     getToggleWordScanningHotkey(),
+                    toggleControlPanel,
+                    getToggleState,
                     setSpectrumDisplayMode,
-                    getSpectrumDisplayMode(),
-                    openCurrentTrackOffsetSettings,
+                    getSpectrumDisplayMode,
+                    openLyricMatching,
                     openSettings,
-                    openSmtcMonitor,
-                    openSpectrumTuning,
                     exitApp,
                     setUseFloatingWindow,
-                    getUseFloatingWindow(),
+                    getUseFloatingWindow,
+                    getToggleDisplayModeHotkey(),
                     invocationPoint));
         };
     }
@@ -86,35 +90,38 @@ public sealed class TrayService : IDisposable
         string toggleTranslationHotkey,
         Action toggleWordScanning,
         string toggleWordScanningHotkey,
+        Action toggleControlPanel,
+        Func<TrayToggleState> getToggleState,
         Action<SpectrumDisplayMode> setSpectrumDisplayMode,
-        SpectrumDisplayMode spectrumDisplayMode,
-        Action openCurrentTrackOffsetSettings,
+        Func<SpectrumDisplayMode> getSpectrumDisplayMode,
+        Action openLyricMatching,
         Action openSettings,
-        Action openSmtcMonitor,
-        Action openSpectrumTuning,
         Action exitApp,
         Action<bool> setUseFloatingWindow,
-        bool useFloatingWindow,
+        Func<bool> getUseFloatingWindow,
+        string toggleDisplayModeHotkey,
         System.Drawing.Point invocationPoint)
     {
         _menuWindow?.Close();
-        _menuWindow = new TrayMenuWindow(
+        var menu = new TrayMenuWindow(
             toggleLyricsWindow,
             toggleLyricsHotkey,
             toggleTranslation,
             toggleTranslationHotkey,
             toggleWordScanning,
             toggleWordScanningHotkey,
+            toggleControlPanel,
+            getToggleState,
             setSpectrumDisplayMode,
-            spectrumDisplayMode,
-            openCurrentTrackOffsetSettings,
+            getSpectrumDisplayMode,
+            openLyricMatching,
             openSettings,
-            openSmtcMonitor,
-            openSpectrumTuning,
             exitApp,
             setUseFloatingWindow,
-            useFloatingWindow);
-        _menuWindow.Closed += (_, _) => _menuWindow = null;
-        _menuWindow.ShowAt(invocationPoint);
+            getUseFloatingWindow,
+            toggleDisplayModeHotkey);
+        _menuWindow = menu;
+        menu.Closed += (_, _) => _menuWindow = null;
+        menu.ShowAt(invocationPoint);
     }
 }

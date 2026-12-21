@@ -117,26 +117,22 @@ public partial class App : System.Windows.Application, IDisposable
         _lyricsWindowHost.ApplySpectrumTuning(_spectrumTuningSettings);
         _trayService = new TrayService(
             ToggleLyricsWindow,
-            () => Settings.GlobalMediaHotkeys is { Enabled: true } hotkeys && hotkeys.IsActionEnabled(MediaHotkeyAction.ToggleLyricsVisibility)
-                ? hotkeys.ToggleLyricsVisibility
-                : string.Empty,
+            () => GetEnabledMediaHotkeyBinding(MediaHotkeyAction.ToggleLyricsVisibility),
             () => ToggleMediaHotkeyAction(MediaHotkeyAction.ToggleTranslation),
-            () => Settings.GlobalMediaHotkeys is { Enabled: true } hotkeys && hotkeys.IsActionEnabled(MediaHotkeyAction.ToggleTranslation)
-                ? hotkeys.ToggleTranslation
-                : string.Empty,
+            () => GetEnabledMediaHotkeyBinding(MediaHotkeyAction.ToggleTranslation),
             () => ToggleMediaHotkeyAction(MediaHotkeyAction.ToggleWordScanning),
-            () => Settings.GlobalMediaHotkeys is { Enabled: true } hotkeys && hotkeys.IsActionEnabled(MediaHotkeyAction.ToggleWordScanning)
-                ? hotkeys.ToggleWordScanning
-                : string.Empty,
+            () => GetEnabledMediaHotkeyBinding(MediaHotkeyAction.ToggleWordScanning),
+            ToggleControlPanel,
+            () => new TrayToggleState(UserWantsLyricsVisible, Settings.ShowLyricTranslation,
+                Settings.EnableWordScanning, Settings.GetEnableControlPanel()),
             SetSpectrumDisplayMode,
             () => Settings.SpectrumDisplayMode,
-            OpenCurrentTrackOffsetSettings,
+            () => OpenSettingsWindow("lyricDiagnostics", focusCurrentTrack: false),
             OpenSettingsWindow,
-            OpenSmtcTimelineMonitorWindow,
-            OpenSpectrumTuningWindow,
             ExitApplication,
             SetDisplayMode,
-            () => Settings.UseFloatingWindow);
+            () => Settings.UseFloatingWindow,
+            () => GetEnabledMediaHotkeyBinding(MediaHotkeyAction.ToggleDisplayMode));
         StartActivationServer();
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
@@ -473,7 +469,7 @@ public partial class App : System.Windows.Application, IDisposable
             return;
         }
 
-        if (_lyricsWindowHost.IsVisible)
+        if (UserWantsLyricsVisible)
         {
             UserWantsLyricsVisible = false;
             _lyricsWindowHost.Hide();
@@ -483,6 +479,19 @@ public partial class App : System.Windows.Application, IDisposable
             UserWantsLyricsVisible = true;
             _lyricsWindowHost.Show();
         }
+    }
+
+    private string GetEnabledMediaHotkeyBinding(MediaHotkeyAction action) =>
+        Settings.GlobalMediaHotkeys is { Enabled: true } hotkeys && hotkeys.IsActionEnabled(action)
+            ? hotkeys.GetBinding(action)
+            : string.Empty;
+
+    private void ToggleControlPanel()
+    {
+        var next = Settings.Clone();
+        if (next.UseFloatingWindow) next.EnableFloatingControlPanel = !next.EnableFloatingControlPanel;
+        else next.EnableControlPanel = !next.EnableControlPanel;
+        if (!SaveSettings(next)) Log.Warn("Control panel setting could not be saved.");
     }
 
     internal static AppSettings CreateDisplayModeSettings(AppSettings current, bool useFloatingWindow,
@@ -659,33 +668,6 @@ public partial class App : System.Windows.Application, IDisposable
                 _settingsWindow.NavigateToPageAsync(pageId, focusCurrentTrack, playerSourceId, updateVersion),
                 "settings navigation");
         }
-    }
-
-    private void OpenCurrentTrackOffsetSettings()
-    {
-        TaskObserver.Observe(OpenCurrentTrackOffsetSettingsAsync(), "open current track offset settings");
-    }
-
-    private async Task OpenCurrentTrackOffsetSettingsAsync()
-    {
-        var context = _lyricsWindowHost is null
-            ? null
-            : await _lyricsWindowHost.GetCurrentTrackLyricsContextAsync();
-        if (context is null ||
-            string.IsNullOrWhiteSpace(context.Track.Title) ||
-            string.Equals(context.Track.Title, "Unknown Title", StringComparison.OrdinalIgnoreCase))
-        {
-            _trayService?.ShowNotification(Text.T("UI_CannotAdjustTrackOffset"), Text.T("UI_NoTrackAvailableToAdjust_24"));
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(context.LyricSource))
-        {
-            _trayService?.ShowNotification(Text.T("UI_LyricsAreStillBeingSearched"), Text.T("UI_WaitUntilALyricSourceIsSelectedBeforeAdjusting"));
-            return;
-        }
-
-        OpenSettingsWindow("trackOffsets", focusCurrentTrack: true);
     }
 
     private void StartActivationServer()
