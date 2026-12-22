@@ -978,7 +978,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
     window.settingsApp = { receive };
     postHostMessage({ type: "ready" });
-    if (activePageRef.current === "lyricDiagnostics") {
+    if (activePageRef.current === "gettingStarted") {
+      postHostMessage({ type: "settingsPageChanged", value: "gettingStarted" });
+    } else if (activePageRef.current === "lyricDiagnostics") {
       postHostMessage({ type: "lyricDiagnosticsPageActivated" });
     }
 

@@ -4378,3 +4378,6 @@
     window.settingsApp = { receive };
     setPageInteractionState($$("[data-page]"), document.querySelector("[data-page].active"));
     bridge.post({ type: "ready" });
+    if (initialPageId === "gettingStarted") {
+      bridge.post({ type: "settingsPageChanged", value: "gettingStarted" });
+    }

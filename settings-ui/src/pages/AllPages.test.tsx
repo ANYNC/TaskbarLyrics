@@ -857,6 +857,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
     const sent = setupHostMock("gettingStarted");
     const user = userEvent.setup();
     render(<App />);
+    expect(sent).toContainEqual({ version: 1, type: "settingsPageChanged", payload: "gettingStarted" });
     act(() => {
       window.settingsApp?.receive({
         version: 1, type: "settingsState", payload: { settings: { enableKugou: false } },

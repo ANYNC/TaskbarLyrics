@@ -4,7 +4,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
         Width="210"
-        Height="339"
+        Height="296"
         WindowStyle="None"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
@@ -26,6 +26,11 @@
         <SolidColorBrush x:Key="TrayModeSelectedBrush" Color="#424242" />
         <SolidColorBrush x:Key="TrayModeForegroundBrush" Color="#FFFFFF" />
         <SolidColorBrush x:Key="TrayModeSelectedForegroundBrush" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="TraySwitchTrackBrush" Color="#262626" />
+        <SolidColorBrush x:Key="TraySwitchBorderBrush" Color="#26FFFFFF" />
+        <SolidColorBrush x:Key="TraySwitchCheckedBrush" Color="#E5E5E5" />
+        <SolidColorBrush x:Key="TraySwitchThumbBrush" Color="#090909" />
+        <SolidColorBrush x:Key="TraySwitchCheckedThumbBrush" Color="#090909" />
 
         <Style x:Key="TrayModeButtonStyle" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource TrayModeForegroundBrush}" />
@@ -61,7 +66,7 @@
             </Setter>
         </Style>
 
-        <Style x:Key="TrayMenuButtonStyle" TargetType="Button">
+        <Style x:Key="TrayMenuRowStyle" TargetType="primitives:ButtonBase">
             <Setter Property="Height" Value="32" />
             <Setter Property="Padding" Value="16,0" />
             <Setter Property="Background" Value="Transparent" />
@@ -72,7 +77,7 @@
             <Setter Property="OverridesDefaultStyle" Value="True" />
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="{x:Type Button}">
+                    <ControlTemplate TargetType="{x:Type primitives:ButtonBase}">
                         <Border x:Name="Chrome"
                                 Background="{TemplateBinding Background}">
                             <Grid>
@@ -118,11 +123,53 @@
                                 <Setter TargetName="HoverOverlay" Property="CornerRadius" Value="8,8,0,0" />
                                 <Setter TargetName="PressedOverlay" Property="CornerRadius" Value="8,8,0,0" />
                             </Trigger>
-                            <Trigger Property="Tag" Value="Bottom">
-                                <Setter TargetName="Chrome" Property="CornerRadius" Value="0,0,8,8" />
-                                <Setter TargetName="HoverOverlay" Property="CornerRadius" Value="0,0,8,8" />
-                                <Setter TargetName="PressedOverlay" Property="CornerRadius" Value="0,0,8,8" />
+                            <Trigger Property="Tag" Value="BottomLeft">
+                                <Setter TargetName="Chrome" Property="CornerRadius" Value="0,0,0,8" />
+                                <Setter TargetName="HoverOverlay" Property="CornerRadius" Value="0,0,0,8" />
+                                <Setter TargetName="PressedOverlay" Property="CornerRadius" Value="0,0,0,8" />
                             </Trigger>
+                            <Trigger Property="Tag" Value="BottomRight">
+                                <Setter TargetName="Chrome" Property="CornerRadius" Value="0,0,8,0" />
+                                <Setter TargetName="HoverOverlay" Property="CornerRadius" Value="0,0,8,0" />
+                                <Setter TargetName="PressedOverlay" Property="CornerRadius" Value="0,0,8,0" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TrayMenuButtonStyle" TargetType="Button" BasedOn="{StaticResource TrayMenuRowStyle}" />
+        <Style x:Key="TrayFooterIconStyle" TargetType="Path">
+            <Setter Property="Stroke" Value="{DynamicResource TrayMenuTextBrush}" />
+            <Setter Property="StrokeThickness" Value="2" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+        </Style>
+        <Style x:Key="TraySwitchIndicatorStyle" TargetType="Control">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Control">
+                        <Border x:Name="Track" CornerRadius="8" BorderThickness="1"
+                                Background="{DynamicResource TraySwitchTrackBrush}"
+                                BorderBrush="{DynamicResource TraySwitchBorderBrush}">
+                            <Ellipse x:Name="Thumb" Width="10" Height="10" Margin="2,0"
+                                     HorizontalAlignment="Left" VerticalAlignment="Center"
+                                     Fill="{DynamicResource TraySwitchThumbBrush}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource TraySwitchCheckedBrush}" />
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource TraySwitchCheckedBrush}" />
+                                <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource TraySwitchCheckedThumbBrush}" />
+                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right" />
+                            </DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -136,48 +183,61 @@
                 Background="{DynamicResource TrayMenuBackgroundBrush}"
                 ClipToBounds="True">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Top">
-                    <Grid Height="48">
-                        <Border Margin="8" Padding="2" CornerRadius="6" Background="{DynamicResource TrayModeTrackBrush}">
-                            <Grid AutomationProperties.Name="{local:Translate Text='UI_DisplayMode_23'}">
-                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                                <RadioButton x:Name="TaskbarModeButton" Content="{local:Translate Text='UI_TaskbarMode'}" GroupName="DisplayMode"
-                                             Style="{StaticResource TrayModeButtonStyle}"
-                                             AutomationProperties.Name="{local:Translate Text='UI_DisplayModeTaskbar'}"
-                                             Click="DisplayModeButton_Click" Checked="DisplayModeButton_Checked" PreviewKeyDown="DisplayModeButton_KeyDown" />
-                                <RadioButton x:Name="FloatingModeButton" Grid.Column="1" Content="{local:Translate Text='UI_FloatingMode'}" GroupName="DisplayMode"
-                                             Style="{StaticResource TrayModeButtonStyle}"
-                                             AutomationProperties.Name="{local:Translate Text='UI_DisplayModeFloating'}"
-                                             Click="DisplayModeButton_Click" Checked="DisplayModeButton_Checked" PreviewKeyDown="DisplayModeButton_KeyDown" />
-                            </Grid>
-                        </Border>
+                <Grid DockPanel.Dock="Top" Height="70">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="30" />
+                        <RowDefinition Height="40" />
+                    </Grid.RowDefinitions>
+                    <Grid Margin="16,6,16,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{local:Translate Text='UI_DisplayMode_23'}"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource TrayMenuTextBrush}"
+                                   FontFamily="Microsoft YaHei UI" FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="ToggleDisplayModeHotkeyText" Grid.Column="1" Margin="8,0,0,0"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource TrayMenuMutedTextBrush}"
+                                   FontFamily="Microsoft YaHei UI" FontSize="9.5" />
                     </Grid>
-                    <Border Height="1" Background="{DynamicResource TrayMenuSeparatorBrush}" />
-                </StackPanel>
+                    <Border Grid.Row="1" Margin="8,0,8,8" Padding="2" CornerRadius="6" Background="{DynamicResource TrayModeTrackBrush}">
+                        <Grid AutomationProperties.Name="{local:Translate Text='UI_DisplayMode_23'}">
+                            <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                            <RadioButton x:Name="TaskbarModeButton" Content="{local:Translate Text='UI_TaskbarMode'}" GroupName="DisplayMode"
+                                         Style="{StaticResource TrayModeButtonStyle}"
+                                         AutomationProperties.Name="{local:Translate Text='UI_DisplayModeTaskbar'}"
+                                         Checked="DisplayModeButton_Checked" PreviewKeyDown="DisplayModeButton_KeyDown" />
+                            <RadioButton x:Name="FloatingModeButton" Grid.Column="1" Content="{local:Translate Text='UI_FloatingMode'}" GroupName="DisplayMode"
+                                         Style="{StaticResource TrayModeButtonStyle}"
+                                         AutomationProperties.Name="{local:Translate Text='UI_DisplayModeFloating'}"
+                                         Checked="DisplayModeButton_Checked" PreviewKeyDown="DisplayModeButton_KeyDown" />
+                        </Grid>
+                    </Border>
+                </Grid>
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="32" />
                         <RowDefinition Height="32" />
+                        <RowDefinition Height="32" />
+                        <RowDefinition Height="32" />
                         <RowDefinition Height="1" />
-                        <RowDefinition Height="32" />
-                        <RowDefinition Height="32" />
-                        <RowDefinition Height="32" />
-                        <RowDefinition Height="32" />
                         <RowDefinition Height="32" />
                         <RowDefinition Height="32" />
                         <RowDefinition Height="1" />
                         <RowDefinition Height="32" />
                     </Grid.RowDefinitions>
 
-                    <Button Grid.Row="3"
-                            Style="{StaticResource TrayMenuButtonStyle}"
+                    <ToggleButton x:Name="LyricsSwitch" Grid.Row="0"
+                            Style="{StaticResource TrayMenuRowStyle}"
+                            AutomationProperties.Name="{local:Translate Text='UI_ShowLyrics'}"
                             Click="ToggleLyricsButton_Click">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="{local:Translate Text='UI_ShowHideLyrics'}"
+                            <TextBlock Text="{local:Translate Text='UI_ShowLyrics'}"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource TrayMenuTextBrush}"
                                        FontFamily="Microsoft YaHei UI"
@@ -190,18 +250,21 @@
                                        Foreground="{DynamicResource TrayMenuMutedTextBrush}"
                                        FontFamily="Microsoft YaHei UI"
                                        FontSize="9.5" />
+                            <Control Grid.Column="2" Style="{StaticResource TraySwitchIndicatorStyle}" />
                         </Grid>
-                    </Button>
+                    </ToggleButton>
 
-                    <Button Grid.Row="4"
-                            Style="{StaticResource TrayMenuButtonStyle}"
+                    <ToggleButton x:Name="TranslationSwitch" Grid.Row="1"
+                            Style="{StaticResource TrayMenuRowStyle}"
+                            AutomationProperties.Name="{local:Translate Text='UI_TrayTranslation'}"
                             Click="ToggleTranslationButton_Click">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="{local:Translate Text='UI_ToggleTranslation'}"
+                            <TextBlock Text="{local:Translate Text='UI_TrayTranslation'}"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource TrayMenuTextBrush}"
                                        FontFamily="Microsoft YaHei UI"
@@ -214,18 +277,21 @@
                                        Foreground="{DynamicResource TrayMenuMutedTextBrush}"
                                        FontFamily="Microsoft YaHei UI"
                                        FontSize="9.5" />
+                            <Control Grid.Column="2" Style="{StaticResource TraySwitchIndicatorStyle}" />
                         </Grid>
-                    </Button>
+                    </ToggleButton>
 
-                    <Button Grid.Row="5"
-                            Style="{StaticResource TrayMenuButtonStyle}"
+                    <ToggleButton x:Name="WordScanningSwitch" Grid.Row="2"
+                            Style="{StaticResource TrayMenuRowStyle}"
+                            AutomationProperties.Name="{local:Translate Text='UI_WordHighlighting'}"
                             Click="ToggleWordScanningButton_Click">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="{local:Translate Text='UI_ToggleWordHighlighting'}"
+                            <TextBlock Text="{local:Translate Text='UI_WordHighlighting'}"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource TrayMenuTextBrush}"
                                        FontFamily="Microsoft YaHei UI"
@@ -238,11 +304,24 @@
                                        Foreground="{DynamicResource TrayMenuMutedTextBrush}"
                                        FontFamily="Microsoft YaHei UI"
                                        FontSize="9.5" />
+                            <Control Grid.Column="2" Style="{StaticResource TraySwitchIndicatorStyle}" />
                         </Grid>
-                    </Button>
+                    </ToggleButton>
+
+                    <ToggleButton x:Name="ControlPanelSwitch" Grid.Row="3"
+                                  Style="{StaticResource TrayMenuRowStyle}"
+                                  AutomationProperties.Name="{local:Translate Text='UI_PlaybackControlPanel'}"
+                                  Click="ToggleControlPanelButton_Click">
+                        <DockPanel>
+                            <Control DockPanel.Dock="Right" Style="{StaticResource TraySwitchIndicatorStyle}" />
+                            <TextBlock Text="{local:Translate Text='UI_PlaybackControlPanel'}" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TrayMenuTextBrush}" FontFamily="Microsoft YaHei UI"
+                                       FontSize="12.5" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </ToggleButton>
 
                     <Button x:Name="SpectrumMenuButton"
-                            Grid.Row="6"
+                            Grid.Row="5"
                             Style="{StaticResource TrayMenuButtonStyle}"
                             Click="SpectrumMenuButton_Click"
                             MouseEnter="SpectrumMenuButton_MouseEnter"
@@ -262,66 +341,68 @@
                         </Grid>
                     </Button>
 
-                    <Border Grid.Row="2"
+                    <Border Grid.Row="4"
                             Height="1"
                             VerticalAlignment="Center"
                             Background="{DynamicResource TrayMenuSeparatorBrush}" />
 
-                    <Button Grid.Row="0"
+                    <Button x:Name="LyricMatchingButton" Grid.Row="6"
                             Style="{StaticResource TrayMenuButtonStyle}"
-                            Click="SmtcMonitorButton_Click">
-                        <TextBlock Text="{local:Translate Text='UI_SMTCMonitor'}"
+                            Click="LyricMatchingButton_Click">
+                        <TextBlock Text="{local:Translate Text='UI_TrayChangeCurrentLyrics'}"
                                    VerticalAlignment="Center"
                                    Foreground="{DynamicResource TrayMenuTextBrush}"
                                    FontFamily="Microsoft YaHei UI"
                                    FontSize="12.5" />
                     </Button>
 
-                    <Button Grid.Row="1"
-                            Style="{StaticResource TrayMenuButtonStyle}"
-                            Click="SpectrumTuningButton_Click">
-                        <TextBlock Text="{local:Translate Text='UI_SpectrumTuning'}"
-                                   VerticalAlignment="Center"
-                                   Foreground="{DynamicResource TrayMenuTextBrush}"
-                                   FontFamily="Microsoft YaHei UI"
-                                   FontSize="12.5" />
-                    </Button>
-
-                    <Button Grid.Row="7"
-                            Style="{StaticResource TrayMenuButtonStyle}"
-                            Click="TrackOffsetButton_Click">
-                        <TextBlock Text="{local:Translate Text='UI_AdjustCurrentTrackOffset'}"
-                                   VerticalAlignment="Center"
-                                   Foreground="{DynamicResource TrayMenuTextBrush}"
-                                   FontFamily="Microsoft YaHei UI"
-                                   FontSize="12.5" />
-                    </Button>
-
-                    <Button Grid.Row="8"
-                            Style="{StaticResource TrayMenuButtonStyle}"
-                            Click="SettingsButton_Click">
-                        <TextBlock Text="{local:Translate Text='UI_Settings'}"
-                                   VerticalAlignment="Center"
-                                   Foreground="{DynamicResource TrayMenuTextBrush}"
-                                   FontFamily="Microsoft YaHei UI"
-                                   FontSize="12.5" />
-                    </Button>
-
-                    <Border Grid.Row="9"
+                    <Border Grid.Row="7"
                             Height="1"
                             VerticalAlignment="Center"
                             Background="{DynamicResource TrayMenuSeparatorBrush}" />
 
-                    <Button Grid.Row="10"
-                            Style="{StaticResource TrayMenuButtonStyle}"
-                            Tag="Bottom"
-                            Click="ExitButton_Click">
-                        <TextBlock Text="{local:Translate Text='UI_Exit'}"
-                                   VerticalAlignment="Center"
-                                   Foreground="{DynamicResource TrayMenuTextBrush}"
-                                   FontFamily="Microsoft YaHei UI"
-                                   FontSize="12.5" />
-                    </Button>
+                    <Grid Grid.Row="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="1" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <!-- Lucide settings and circle-x, ISC. See Assets/Icons/Lucide/LICENSE. -->
+                        <Button x:Name="SettingsButton" Style="{StaticResource TrayMenuButtonStyle}"
+                                AutomationProperties.Name="{local:Translate Text='UI_Settings'}"
+                                Tag="BottomLeft" Click="SettingsButton_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Viewbox Width="14" Height="14" Margin="0,0,5,0">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Style="{StaticResource TrayFooterIconStyle}"
+                                              Data="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                                        <Path Style="{StaticResource TrayFooterIconStyle}">
+                                            <Path.Data><EllipseGeometry Center="12,12" RadiusX="3" RadiusY="3" /></Path.Data>
+                                        </Path>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="{local:Translate Text='UI_Settings'}" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TrayMenuTextBrush}" FontFamily="Microsoft YaHei UI" FontSize="12.5" />
+                            </StackPanel>
+                        </Button>
+                        <Border Grid.Column="1" Margin="0,6" Background="{DynamicResource TrayMenuSeparatorBrush}" />
+                        <Button x:Name="ExitButton" Grid.Column="2" Style="{StaticResource TrayMenuButtonStyle}"
+                                AutomationProperties.Name="{local:Translate Text='UI_Exit'}"
+                                Tag="BottomRight" Click="ExitButton_Click">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Viewbox Width="14" Height="14" Margin="0,0,5,0">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Style="{StaticResource TrayFooterIconStyle}">
+                                            <Path.Data><EllipseGeometry Center="12,12" RadiusX="10" RadiusY="10" /></Path.Data>
+                                        </Path>
+                                        <Path Style="{StaticResource TrayFooterIconStyle}" Data="M15,9 L9,15 M9,9 L15,15" />
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="{local:Translate Text='UI_Exit'}" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TrayMenuTextBrush}" FontFamily="Microsoft YaHei UI" FontSize="12.5" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
                 </Grid>
             </DockPanel>
         </Border>
