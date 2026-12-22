@@ -126,40 +126,32 @@ public partial class TrayMenuWindow : Window
     private void ApplyTheme()
     {
         var light = NativeWindowTheme.IsLight;
-        Resources["TrayMenuBackgroundBrush"] = new Media.SolidColorBrush(light
-            ? Media.Color.FromRgb(248, 250, 252)
-            : Media.Color.FromRgb(30, 30, 30));
-        Resources["TrayMenuHoverBrush"] = new Media.SolidColorBrush(light
-            ? Media.Color.FromRgb(229, 234, 242)
-            : Media.Color.FromRgb(48, 48, 48));
-        Resources["TrayMenuPressedBrush"] = new Media.SolidColorBrush(light
-            ? Media.Color.FromRgb(218, 226, 237)
-            : Media.Color.FromRgb(58, 58, 58));
-        Resources["TrayMenuTextBrush"] = new Media.SolidColorBrush(light
-            ? Media.Color.FromRgb(15, 23, 42)
-            : Media.Colors.White);
-        Resources["TrayMenuMutedTextBrush"] = new Media.SolidColorBrush(light
-            ? Media.Color.FromRgb(100, 116, 139)
-            : Media.Color.FromRgb(180, 180, 180));
-        Resources["TrayMenuSeparatorBrush"] = new Media.SolidColorBrush(light
-            ? Media.Color.FromRgb(218, 226, 237)
-            : Media.Color.FromRgb(74, 74, 74));
-        Resources["TrayModeTrackBrush"] = SystemParameters.HighContrast ? SystemColors.WindowBrush
-            : new Media.SolidColorBrush(light ? Media.Color.FromRgb(229, 231, 235) : Media.Color.FromRgb(20, 20, 20));
-        Resources["TrayModeSelectedBrush"] = SystemParameters.HighContrast ? SystemColors.HighlightBrush
-            : new Media.SolidColorBrush(light ? Media.Colors.White : Media.Color.FromRgb(66, 66, 66));
-        Resources["TrayModeForegroundBrush"] = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : Resources["TrayMenuTextBrush"];
-        Resources["TrayModeSelectedForegroundBrush"] = SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : Resources["TrayMenuTextBrush"];
         var highContrast = SystemParameters.HighContrast;
-        var thumb = new Media.SolidColorBrush(light ? Media.Color.FromRgb(250, 250, 250) : Media.Color.FromRgb(9, 9, 9));
-        Resources["TraySwitchTrackBrush"] = highContrast ? SystemColors.WindowBrush
-            : new Media.SolidColorBrush(light ? Media.Color.FromRgb(240, 240, 240) : Media.Color.FromRgb(38, 38, 38));
-        Resources["TraySwitchBorderBrush"] = highContrast ? SystemColors.WindowTextBrush
-            : new Media.SolidColorBrush(light ? Media.Color.FromArgb(38, 0, 0, 0) : Media.Color.FromArgb(38, 255, 255, 255));
-        Resources["TraySwitchCheckedBrush"] = highContrast ? SystemColors.HighlightBrush
-            : new Media.SolidColorBrush(light ? Media.Color.FromRgb(23, 23, 23) : Media.Color.FromRgb(229, 229, 229));
-        Resources["TraySwitchThumbBrush"] = highContrast ? SystemColors.WindowTextBrush : thumb;
-        Resources["TraySwitchCheckedThumbBrush"] = highContrast ? SystemColors.HighlightTextBrush : thumb;
+
+        // Neutral palette from docs/WebView界面视觉与交互规范.md §5.1 (dark, light).
+        Media.SolidColorBrush Gray(byte darkValue, byte lightValue, byte alpha = 255)
+        {
+            var value = light ? lightValue : darkValue;
+            return new Media.SolidColorBrush(Media.Color.FromArgb(alpha, value, value, value));
+        }
+
+        Resources["TrayMenuBackgroundBrush"] = highContrast ? SystemColors.WindowBrush : Gray(0x1C, 0xFF);
+        Resources["TrayMenuTextBrush"] = highContrast ? SystemColors.WindowTextBrush : Gray(0xF2, 0x17);
+        Resources["TrayMenuMutedTextBrush"] = highContrast ? SystemColors.WindowTextBrush : Gray(0xA9, 0x59);
+        Resources["TrayMenuHoverBrush"] = highContrast ? SystemColors.ControlBrush : Gray(0x34, 0xE3);
+        Resources["TrayMenuSeparatorBrush"] = highContrast ? SystemColors.WindowTextBrush : Gray(0xF6, 0x1A, 0x18);
+        // The pressed overlay is drawn on top of the hover background.
+        Resources["TrayMenuPressedBrush"] = highContrast ? SystemColors.ControlDarkBrush : Gray(0xF6, 0x1A, 0x26);
+
+        Resources["TrayModeTrackBrush"] = highContrast ? SystemColors.WindowBrush : Gray(0x14, 0xEC);
+        Resources["TrayModeSelectedBrush"] = highContrast ? SystemColors.HighlightBrush : Gray(0x30, 0xFF);
+        Resources["TrayModeSelectedForegroundBrush"] = highContrast ? SystemColors.HighlightTextBrush : Resources["TrayMenuTextBrush"];
+
+        Resources["TraySwitchTrackBrush"] = highContrast ? SystemColors.WindowBrush : Gray(0x29, 0xEE);
+        Resources["TraySwitchBorderBrush"] = highContrast ? SystemColors.WindowTextBrush : Gray(0xF6, 0x1A, 0x26);
+        Resources["TraySwitchCheckedBrush"] = highContrast ? SystemColors.HighlightBrush : Gray(0xE5, 0x20);
+        Resources["TraySwitchThumbBrush"] = Resources["TrayMenuMutedTextBrush"];
+        Resources["TraySwitchCheckedThumbBrush"] = highContrast ? SystemColors.HighlightTextBrush : Gray(0x18, 0xFF);
         if (!SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast)
         {
             SpectrumModePopup.PopupAnimation = PopupAnimation.None;
@@ -513,12 +505,12 @@ public partial class TrayMenuWindow : Window
 
     private void LyricMatchingButton_Click(object sender, RoutedEventArgs e)
     {
-        _openLyricMatching();
+        InvokeCommand(_openLyricMatching);
     }
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
-        _openSettings();
+        InvokeCommand(_openSettings);
     }
 
     private void ExitButton_Click(object sender, RoutedEventArgs e)

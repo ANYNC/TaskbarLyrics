@@ -15,27 +15,27 @@ namespace TaskbarLyrics.App.Tests;
 
 public sealed partial class FloatingPanelInputTests
 {
-    [Fact]
-    public void TrayMenuOpensLyricMatchingAndStaysOpen()
+    [Theory]
+    [InlineData("SettingsButton", "settings")]
+    [InlineData("LyricMatchingButton", "matching")]
+    public void TrayMenuClosesBeforeOpeningTheRequestedPageOnce(string buttonName, string page)
     {
         RunSta(() =>
         {
-            var closed = false;
-            var opened = false;
-            var menu = CreateModeMenu(false, _ => { }, openLyricMatching: () =>
-            {
-                Assert.False(closed);
-                opened = true;
-            });
-            menu.Closed += (_, _) => closed = true;
+            var events = new List<string>();
+            var menu = CreateModeMenu(false, _ => { },
+                openLyricMatching: () => events.Add("matching"),
+                openSettings: () => events.Add("settings"));
+            menu.Closed += (_, _) => events.Add("closed");
             try
             {
-                var button = Assert.IsType<Button>(menu.FindName("LyricMatchingButton"));
+                menu.Show();
+                var button = Assert.IsType<Button>(menu.FindName(buttonName));
                 button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Assert.True(opened);
-                Assert.False(closed);
+                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Assert.Equal(new[] { "closed", page }, events);
             }
-            finally { menu.Close(); }
+            finally { if (menu.IsVisible) menu.Close(); }
         });
     }
 
@@ -65,6 +65,52 @@ public sealed partial class FloatingPanelInputTests
                 PumpMessages();
                 Assert.Equal(2, panelToggles);
                 Assert.False(panelSwitch.IsChecked);
+            }
+            finally { menu.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TraySwitchStartsAtSavedStateAndReversesFromCurrentPosition(bool initial)
+    {
+        RunSta(() =>
+        {
+            var menu = CreateModeMenu(false, _ => { }, new(initial, false, false, false));
+            try
+            {
+                menu.Show();
+                var row = (ToggleButton)menu.FindName("LyricsSwitch");
+                var indicator = Assert.Single(((Grid)row.Content).Children.OfType<TraySwitchIndicator>());
+                var offset = indicator.ThumbOffset;
+                var track = indicator.CheckedTrack;
+                Assert.Equal(initial ? 12 : 0, offset.X);
+                Assert.Equal(initial ? 1 : 0, track.Opacity);
+                Assert.False(offset.HasAnimatedProperties);
+
+                row.IsChecked = !initial;
+                var animate = SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
+                Assert.Equal(animate, offset.HasAnimatedProperties);
+                if (animate)
+                {
+                    PumpMessages(TimeSpan.FromMilliseconds(60));
+                    var position = offset.X;
+                    var opacity = track.Opacity;
+                    row.IsChecked = initial;
+                    Assert.Equal(position, offset.X);
+                    Assert.Equal(opacity, track.Opacity);
+                    PumpMessages(TimeSpan.FromMilliseconds(300));
+                }
+                else
+                {
+                    Assert.Equal(initial ? 0 : 12, offset.X);
+                    Assert.Equal(initial ? 0 : 1, track.Opacity);
+                    row.IsChecked = initial;
+                }
+
+                Assert.Equal(initial ? 12 : 0, offset.X);
+                Assert.Equal(initial ? 1 : 0, track.Opacity);
             }
             finally { menu.Close(); }
         });
@@ -157,12 +203,24 @@ public sealed partial class FloatingPanelInputTests
                 var exit = (Button)menu.FindName("ExitButton");
                 Assert.InRange(Math.Abs(settings.ActualWidth - exit.ActualWidth), 0, 1);
                 Assert.True(settings.ActualWidth > 0 && exit.ActualWidth > 0);
+                var settingsContent = Assert.IsType<StackPanel>(settings.Content);
+                var exitContent = Assert.IsType<StackPanel>(exit.Content);
+                Assert.InRange(settingsContent.TranslatePoint(new System.Windows.Point(0, 0), content).X, 15.5, 16.5);
+                Assert.InRange(content.ActualWidth -
+                    exitContent.TranslatePoint(new System.Windows.Point(exitContent.ActualWidth, 0), content).X, 15.5, 16.5);
                 Assert.InRange(taskbar.ActualWidth, 90, 100);
                 Assert.True(taskbar.ActualHeight >= 28);
                 Assert.True(taskbar.DesiredSize.Width <= taskbar.ActualWidth);
                 var selected = floating ? floatingButton : taskbar;
-                var background = Assert.IsType<WpfMedia.SolidColorBrush>(selected.Background);
-                Assert.Equal(light, background.Color.R > 200);
+                if (!SystemParameters.HighContrast)
+                {
+                    static WpfMedia.Color Gray(byte value) => WpfMedia.Color.FromRgb(value, value, value);
+
+                    var surface = Assert.IsType<Border>(menu.FindName("MenuSurface"));
+                    Assert.Equal(light ? Gray(0xFF) : Gray(0x1C), Assert.IsType<WpfMedia.SolidColorBrush>(surface.Background).Color);
+                    Assert.Equal(light ? Gray(0x59) : Gray(0xA9), Assert.IsType<WpfMedia.SolidColorBrush>(shortcut.Foreground).Color);
+                    Assert.Equal(light ? Gray(0xFF) : Gray(0x30), Assert.IsType<WpfMedia.SolidColorBrush>(selected.Background).Color);
+                }
                 if (Environment.GetEnvironmentVariable("TASKBARLYRICS_TRAY_PREVIEW") is { Length: > 0 } previewDirectory)
                 {
                     Directory.CreateDirectory(previewDirectory);
@@ -300,7 +358,8 @@ public sealed partial class FloatingPanelInputTests
     }
 
     private static TrayMenuWindow CreateModeMenu(bool floating, Action<bool> setMode, TrayToggleState toggles = default,
-        Action? toggleControlPanel = null, Action? openLyricMatching = null, string modeHotkey = "") => new(
+        Action? toggleControlPanel = null, Action? openLyricMatching = null, string modeHotkey = "",
+        Action? openSettings = null) => new(
             () => { }, "Alt+Shift+D", () => { }, "Alt+Shift+T", () => { }, "Alt+Shift+S",
             () =>
             {
@@ -308,6 +367,6 @@ public sealed partial class FloatingPanelInputTests
                 toggleControlPanel?.Invoke();
             },
             () => toggles, _ => { }, () => SpectrumDisplayMode.Disabled,
-            openLyricMatching ?? (() => { }), () => { }, () => { },
+            openLyricMatching ?? (() => { }), openSettings ?? (() => { }), () => { },
             value => { floating = value; setMode(value); }, () => floating, modeHotkey);
 }
