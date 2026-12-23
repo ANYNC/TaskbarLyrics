@@ -491,12 +491,7 @@ public partial class TrayMenuWindow : Window
 
     private void SpectrumModeButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Controls.Button { Tag: string modeName })
-        {
-            return;
-        }
-
-        if (Enum.TryParse<SpectrumDisplayMode>(modeName, out var mode))
+        if (sender is Controls.Button { CommandParameter: SpectrumDisplayMode mode })
         {
             _setSpectrumDisplayMode(mode);
             RefreshMenuState();

@@ -357,16 +357,68 @@ public sealed partial class FloatingPanelInputTests
         Assert.True(settings.UseFloatingWindow);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TraySpectrumHighlightsFollowThePopupCorners(bool light)
+    {
+        RunSta(() =>
+        {
+            NativeWindowTheme.SetMode(light ? ToolWindowTheme.Light : ToolWindowTheme.Dark);
+            var selectedModes = new List<SpectrumDisplayMode>();
+            var menu = CreateModeMenu(false, _ => { }, setSpectrumMode: selectedModes.Add);
+            try
+            {
+                var popup = Assert.IsType<Popup>(menu.FindName("SpectrumModePopup"));
+                var surface = Assert.IsType<Border>(popup.Child);
+                surface.Measure(new System.Windows.Size(surface.Width, double.PositiveInfinity));
+                surface.Arrange(new Rect(surface.DesiredSize));
+                surface.UpdateLayout();
+                var rows = Assert.IsType<Grid>(surface.Child).Children.OfType<Button>().ToArray();
+                Assert.Equal(4, rows.Length);
+                var radius = surface.CornerRadius.TopLeft;
+                CornerRadius[] expectedCorners = [new(radius, radius, 0, 0), new(0), new(0), new(0, 0, radius, radius)];
+                for (var i = 0; i < rows.Length; i++)
+                {
+                    var row = rows[i];
+                    var hover = Assert.IsType<Border>(row.Template.FindName("HoverOverlay", row));
+                    var pressed = Assert.IsType<Border>(row.Template.FindName("PressedOverlay", row));
+                    Assert.Equal(expectedCorners[i], hover.CornerRadius);
+                    Assert.Equal(expectedCorners[i], pressed.CornerRadius);
+                    row.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    if (i == 0) hover.Opacity = 1;
+                    if (i == rows.Length - 1) pressed.Opacity = 1;
+                }
+
+                Assert.Equal(
+                    [SpectrumDisplayMode.Disabled, SpectrumDisplayMode.PureMusicOnly, SpectrumDisplayMode.PureMusicOrNoLyrics, SpectrumDisplayMode.Always],
+                    selectedModes);
+
+                if (Environment.GetEnvironmentVariable("TASKBARLYRICS_TRAY_PREVIEW") is { Length: > 0 } previewDirectory)
+                {
+                    Directory.CreateDirectory(previewDirectory);
+                    var bitmap = new RenderTargetBitmap((int)surface.ActualWidth, (int)surface.ActualHeight, 96, 96, WpfMedia.PixelFormats.Pbgra32);
+                    bitmap.Render(surface);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var stream = File.Create(Path.Combine(previewDirectory, $"tray-spectrum-{(light ? "light" : "dark")}.png"));
+                    encoder.Save(stream);
+                }
+            }
+            finally { menu.Close(); NativeWindowTheme.SetMode(ToolWindowTheme.System); }
+        });
+    }
+
     private static TrayMenuWindow CreateModeMenu(bool floating, Action<bool> setMode, TrayToggleState toggles = default,
         Action? toggleControlPanel = null, Action? openLyricMatching = null, string modeHotkey = "",
-        Action? openSettings = null) => new(
+        Action? openSettings = null, Action<SpectrumDisplayMode>? setSpectrumMode = null) => new(
             () => { }, "Alt+Shift+D", () => { }, "Alt+Shift+T", () => { }, "Alt+Shift+S",
             () =>
             {
                 toggles = toggles with { ControlPanel = !toggles.ControlPanel };
                 toggleControlPanel?.Invoke();
             },
-            () => toggles, _ => { }, () => SpectrumDisplayMode.Disabled,
+            () => toggles, setSpectrumMode ?? (_ => { }), () => SpectrumDisplayMode.Disabled,
             openLyricMatching ?? (() => { }), openSettings ?? (() => { }), () => { },
             value => { floating = value; setMode(value); }, () => floating, modeHotkey);
 }

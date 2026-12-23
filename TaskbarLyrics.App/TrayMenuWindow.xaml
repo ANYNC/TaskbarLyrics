@@ -67,10 +67,12 @@
                             <Grid>
                                 <Border x:Name="HoverOverlay"
                                         Background="{DynamicResource TrayMenuHoverBrush}"
+                                        CornerRadius="{Binding CornerRadius, ElementName=Chrome}"
                                         IsHitTestVisible="False"
                                         Opacity="0" />
                                 <Border x:Name="PressedOverlay"
                                         Background="{DynamicResource TrayMenuPressedBrush}"
+                                        CornerRadius="{Binding CornerRadius, ElementName=Chrome}"
                                         IsHitTestVisible="False"
                                         Opacity="0" />
                                 <ContentPresenter Margin="{TemplateBinding Padding}"
@@ -104,18 +106,15 @@
                             </Trigger>
                             <Trigger Property="Tag" Value="Top">
                                 <Setter TargetName="Chrome" Property="CornerRadius" Value="8,8,0,0" />
-                                <Setter TargetName="HoverOverlay" Property="CornerRadius" Value="8,8,0,0" />
-                                <Setter TargetName="PressedOverlay" Property="CornerRadius" Value="8,8,0,0" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Bottom">
+                                <Setter TargetName="Chrome" Property="CornerRadius" Value="0,0,8,8" />
                             </Trigger>
                             <Trigger Property="Tag" Value="BottomLeft">
                                 <Setter TargetName="Chrome" Property="CornerRadius" Value="0,0,0,8" />
-                                <Setter TargetName="HoverOverlay" Property="CornerRadius" Value="0,0,0,8" />
-                                <Setter TargetName="PressedOverlay" Property="CornerRadius" Value="0,0,0,8" />
                             </Trigger>
                             <Trigger Property="Tag" Value="BottomRight">
                                 <Setter TargetName="Chrome" Property="CornerRadius" Value="0,0,8,0" />
-                                <Setter TargetName="HoverOverlay" Property="CornerRadius" Value="0,0,8,0" />
-                                <Setter TargetName="PressedOverlay" Property="CornerRadius" Value="0,0,8,0" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -385,7 +384,8 @@
                     </Grid.RowDefinitions>
 
                     <Button Grid.Row="0"
-                            Tag="Disabled"
+                            Tag="Top"
+                            CommandParameter="{x:Static local:SpectrumDisplayMode.Disabled}"
                             Style="{StaticResource TrayMenuButtonStyle}"
                             Click="SpectrumModeButton_Click">
                         <Grid>
@@ -395,7 +395,7 @@
                     </Button>
 
                     <Button Grid.Row="1"
-                            Tag="PureMusicOnly"
+                            CommandParameter="{x:Static local:SpectrumDisplayMode.PureMusicOnly}"
                             Style="{StaticResource TrayMenuButtonStyle}"
                             Click="SpectrumModeButton_Click">
                         <Grid>
@@ -405,7 +405,7 @@
                     </Button>
 
                     <Button Grid.Row="2"
-                            Tag="PureMusicOrNoLyrics"
+                            CommandParameter="{x:Static local:SpectrumDisplayMode.PureMusicOrNoLyrics}"
                             Style="{StaticResource TrayMenuButtonStyle}"
                             Click="SpectrumModeButton_Click">
                         <Grid>
@@ -415,7 +415,8 @@
                     </Button>
 
                     <Button Grid.Row="3"
-                            Tag="Always"
+                            Tag="Bottom"
+                            CommandParameter="{x:Static local:SpectrumDisplayMode.Always}"
                             Style="{StaticResource TrayMenuButtonStyle}"
                             Click="SpectrumModeButton_Click">
                         <Grid>
