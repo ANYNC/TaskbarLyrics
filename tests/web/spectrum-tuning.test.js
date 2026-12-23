@@ -100,4 +100,19 @@ describe("spectrum tuning defaults and help", () => {
     expect(tooltip.textContent).toBe("频谱效果持续优化中，欢迎向作者反馈更合适的参数方案。");
     expect(note.getAttribute("aria-describedby")).toBe("parameterTooltip");
   });
+
+  it("defaults bar opacity to primary lyric alignment and restores it on reset", async () => {
+    const { dom, sent, rowFor } = await createTuningPage();
+    const opacityRow = rowFor("柱子透明度");
+
+    expect(opacityRow.querySelector(".value").textContent).toBe("1");
+    expect(opacityRow.querySelector(".label-text").dataset.tip).toContain("范围 0.2–1 · 默认 1");
+
+    dom.window.spectrumTuning.setSettings({ BarOpacity: 0.65 });
+    expect(opacityRow.querySelector(".value").textContent).toBe("0.65");
+
+    opacityRow.querySelector(".reset").click();
+    expect(opacityRow.querySelector(".value").textContent).toBe("1");
+    expect(sent.at(-1)).toEqual({ type: "update", key: "BarOpacity", value: 1 });
+  });
 });

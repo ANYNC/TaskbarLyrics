@@ -884,7 +884,7 @@ html, body {
   display: flex;
   align-items: center;
   gap: var(--spectrum-fitted-gap, var(--spectrum-gap));
-  opacity: 0.92;
+  opacity: 0.98;
   transition: opacity 260ms ease;
 }
 
@@ -911,7 +911,7 @@ html, body {
   border-radius: 999px;
   background: var(--primary);
   box-shadow: var(--text-shadow);
-  opacity: 0.72;
+  opacity: 1;
   transform-origin: center bottom;
   transition: opacity 260ms ease;
   animation: spectrumPulse 1380ms ease-in-out infinite;
@@ -920,12 +920,10 @@ html, body {
 
 .spectrum span:nth-child(3n) {
   animation-duration: 1160ms;
-  opacity: 0.62;
 }
 
 .spectrum span:nth-child(4n) {
   animation-duration: 1540ms;
-  opacity: 0.82;
 }
 
 .spectrum span:nth-child(5n) {

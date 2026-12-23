@@ -31,7 +31,7 @@ public sealed class SpectrumTuningSettings
     public double FrontendFall { get; set; } = 0.35;
     public double MinBarHeight { get; set; } = 6;
     public double BarHeightRange { get; set; } = 26;
-    public double BarOpacity { get; set; } = 0.8;
+    public double BarOpacity { get; set; } = 1.0;
 
     public static SpectrumTuningSettings CreateDefault() => new();
 

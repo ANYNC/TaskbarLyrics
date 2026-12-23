@@ -61,6 +61,7 @@ public sealed class AppSettingsTests
 
         Assert.Equal(28, tuning.MinFrequency);
         Assert.Equal(4000, tuning.MaxFrequency);
+        Assert.Equal(1.0, tuning.BarOpacity);
     }
 
     [Fact]

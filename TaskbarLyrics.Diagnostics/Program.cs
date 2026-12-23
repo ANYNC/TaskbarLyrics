@@ -22,6 +22,8 @@ internal static class Program
     {
         if (args.Length > 0 && args[0] == "--taskbar-space")
             return await TaskbarSpaceDiagnostics.RunAsync(args[1..]);
+        if (args.Length > 0 && args[0] == "--spectrum-preview")
+            return await SpectrumPreviewServer.RunAsync(args[1..]);
 
         DiagnosticOptions options;
         try

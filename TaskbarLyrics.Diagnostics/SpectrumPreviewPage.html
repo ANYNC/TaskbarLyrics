@@ -1,0 +1,1157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TaskbarLyrics 频谱精简方案对比预览</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111215;
+      --surface: #181a1f;
+      --surface-2: #20232a;
+      --border: rgba(255, 255, 255, 0.10);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --subtle: #6b7280;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.14);
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --radius: 12px;
+      --radius-sm: 8px;
+
+      /* Taskbar mock theme tokens (dark default) */
+      --tb-bg: linear-gradient(180deg, rgba(32, 34, 42, 0.92), rgba(22, 24, 30, 0.96));
+      --tb-border: rgba(255, 255, 255, 0.10);
+      --tb-primary: rgba(255, 255, 255, 0.898);
+      --tb-secondary: rgba(255, 255, 255, 0.60);
+      --tb-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+      --tb-cover-bg: #202124;
+      --tb-cover-fg: #f6f7f8;
+    }
+
+    body[data-taskbar-theme="light"] {
+      --tb-bg: linear-gradient(180deg, rgba(243, 244, 248, 0.96), rgba(232, 235, 242, 0.98));
+      --tb-border: rgba(17, 24, 39, 0.12);
+      --tb-primary: rgba(17, 24, 39, 0.898);
+      --tb-secondary: rgba(17, 24, 39, 0.60);
+      --tb-shadow: 0 1px 2px rgba(255, 255, 255, 0.25);
+      --tb-cover-bg: #f3f4f6;
+      --tb-cover-fg: #1c1d20;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+      padding: 20px 24px 40px;
+    }
+
+    .page {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .title-block h1 {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .title-block p {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 2px;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+
+    .dot.ok { background: var(--ok); }
+    .dot.err { background: var(--danger); }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: var(--radius-sm);
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+
+    .btn:hover { background: #292d36; border-color: var(--border-strong); }
+    .btn.active { background: var(--accent-soft); border-color: var(--accent); color: #bfdbfe; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .card-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .seg {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .seg button {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .seg button.active {
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* Comparison Stage */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (max-width: 820px) {
+      .compare-grid { grid-template-columns: 1fr; }
+    }
+
+    .preview-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: rgba(0, 0, 0, 0.20);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .preview-panel.candidate {
+      border-color: rgba(96, 165, 250, 0.35);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .panel-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--muted);
+    }
+
+    .badge.new {
+      background: var(--accent-soft);
+      color: #93c5fd;
+    }
+
+    .meter-text {
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Realistic Taskbar Mockup */
+    .taskbar-strip {
+      height: 48px;
+      border-radius: 10px;
+      background: var(--tb-bg);
+      border: 1px solid var(--tb-border);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      overflow: hidden;
+    }
+
+    .lyrics-widget {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .mock-cover {
+      width: 34px;
+      height: 34px;
+      border-radius: 6px;
+      background: var(--tb-cover-bg);
+      color: var(--tb-cover-fg);
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      flex: 0 0 34px;
+      border: 1px solid var(--tb-border);
+    }
+
+    .spectrum-box {
+      width: var(--sim-width, 210px);
+      max-width: 100%;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: var(--bar-gap, 3px);
+      opacity: 0.98;
+      overflow: hidden;
+    }
+
+    .spectrum-box span {
+      width: var(--bar-width, 3px);
+      flex: 0 0 var(--bar-width, 3px);
+      height: 6px;
+      border-radius: 999px;
+      background: var(--tb-primary);
+      box-shadow: var(--tb-shadow);
+      transform-origin: center center;
+      will-change: height, transform, opacity;
+    }
+
+    .lyric-ref {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      text-align: right;
+      min-width: 78px;
+      flex-shrink: 0;
+    }
+
+    .lyric-ref .main {
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.15;
+      color: var(--tb-primary);
+      opacity: 0.98;
+      text-shadow: var(--tb-shadow);
+    }
+
+    .lyric-ref .sub {
+      font-size: 11px;
+      line-height: 1.15;
+      color: var(--tb-secondary);
+      opacity: 0.72;
+    }
+
+    /* Large magnified canvas comparison */
+    .canvas-wrap {
+      height: 82px;
+      border-radius: 8px;
+      background: var(--tb-bg);
+      border: 1px solid var(--tb-border);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .canvas-wrap canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Simplified Controls */
+    .presets-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .preset-buttons {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .preset-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 1px;
+      min-width: 104px;
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+
+    .preset-btn:hover { border-color: var(--border-strong); background: #262a33; }
+    .preset-btn.active { border-color: var(--accent); background: var(--accent-soft); }
+    .preset-btn strong { font-size: 12.5px; font-weight: 600; }
+    .preset-btn small { font-size: 11px; color: var(--muted); }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 20px;
+    }
+
+    @media (max-width: 760px) {
+      .controls-grid { grid-template-columns: 1fr; }
+    }
+
+    .control-item {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .control-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .control-name {
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .control-val {
+      font-variant-numeric: tabular-nums;
+      color: #93c5fd;
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    .control-desc {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .control-maps {
+      font-size: 11px;
+      color: var(--subtle);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Raw 23-param diff table */
+    details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13.5px;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    summary::-webkit-details-marker { display: none; }
+
+    .summary-hint {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--muted);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 12px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 11.5px;
+    }
+
+    tr.changed td.cand {
+      color: #93c5fd;
+      font-weight: 600;
+    }
+
+    .tag {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .tag.fixed { background: rgba(255, 255, 255, 0.04); }
+    .tag.direct { background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.3); color: #6ee7b7; }
+    .tag.derived { background: rgba(96, 165, 250, 0.12); border-color: rgba(96, 165, 250, 0.3); color: #93c5fd; }
+
+    .footer-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+
+    .toast {
+      font-size: 12px;
+      color: var(--ok);
+      min-height: 18px;
+    }
+  </style>
+</head>
+<body data-taskbar-theme="dark">
+  <div class="page">
+    <header>
+      <div class="title-block">
+        <h1>频谱精简方案对比预览（独立沙盒）</h1>
+        <p>实时捕获 Windows 系统音频，独立双实例运行 `SystemAudioSpectrumService`，不影响主程序和 `settings.json`。</p>
+      </div>
+      <div class="status-row">
+        <span class="pill"><span class="dot" id="audioDot"></span><span id="audioStatus">正在连接系统音频...</span></span>
+        <span class="pill" id="audioFormat">—</span>
+        <span class="pill" id="fpsPill">0 FPS</span>
+        <button class="btn" id="retryBtn" type="button">重连捕获</button>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">实时同屏对比</div>
+          <div class="card-sub">上方为任务栏真实尺寸模拟（右侧附主/次歌词参考亮度），下方为放大视图便于观察波形与响应速度。</div>
+        </div>
+        <div class="toolbar">
+          <div class="seg" role="group" aria-label="任务栏背景主题">
+            <button type="button" data-theme="dark" class="active">深色任务栏</button>
+            <button type="button" data-theme="light">浅色任务栏</button>
+          </div>
+          <div class="seg" role="group" aria-label="模拟宽度">
+            <button type="button" data-width="150">窄 150px</button>
+            <button type="button" data-width="210" class="active">标准 210px</button>
+            <button type="button" data-width="300">宽 300px</button>
+          </div>
+          <button class="btn" id="pauseBtn" type="button">暂停画面</button>
+        </div>
+      </div>
+
+      <div class="compare-grid">
+        <div class="preview-panel">
+          <div class="panel-head">
+            <span class="panel-label">当前默认 <span class="badge">23 项基线</span></span>
+            <span class="meter-text" id="baseMeter">32 根 · 峰值 0.00</span>
+          </div>
+          <div class="taskbar-strip">
+            <div class="lyrics-widget">
+              <div class="mock-cover">TL</div>
+              <div class="spectrum-box" id="baseSpectrum"></div>
+            </div>
+            <div class="lyric-ref">
+              <span class="main">主行歌词</span>
+              <span class="sub">次行歌词</span>
+            </div>
+          </div>
+          <div class="canvas-wrap"><canvas id="baseCanvas"></canvas></div>
+        </div>
+
+        <div class="preview-panel candidate">
+          <div class="panel-head">
+            <span class="panel-label">新精简方案 <span class="badge new" id="presetBadge">6 项 · 均衡</span></span>
+            <span class="meter-text" id="candMeter">32 根 · 峰值 0.00</span>
+          </div>
+          <div class="taskbar-strip">
+            <div class="lyrics-widget">
+              <div class="mock-cover">TL</div>
+              <div class="spectrum-box" id="candSpectrum"></div>
+            </div>
+            <div class="lyric-ref">
+              <span class="main">主行歌词</span>
+              <span class="sub">次行歌词</span>
+            </div>
+          </div>
+          <div class="canvas-wrap"><canvas id="candCanvas"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="presets-row">
+        <div>
+          <div class="card-title">精简参数提案（V1：4 预设 + 6 滑块）</div>
+          <div class="card-sub">保留 2 项直控外观 + 4 项合并手感，移除自定义频段分布偏移（固定标准对数分布），其余 6 项底层 DSP 常量固化为默认。</div>
+        </div>
+        <div class="toolbar">
+          <button class="btn" id="resetBtn" type="button">恢复与当前默认一致</button>
+        </div>
+      </div>
+
+      <div class="preset-buttons" id="presetButtons">
+        <button type="button" class="preset-btn active" data-preset="balanced">
+          <strong>均衡（默认）</strong>
+          <small>与当前默认 1:1 一致</small>
+        </button>
+        <button type="button" class="preset-btn" data-preset="soft">
+          <strong>柔和</strong>
+          <small>丝滑拖尾、低刺激</small>
+        </button>
+        <button type="button" class="preset-btn" data-preset="dynamic">
+          <strong>动感</strong>
+          <small>强节奏、高灵敏</small>
+        </button>
+        <button type="button" class="preset-btn" data-preset="minimal">
+          <strong>极简</strong>
+          <small>克制幅度、安静轻盈</small>
+        </button>
+      </div>
+
+      <div class="controls-grid" id="controlsGrid" style="margin-top: 14px;"></div>
+    </section>
+
+    <details open>
+      <summary>
+        <span>22 项底层参数映射对照（当前默认 vs 新方案实算值，已移除频段分布偏移）</span>
+        <span class="summary-hint" id="diffSummary">0 项变化 · 6 项已固化默认</span>
+      </summary>
+      <table>
+        <thead>
+          <tr>
+            <th>底层参数</th>
+            <th>来源分类</th>
+            <th>当前默认</th>
+            <th>新方案实算</th>
+            <th>说明</th>
+          </tr>
+        </thead>
+        <tbody id="mappingBody"></tbody>
+      </table>
+      <div class="footer-actions">
+        <span class="toast" id="toast"></span>
+        <button class="btn" id="copyJsonBtn" type="button">复制新方案底层 JSON</button>
+      </div>
+    </details>
+  </div>
+
+  <script>
+    const BASELINE_DEFAULTS = {
+      sampleWindow: 2048,
+      updateIntervalMs: 16,
+      barCount: 32,
+      minFrequency: 28,
+      maxFrequency: 4000,
+      frequencyDistributionBias: 0,
+      peakInitial: 0.06,
+      peakDecay: 0.85,
+      peakFloor: 0.012,
+      peakCeiling: 0.8,
+      noiseFloor: 0,
+      outputCurve: 1.5,
+      lowBandGain: 1.2,
+      bandGainStep: 0.05,
+      frequencyWeightBase: 0.92,
+      frequencyWeightSlope: 0.01,
+      backendAttack: 0.86,
+      backendRelease: 0.48,
+      frontendRise: 0.7,
+      frontendFall: 0.35,
+      minBarHeight: 6,
+      barHeightRange: 26,
+      barOpacity: 1.0
+    };
+
+    const PRESETS = {
+      balanced: {
+        name: "均衡",
+        values: { barCount: 32, sensitivity: 50, responsiveness: 50, toneBalance: 0, amplitude: 50, barOpacity: 1.0 }
+      },
+      soft: {
+        name: "柔和",
+        values: { barCount: 28, sensitivity: 72, responsiveness: 26, toneBalance: -15, amplitude: 32, barOpacity: 0.90 }
+      },
+      dynamic: {
+        name: "动感",
+        values: { barCount: 32, sensitivity: 78, responsiveness: 82, toneBalance: -35, amplitude: 75, barOpacity: 1.0 }
+      },
+      minimal: {
+        name: "极简",
+        values: { barCount: 20, sensitivity: 65, responsiveness: 38, toneBalance: 10, amplitude: 18, barOpacity: 0.65 }
+      }
+    };
+
+    const SIMPLE_CONTROLS = [
+      {
+        key: "barCount",
+        label: "柱子数量",
+        min: 8, max: 32, step: 1,
+        format: v => `${Math.round(v)} 根`,
+        desc: "控制频谱横向密度，窗口偏窄时会自动按可用宽度合并相邻频段。",
+        maps: "直接控制：BarCount"
+      },
+      {
+        key: "sensitivity",
+        label: "灵敏度 / 动感",
+        min: 0, max: 100, step: 1,
+        format: v => `${Math.round(v)}%`,
+        desc: "越高则小音量越容易起跳、画面越饱满；越低越克制、只突出重音。",
+        maps: "联动：PeakCeiling · OutputCurve · PeakDecay · NoiseFloor"
+      },
+      {
+        key: "responsiveness",
+        label: "响应速度",
+        min: 0, max: 100, step: 1,
+        format: v => `${Math.round(v)}%`,
+        desc: "越低越顺滑有拖尾，越高越干脆跟手。",
+        maps: "联动：BackendAttack · BackendRelease · FrontendRise · FrontendFall"
+      },
+      {
+        key: "toneBalance",
+        label: "低高频倾向",
+        min: -100, max: 100, step: 1,
+        format: v => v === 0 ? "均衡 (0)" : v < 0 ? `偏低频 ${v}` : `偏高频 +${v}`,
+        desc: "向左强化鼓点与贝斯，向右扩展人声泛音与高频细节（保持标准对数分频）。",
+        maps: "联动：MaxFrequency · LowBandGain · BandGainStep · FrequencyWeightSlope"
+      },
+      {
+        key: "amplitude",
+        label: "跳动幅度",
+        min: 0, max: 100, step: 1,
+        format: v => `${Math.round(v)}%`,
+        desc: "控制最小底柱与最高拉伸空间，调小更克制，调大更有张力。",
+        maps: "联动：MinBarHeight · BarHeightRange"
+      },
+      {
+        key: "barOpacity",
+        label: "柱子透明度",
+        min: 0.2, max: 1.0, step: 0.02,
+        format: v => `${Math.round(v * 100)}%`,
+        desc: "100% 时与主行歌词不透明度完全一致（可按需调淡）。",
+        maps: "直接控制：BarOpacity"
+      }
+    ];
+
+    const PARAM_META = [
+      { key: "sampleWindow", kind: "fixed", desc: "FFT 采样窗口，固化为 2048" },
+      { key: "updateIntervalMs", kind: "fixed", desc: "后端推送间隔，固化为 16 ms (~60 FPS)" },
+      { key: "barCount", kind: "direct", desc: "由「柱子数量」直接控制" },
+      { key: "minFrequency", kind: "fixed", desc: "最低采样频率，固化为 28 Hz" },
+      { key: "maxFrequency", kind: "derived", desc: "由「低高频倾向」推导 (2600–7500 Hz)" },
+      { key: "peakInitial", kind: "fixed", desc: "初始峰值参考，固化为 0.06" },
+      { key: "peakDecay", kind: "derived", desc: "由「灵敏度」微调 (0.85–0.92)" },
+      { key: "peakFloor", kind: "fixed", desc: "自适应峰值下限，固化为 0.012" },
+      { key: "peakCeiling", kind: "derived", desc: "由「灵敏度」推导 (0.20–0.96)" },
+      { key: "noiseFloor", kind: "derived", desc: "低灵敏度时自动启用轻度噪声门" },
+      { key: "outputCurve", kind: "derived", desc: "由「灵敏度」推导输出伽马曲线" },
+      { key: "lowBandGain", kind: "derived", desc: "由「低高频倾向」推导低频增益" },
+      { key: "bandGainStep", kind: "derived", desc: "由「低高频倾向」推导频段斜率" },
+      { key: "frequencyWeightBase", kind: "fixed", desc: "权重基准，固化为 0.92" },
+      { key: "frequencyWeightSlope", kind: "derived", desc: "由「低高频倾向」推导高频权重斜率" },
+      { key: "backendAttack", kind: "derived", desc: "由「响应速度」推导后端上升平滑" },
+      { key: "backendRelease", kind: "derived", desc: "由「响应速度」推导后端回落平滑" },
+      { key: "frontendRise", kind: "derived", desc: "由「响应速度」推导前端上升平滑" },
+      { key: "frontendFall", kind: "derived", desc: "由「响应速度」推导前端回落平滑" },
+      { key: "minBarHeight", kind: "derived", desc: "由「跳动幅度」推导静音底柱高" },
+      { key: "barHeightRange", kind: "derived", desc: "由「跳动幅度」推导动态高度范围" },
+      { key: "barOpacity", kind: "direct", desc: "由「柱子透明度」直接控制" }
+    ];
+
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    function piecewise(low, mid, high, norm) {
+      return norm <= 0.5 ? lerp(low, mid, norm / 0.5) : lerp(mid, high, (norm - 0.5) / 0.5);
+    }
+    function round(v, digits = 3) {
+      const p = Math.pow(10, digits);
+      return Math.round(v * p) / p;
+    }
+
+    function mapSimpleToRaw(simple) {
+      const sens = simple.sensitivity / 100;
+      const resp = simple.responsiveness / 100;
+      const tone = (simple.toneBalance + 100) / 200; // 0 = bass, 0.5 = neutral, 1 = treble
+      const amp = simple.amplitude / 100;
+
+      return {
+        ...BASELINE_DEFAULTS,
+        barCount: Math.round(simple.barCount),
+        maxFrequency: Math.round(piecewise(2600, 4000, 7500, tone)),
+        frequencyDistributionBias: 0,
+        peakDecay: round(piecewise(0.85, 0.85, 0.91, sens), 3),
+        peakCeiling: round(piecewise(0.96, 0.80, 0.22, sens), 3),
+        noiseFloor: round(sens < 0.5 ? lerp(0.035, 0, sens / 0.5) : 0, 3),
+        outputCurve: round(piecewise(1.50, 1.50, 0.65, sens), 2),
+        lowBandGain: round(piecewise(2.30, 1.20, 0.75, tone), 2),
+        bandGainStep: round(piecewise(0.00, 0.05, 0.09, tone), 3),
+        frequencyWeightSlope: round(piecewise(-0.02, 0.01, 0.06, tone), 3),
+        backendAttack: round(piecewise(0.38, 0.86, 0.98, resp), 2),
+        backendRelease: round(piecewise(0.14, 0.48, 0.80, resp), 2),
+        frontendRise: round(piecewise(0.24, 0.70, 0.95, resp), 2),
+        frontendFall: round(piecewise(0.10, 0.35, 0.68, resp), 2),
+        minBarHeight: round(piecewise(4, 6, 7.5, amp), 1),
+        barHeightRange: round(piecewise(11, 26, 36, amp), 1),
+        barOpacity: round(simple.barOpacity, 2)
+      };
+    }
+
+    let simpleState = { ...PRESETS.balanced.values };
+    let activePreset = "balanced";
+    let candidateRaw = mapSimpleToRaw(simpleState);
+    let paused = false;
+    let simWidth = 210;
+
+    const baseSpectrumEl = document.getElementById("baseSpectrum");
+    const candSpectrumEl = document.getElementById("candSpectrum");
+    const baseCanvas = document.getElementById("baseCanvas");
+    const candCanvas = document.getElementById("candCanvas");
+    const baseCtx = baseCanvas.getContext("2d");
+    const candCtx = candCanvas.getContext("2d");
+
+    function createTrackState(container, settings) {
+      return {
+        container,
+        settings,
+        sourceBars: new Array(settings.barCount).fill(0),
+        visuals: [],
+        barEls: [],
+        lastTime: 0
+      };
+    }
+
+    const baseTrack = createTrackState(baseSpectrumEl, { ...BASELINE_DEFAULTS });
+    const candTrack = createTrackState(candSpectrumEl, { ...candidateRaw });
+
+    function fitBarsForContainer(track) {
+      const reqCount = Math.max(8, Math.min(32, Math.round(track.settings.barCount || 32)));
+      const barWidth = 3;
+      const gap = 3;
+      const maxVisible = Math.max(1, Math.floor((simWidth + gap) / (barWidth + gap)));
+      const visibleCount = Math.min(reqCount, maxVisible);
+
+      if (track.barEls.length !== visibleCount) {
+        track.container.innerHTML = "";
+        track.barEls = [];
+        for (let i = 0; i < visibleCount; i++) {
+          const span = document.createElement("span");
+          track.container.appendChild(span);
+          track.barEls.push(span);
+        }
+        track.visuals = new Array(visibleCount).fill(0);
+      }
+
+      const fittedGap = visibleCount > 1
+        ? Math.min(gap, Math.max(0, (simWidth - visibleCount * barWidth) / (visibleCount - 1)))
+        : 0;
+      track.container.style.setProperty("--sim-width", `${simWidth}px`);
+      track.container.style.setProperty("--bar-width", `${barWidth}px`);
+      track.container.style.setProperty("--bar-gap", `${fittedGap.toFixed(2)}px`);
+    }
+
+    function downsampleBars(source, targetCount) {
+      const out = new Array(targetCount).fill(0);
+      if (!Array.isArray(source) || source.length === 0) return out;
+      for (let i = 0; i < targetCount; i++) {
+        const start = Math.floor(i * source.length / targetCount);
+        const end = Math.min(source.length, Math.max(start + 1, Math.floor((i + 1) * source.length / targetCount)));
+        let peak = 0;
+        for (let j = start; j < end; j++) {
+          const val = Number(source[j]) || 0;
+          if (val > peak) peak = val;
+        }
+        out[i] = Math.max(0, Math.min(1, peak));
+      }
+      return out;
+    }
+
+    function stepTrack(track, now) {
+      fitBarsForContainer(track);
+      const dt = track.lastTime ? Math.max(0.5, Math.min(2.4, (now - track.lastTime) / 16.67)) : 1;
+      track.lastTime = now;
+
+      const targets = downsampleBars(track.sourceBars, track.barEls.length);
+      const rise = track.settings.frontendRise;
+      const fall = track.settings.frontendFall;
+      const minH = track.settings.minBarHeight;
+      const rangeH = track.settings.barHeightRange;
+      const opacity = track.settings.barOpacity;
+
+      for (let i = 0; i < track.barEls.length; i++) {
+        const cur = track.visuals[i] ?? 0;
+        const tgt = targets[i] ?? 0;
+        const baseRate = tgt > cur ? rise : fall;
+        const rate = 1 - Math.pow(1 - baseRate, dt);
+        const next = cur + (tgt - cur) * rate;
+        track.visuals[i] = Math.abs(next - tgt) < 0.002 ? tgt : next;
+
+        const h = Math.min(26, Math.max(1, minH + track.visuals[i] * rangeH));
+        const bar = track.barEls[i];
+        bar.style.height = `${h.toFixed(2)}px`;
+        bar.style.opacity = opacity.toFixed(3);
+      }
+    }
+
+    function drawExpandedCanvas(canvas, ctx, track) {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(1, Math.floor(rect.width * dpr));
+      const h = Math.max(1, Math.floor(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const cw = rect.width;
+      const ch = rect.height;
+      ctx.clearRect(0, 0, cw, ch);
+
+      const styles = getComputedStyle(document.body);
+      const primaryColor = styles.getPropertyValue("--tb-primary").trim();
+
+      const count = track.visuals.length;
+      if (count === 0) return;
+
+      const padX = 18;
+      const usableW = Math.max(40, cw - padX * 2);
+      const gap = Math.max(3, Math.min(8, usableW / Math.max(1, count * 2.5)));
+      const barW = Math.max(2, (usableW - gap * (count - 1)) / count);
+      const centerY = ch / 2;
+      const scale = (ch - 18) / 42;
+
+      // Center baseline guide
+      ctx.strokeStyle = "rgba(128, 128, 128, 0.16)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padX, centerY);
+      ctx.lineTo(cw - padX, centerY);
+      ctx.stroke();
+
+      ctx.fillStyle = primaryColor;
+      ctx.globalAlpha = 0.98 * track.settings.barOpacity;
+
+      for (let i = 0; i < count; i++) {
+        const bh = Math.min(ch - 12, Math.max(2, (track.settings.minBarHeight + track.visuals[i] * track.settings.barHeightRange) * scale));
+        const x = padX + i * (barW + gap);
+        const y = centerY - bh / 2;
+        const r = Math.min(barW / 2, bh / 2);
+        ctx.beginPath();
+        ctx.roundRect(x, y, barW, bh, r);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    let pushTimer = 0;
+    function schedulePushTuning() {
+      clearTimeout(pushTimer);
+      pushTimer = setTimeout(() => {
+        fetch("/api/tuning", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(candidateRaw)
+        }).catch(() => {});
+      }, 24);
+    }
+
+    function renderControls() {
+      const grid = document.getElementById("controlsGrid");
+      grid.innerHTML = "";
+      for (const ctrl of SIMPLE_CONTROLS) {
+        const item = document.createElement("div");
+        item.className = "control-item";
+        const val = simpleState[ctrl.key];
+        item.innerHTML = `
+          <div class="control-top">
+            <span class="control-name">${ctrl.label}</span>
+            <span class="control-val" id="val-${ctrl.key}">${ctrl.format(val)}</span>
+          </div>
+          <input type="range" id="range-${ctrl.key}" min="${ctrl.min}" max="${ctrl.max}" step="${ctrl.step}" value="${val}" />
+          <div class="control-desc">${ctrl.desc}</div>
+          <div class="control-maps">${ctrl.maps}</div>
+        `;
+        const range = item.querySelector("input");
+        const valEl = item.querySelector(".control-val");
+        range.addEventListener("input", () => {
+          simpleState[ctrl.key] = Number(range.value);
+          valEl.textContent = ctrl.format(simpleState[ctrl.key]);
+          activePreset = "custom";
+          syncCandidateFromSimple();
+        });
+        grid.appendChild(item);
+      }
+    }
+
+    function syncPresetButtons() {
+      document.querySelectorAll("#presetButtons .preset-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.preset === activePreset);
+      });
+      const badge = document.getElementById("presetBadge");
+      const label = activePreset === "custom" ? "自定义" : PRESETS[activePreset].name;
+      badge.textContent = `6 项 · ${label}`;
+    }
+
+    function renderMappingTable() {
+      const body = document.getElementById("mappingBody");
+      let changedCount = 0;
+      let fixedCount = 0;
+      const rows = PARAM_META.map(meta => {
+        const baseVal = BASELINE_DEFAULTS[meta.key];
+        const candVal = candidateRaw[meta.key];
+        const changed = Math.abs(Number(baseVal) - Number(candVal)) > 1e-6;
+        if (changed) changedCount++;
+        if (meta.kind === "fixed") fixedCount++;
+        const tagLabel = meta.kind === "fixed" ? "固化默认" : meta.kind === "direct" ? "直接映射" : "联动推导";
+        return `
+          <tr class="${changed ? "changed" : ""}">
+            <td><code>${meta.key}</code></td>
+            <td><span class="tag ${meta.kind}">${tagLabel}</span></td>
+            <td>${baseVal}</td>
+            <td class="cand">${candVal}</td>
+            <td>${meta.desc}</td>
+          </tr>
+        `;
+      });
+      body.innerHTML = rows.join("");
+      document.getElementById("diffSummary").textContent = `${changedCount} 项有变化 · ${fixedCount} 项已固化默认`;
+    }
+
+    function syncCandidateFromSimple() {
+      candidateRaw = mapSimpleToRaw(simpleState);
+      candTrack.settings = { ...candidateRaw };
+      syncPresetButtons();
+      renderMappingTable();
+      schedulePushTuning();
+    }
+
+    function applyPreset(name) {
+      const preset = PRESETS[name];
+      if (!preset) return;
+      activePreset = name;
+      simpleState = { ...preset.values };
+      for (const ctrl of SIMPLE_CONTROLS) {
+        const range = document.getElementById(`range-${ctrl.key}`);
+        const valEl = document.getElementById(`val-${ctrl.key}`);
+        if (range) range.value = simpleState[ctrl.key];
+        if (valEl) valEl.textContent = ctrl.format(simpleState[ctrl.key]);
+      }
+      syncCandidateFromSimple();
+    }
+
+    document.getElementById("presetButtons").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-preset]");
+      if (btn) applyPreset(btn.dataset.preset);
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => applyPreset("balanced"));
+
+    document.querySelectorAll("[data-theme]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.body.dataset.taskbarTheme = btn.dataset.theme;
+        document.querySelectorAll("[data-theme]").forEach(b => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    document.querySelectorAll("[data-width]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        simWidth = Number(btn.dataset.width);
+        document.querySelectorAll("[data-width]").forEach(b => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    document.getElementById("pauseBtn").addEventListener("click", e => {
+      paused = !paused;
+      e.target.textContent = paused ? "继续画面" : "暂停画面";
+      e.target.classList.toggle("active", paused);
+    });
+
+    document.getElementById("retryBtn").addEventListener("click", () => {
+      fetch("/api/retry-capture", { method: "POST" }).catch(() => {});
+    });
+
+    document.getElementById("copyJsonBtn").addEventListener("click", async () => {
+      const toast = document.getElementById("toast");
+      try {
+        const { frequencyDistributionBias: _, ...exported } = candidateRaw;
+        await navigator.clipboard.writeText(JSON.stringify(exported, null, 2));
+        toast.textContent = "已复制底层参数 JSON 到剪贴板";
+        setTimeout(() => { toast.textContent = ""; }, 2000);
+      } catch {
+        toast.textContent = "复制失败，请检查浏览器剪贴板权限";
+      }
+    });
+
+    renderControls();
+    syncCandidateFromSimple();
+
+    let frames = 0;
+    let lastFpsAt = performance.now();
+    function animate(now) {
+      if (!paused) {
+        stepTrack(baseTrack, now);
+        stepTrack(candTrack, now);
+        drawExpandedCanvas(baseCanvas, baseCtx, baseTrack);
+        drawExpandedCanvas(candCanvas, candCtx, candTrack);
+      }
+      frames++;
+      if (now - lastFpsAt >= 500) {
+        const fps = Math.round(frames * 1000 / (now - lastFpsAt));
+        document.getElementById("fpsPill").textContent = `${fps} FPS`;
+        frames = 0;
+        lastFpsAt = now;
+      }
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+
+    function connectStream() {
+      const source = new EventSource("/api/stream");
+      const dot = document.getElementById("audioDot");
+      const status = document.getElementById("audioStatus");
+      const fmt = document.getElementById("audioFormat");
+
+      source.onmessage = event => {
+        const frame = JSON.parse(event.data);
+        baseTrack.sourceBars = frame.baselineBars || [];
+        candTrack.sourceBars = frame.candidateBars || [];
+
+        const d = frame.diagnostics || {};
+        if (d.isAvailable) {
+          dot.className = "dot ok";
+          status.textContent = d.inputPeak > 0.0005 ? `正在捕获系统音频 · 输入峰值 ${d.inputPeak.toFixed(3)}` : "已连接系统音频（当前静音）";
+        } else {
+          dot.className = d.lastError ? "dot err" : "dot";
+          status.textContent = d.lastError ? `捕获异常：${d.lastError}` : "等待系统音频设备...";
+        }
+        fmt.textContent = d.sampleRate ? `${d.sampleRate} Hz · ${d.channels}ch · ${d.format}` : "—";
+        document.getElementById("baseMeter").textContent = `${baseTrack.barEls.length} 根 · 峰值 ${(frame.baselinePeak || 0).toFixed(2)}`;
+        document.getElementById("candMeter").textContent = `${candTrack.barEls.length} 根 · 峰值 ${(frame.candidatePeak || 0).toFixed(2)}`;
+      };
+
+      source.onerror = () => {
+        dot.className = "dot err";
+        status.textContent = "与本地预览服务断开，正在重连...";
+      };
+    }
+
+    connectStream();
+  </script>
+</body>
+</html>

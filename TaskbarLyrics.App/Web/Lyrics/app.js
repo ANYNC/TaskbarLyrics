@@ -277,7 +277,7 @@ const spectrumTuning = {
   fall: 0.24,
   minHeight: 5,
   heightRange: 17,
-  opacity: 0.78
+  opacity: 1
 };
 
 const lyricsTextAlignments = new Set(["Left", "Center", "Right"]);

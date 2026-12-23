@@ -1865,4 +1865,49 @@ describe("lyrics responsive layout", () => {
     expect(lyricsLayer.style.transform).toBe("");
     expect(spectrumLayer.style.transform).toBe("");
   });
+
+  it("aligns default spectrum color and opacity with primary lyrics", async () => {
+    const { html, style, bridge, state, presentation, script } = await loadLyricsAssets();
+    expect(style).toMatch(/\.spectrum\s*\{[^}]*opacity:\s*0\.98;/s);
+    expect(style).toMatch(/\.spectrum span\s*\{[^}]*background:\s*var\(--primary\);[^}]*opacity:\s*1;/s);
+    expect(style).not.toMatch(/\.spectrum span:nth-child\([34]n\)\s*\{[^}]*opacity:/s);
+
+    const pendingAnimationFrames = [];
+    const dom = createLyricsDom(html);
+    dom.window.requestAnimationFrame = callback => {
+      pendingAnimationFrames.push(callback);
+      return pendingAnimationFrames.length;
+    };
+    dom.window.cancelAnimationFrame = () => {};
+    runLyricsScripts(dom, { bridge, state, presentation, script });
+
+    dom.window.taskbarLyrics.receive({
+      version: 1,
+      type: "lyrics",
+      payload: {
+        current: "",
+        next: "",
+        progress: 0,
+        currentLineIndex: -1,
+        trackId: "spectrum-opacity-track",
+        isPureMusic: true,
+        isPlaying: true,
+        scene: "spectrum",
+        animateTransition: false
+      }
+    });
+    dom.window.taskbarLyrics.receive({
+      version: 1,
+      type: "spectrum",
+      payload: Array.from({ length: 16 }, () => 0.5)
+    });
+
+    for (const callback of pendingAnimationFrames.splice(0)) {
+      callback(16.67);
+    }
+
+    const bars = [...dom.window.document.querySelectorAll(".spectrum span")];
+    expect(bars.length).toBeGreaterThan(0);
+    expect(bars.every(bar => Number(bar.style.opacity) === 1)).toBe(true);
+  });
 });
