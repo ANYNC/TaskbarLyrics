@@ -832,12 +832,17 @@ public partial class SettingsWindow : Window
 
             if (resolved is null)
             {
+                // A click can reach the host before the next playback snapshot reaches the page.
+                var switched = !runner.MatchesOriginalTrack(context.Track);
                 await PushLyricDiagnosticsApplyStateAsync(
                     "error",
                     providerId,
                     candidateId,
                     mode,
-                    Text.T("UI_CandidateLyricsFailedContentValidationSearchAgainOrChoose"));
+                    Text.T(switched
+                        ? "UI_TheCurrentTrackHasChangedSearchAgain"
+                        : "UI_CandidateLyricsFailedContentValidationSearchAgainOrChoose"));
+                if (switched) await PushCurrentLyricDiagnosticsTrackToWebAsync();
                 return;
             }
 

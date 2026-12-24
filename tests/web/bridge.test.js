@@ -2362,20 +2362,29 @@ describe("settings WebView bridge", () => {
           effectiveTrack: { title: "晴天", artist: "周杰伦", sourceApp: "AppleMusic", durationSeconds: 269 },
           minimumAcceptedMatchScore: 80,
           usedCustomQuery: true,
-          providers: [],
+          providers: [{ providerId: "QQMusic", candidates: [{ candidateId: "qq-1", title: "晴天" }] }],
           selection: null
         }
       }
     });
+    const remember = document.querySelector('[data-lyric-diagnostics-apply][data-apply-mode="remember"]');
+    expect(remember.disabled).toBe(false);
+    const beforeSwitch = sent.length;
     dom.window.settingsApp.receive({
       version: 1,
       type: "lyricDiagnosticsCurrentTrack",
       payload: { title: "Nocturne", artist: "Jay Chou", album: "November's Chopin", sourceApp: "AppleMusic", durationSeconds: 226 }
     });
+    expect(remember.isConnected).toBe(true);
+    expect(remember.disabled).toBe(true);
+    expect(document.querySelector("#lyricDiagnosticsStatus").textContent).toContain("当前歌曲已切换");
+    remember.click();
+    expect(sent).toHaveLength(beforeSwitch);
     expect(titleInput.value).toBe("晴天");
     expect(document.querySelector("#lyricDiagnosticsTrackChangedBanner").hidden).toBe(false);
     document.querySelector("#syncLyricDiagnosticsTrackButton").click();
     expect(titleInput.value).toBe("Nocturne");
+    expect(remember.disabled).toBe(true);
     expect(document.querySelector("#lyricDiagnosticsTrackChangedBanner").hidden).toBe(true);
 
     const admitInput = document.querySelector("#lyricMatchScoreThresholdInput");

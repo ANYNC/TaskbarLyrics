@@ -128,7 +128,7 @@
       strict: { admit: 88, preferred: 98 }
     };
     let lyricDiagnosticsState = { status: "idle", track: null, queryTrack: null, usedCustomQuery: false, report: null, message: "", apply: null };
-    let lyricDiagnosticsCurrentTrack = null;
+    let lyricDiagnosticsCurrentTrack;
     let lyricDiagnosticsForm = { syncedTrackKey: "", dirty: false, titleError: false };
     let lyricThresholdLastMoved = "admit";
     let lyricThresholdDrag = null;
@@ -616,6 +616,14 @@
       return `${providerId.toLowerCase()}\u0000${candidateId}\u0000${mode}`;
     }
 
+    function diagnosticReportNotice() {
+      const original = diagnosticTrackIdentityKey(lyricDiagnosticsState.report?.originalTrack);
+      if (!original || lyricDiagnosticsCurrentTrack === undefined) return "";
+      const live = diagnosticTrackIdentityKey(lyricDiagnosticsCurrentTrack);
+      if (!live) return "UI_NoCurrentTrackToApplyLyricsToSearchAgain";
+      return live !== original ? "UI_TheCurrentTrackHasChangedSearchAgain" : "";
+    }
+
     function diagnosticApplyButtonState(providerId, candidateId, mode) {
       const apply = lyricDiagnosticsState.apply;
       const matches = apply?.key === diagnosticCandidateKey(providerId, candidateId, mode);
@@ -625,7 +633,7 @@
       const label = mode === "remember"
         ? running ? window.taskbarLyricsI18n.t("UI_Remembering") : matches && apply.status === "success" ? window.taskbarLyricsI18n.t("UI_AppliedAndRemembered") : window.taskbarLyricsI18n.t("UI_UseAndRemember")
         : running ? window.taskbarLyricsI18n.t("UI_Applying") : matches && apply.status === "success" ? window.taskbarLyricsI18n.t("UI_Applied") : window.taskbarLyricsI18n.t("UI_UseThisTime");
-      return { running, busy, label };
+      return { running, busy: busy || Boolean(diagnosticReportNotice()), label };
     }
 
     function updateLyricDiagnosticsApplyState() {
@@ -857,6 +865,7 @@
     }
 
     function setLyricDiagnosticsCurrentTrack(track) {
+      const previousNotice = diagnosticReportNotice();
       lyricDiagnosticsCurrentTrack = track && typeof track === "object" ? track : null;
       if (!lyricDiagnosticsForm.dirty) {
         writeLyricDiagnosticsDraft(diagnosticTrackToDraft(lyricDiagnosticsCurrentTrack));
@@ -864,6 +873,7 @@
         lyricDiagnosticsForm.titleError = false;
       }
       renderLyricDiagnosticsTrack(lyricDiagnosticsCurrentTrack ?? lyricDiagnosticsState.report?.originalTrack ?? lyricDiagnosticsState.track);
+      if (previousNotice !== diagnosticReportNotice()) renderLyricDiagnosticsState(true);
     }
 
     function renderLyricDiagnosticsTrack(track) {
@@ -1046,7 +1056,9 @@
       else if (apply?.status === "success") message = diagnosticString(apply.message, window.taskbarLyricsI18n.t("UI_CurrentLyricsApplied"));
       else if (apply?.status === "error") message = diagnosticString(apply.message, window.taskbarLyricsI18n.t("UI_FailedToApplyCurrentLyrics"));
       status.dataset.state = apply?.status === "running" ? "running" : apply?.status === "error" ? "error" : apply?.status === "success" ? "success" : current.status;
-      status.textContent = message;
+      const notice = diagnosticReportNotice();
+      if (notice) status.dataset.state = "expired";
+      status.textContent = notice ? window.taskbarLyricsI18n.t(notice) : message;
       const applyBusy = current.apply?.status === "running";
       button.disabled = current.status === "running" || applyBusy;
       button.setAttribute("aria-busy", String(current.status === "running" || applyBusy));

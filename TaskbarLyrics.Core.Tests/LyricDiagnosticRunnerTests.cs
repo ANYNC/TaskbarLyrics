@@ -124,6 +124,9 @@ public sealed class LyricDiagnosticRunnerTests
         using var runner = CreateRunner([source]);
         await runner.RunAsync(track);
 
+        Assert.True(runner.MatchesOriginalTrack(track with { SongId = "late-id", Duration = TimeSpan.FromSeconds(183) }));
+        Assert.False(runner.MatchesOriginalTrack(track with { Title = "Another song" }));
+        Assert.False(runner.MatchesOriginalTrack(track with { SourceApp = "Another player" }));
         Assert.Null(await runner.ResolveCandidateAsync(track, "QQMusic", "unknown"));
         Assert.Null(await runner.ResolveCandidateAsync(
             track with { Title = "Another song" },
@@ -242,6 +245,8 @@ public sealed class LyricDiagnosticRunnerTests
         Assert.Equal("晴天", report.EffectiveTrack!.Title);
         Assert.Equal("qq-qingtian", report.Selection!.CandidateId);
 
+        Assert.True(runner.MatchesOriginalTrack(originalTrack));
+        Assert.False(runner.MatchesOriginalTrack(report.EffectiveTrack!));
         var resolvedForOriginal = await runner.ResolveCandidateAsync(originalTrack, "QQMusic", "qq-qingtian");
         Assert.NotNull(resolvedForOriginal);
         Assert.Equal("qq-qingtian", resolvedForOriginal!.CandidateId);

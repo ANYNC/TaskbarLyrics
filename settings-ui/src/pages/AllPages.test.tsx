@@ -127,6 +127,8 @@ const TEST_STRINGS: Record<string, string> = {
   UI_Searching: "查找中...",
   UI_UseThisTime: "本次使用",
   UI_UseAndRemember: "使用并记住",
+  UI_Remembering: "正在记住…",
+  UI_Applying: "正在应用…",
   UI_MatchingCompleteUsableLyricsFound: "匹配完成，已找到可用歌词",
   UI_Track: "曲目",
   UI_Artist: "歌手",
@@ -142,6 +144,8 @@ const TEST_STRINGS: Record<string, string> = {
   UI_LyricMatchCustomQueryNotice: "当前使用自定义搜索条件，应用和记住的歌词仍会绑定到「{0}」。",
   UI_LyricMatchTrackChangedNotice: "当前播放已切换为「{0}」。",
   UI_LyricMatchSyncCurrentTrack: "同步当前歌曲",
+  UI_TheCurrentTrackHasChangedSearchAgain: "当前歌曲已切换，请重新查找。",
+  UI_NoCurrentTrackToApplyLyricsToSearchAgain: "当前没有可应用歌词的歌曲，请重新查找。",
   UI_LyricMatchThresholdTitle: "匹配分数阈值",
   UI_LyricMatchThresholdInputLabel: "准入分数线数值",
   UI_LyricMatchPreferredInputLabel: "优选分数线数值",
@@ -1730,7 +1734,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
     receive({ report });
     const rows = screen.getAllByRole("article");
     expect(rows[0]).toHaveTextContent("自动选中");
-    expect(screen.queryByText("已应用")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "已应用" })).not.toBeInTheDocument();
     expect(document.querySelectorAll(".match-provider-head")[1]).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByText("搜索与匹配").compareDocumentPosition(screen.getByText("匹配分数阈值"))
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -1739,24 +1743,134 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(screen.queryByText("duration-difference")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "匹配依据" }));
     expect(screen.getByText("duration-difference")).toBeVisible();
-    await user.click(within(rows[0]).getByRole("button", { name: "使用并记住" }));
+    const remember = within(rows[0]).getByRole("button", { name: "使用并记住" });
+    await user.click(remember);
+    expect(remember).toHaveAccessibleName("正在记住");
+    expect(remember).toHaveAttribute("aria-busy", "true");
+    expect(remember).toHaveFocus();
+    const other = within(rows[1]).getByRole("button", { name: "使用并记住" });
+    expect(other).toHaveAttribute("aria-disabled", "true");
+    expect(other).toHaveAttribute("data-done", "false");
+    const sentWhileBusy = sent.length;
+    await user.click(remember);
+    await user.click(other);
+    expect(other).toHaveFocus();
+    expect(sent).toHaveLength(sentWhileBusy);
     const apply = { providerId: "QQMusic", candidateId: "1", mode: "remember", status: "success" };
     receive({ apply });
-    expect(rows[0]).toHaveTextContent("已记住");
-    expect(rows[0]).toHaveTextContent("已应用");
-    await user.click(within(rows[1]).getByRole("button", { name: "本次使用" }));
+    expect(remember).toHaveAccessibleName("已记住");
+    expect(remember).toHaveAttribute("aria-busy", "false");
+    expect(other).toHaveFocus();
+    expect(within(rows[0]).getByRole("button", { name: "已应用" })).toBeVisible();
+    const current = within(rows[1]).getByRole("button", { name: "本次使用" });
+    await user.click(current);
+    expect(current).toHaveAccessibleName("正在应用");
     expect(sent.at(-1)?.payload).toMatchObject({ candidateId: "2", mode: "current" });
     receive({ apply: { ...apply, candidateId: "2", mode: "current" } });
-    expect(rows[1]).toHaveTextContent("已应用");
-    expect(rows[0]).not.toHaveTextContent("已应用");
-    expect(rows[0]).toHaveTextContent("已记住");
-    await user.click(within(rows[1]).getByRole("button", { name: "使用并记住" }));
+    expect(current).toHaveAccessibleName("已应用");
+    expect(current).toHaveFocus();
+    expect(within(rows[0]).getByRole("button", { name: "本次使用" })).toBeVisible();
+    expect(remember).toHaveAccessibleName("已记住");
+    const retry = within(rows[1]).getByRole("button", { name: "使用并记住" });
+    await user.click(retry);
     receive({ apply: { ...apply, candidateId: "2", status: "error", message: "失败" } });
-    expect(rows[1]).not.toHaveTextContent("已记住");
-    expect(rows[0]).toHaveTextContent("已记住");
+    expect(retry).toHaveAccessibleName("使用并记住");
+    expect(retry).toHaveAttribute("aria-disabled", "false");
+    expect(remember).toHaveAccessibleName("已记住");
     receive({ report: { ...report } });
-    expect(screen.queryByText("已记住")).not.toBeInTheDocument();
-    expect(screen.queryByText("已应用")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "已记住" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "已应用" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the previous results inert during refresh and discards expired candidates", async () => {
+    const sent = setupHostMock("lyricDiagnostics");
+    const user = userEvent.setup();
+    render(<App />);
+    const receive = (payload: Record<string, unknown>) => act(() => {
+      window.settingsApp?.receive({ version: 1, type: "lyricDiagnosticsState", payload });
+    });
+    const result = (title: string) => receive({
+      status: "success",
+      report: { providers: [{ providerId: "QQMusic", candidates: [{ candidateId: 1, title }] }] },
+    });
+    result("First song");
+    const row = screen.getByRole("article");
+    const button = within(row).getByRole("button", { name: "本次使用" });
+    const card = row.closest("[data-slot=card]");
+    const refresh = screen.getByRole("button", { name: "重新查找" });
+    await user.click(refresh);
+    expect(row).toBeInTheDocument();
+    expect(card).toHaveAttribute("inert");
+    expect(refresh).toHaveAccessibleName("查找中...");
+    receive({ status: "running", track: { title: "Second song" } });
+    receive({ status: "success", apply: { status: "success", providerId: "QQMusic", candidateId: 1 } });
+    expect(card).toHaveAttribute("aria-busy", "true");
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button);
+    expect(sent.some((m) => m.type === "applyLyricDiagnosticCandidate")).toBe(false);
+    result("Second song");
+    expect(screen.queryByText("First song")).not.toBeInTheDocument();
+    expect(screen.getByRole("article")).toHaveTextContent("Second song");
+    expect(screen.getByRole("button", { name: "本次使用" })).toHaveAttribute("aria-disabled", "false");
+    expect(refresh).toHaveAccessibleName("重新查找");
+
+    for (const status of ["error", "empty"]) {
+      await user.click(refresh);
+      receive({ status, message: "No results" });
+      expect(screen.queryByRole("article")).not.toBeInTheDocument();
+      expect(screen.getByText("No results")).toBeVisible();
+      expect(refresh).toBeEnabled();
+      result("Next song");
+    }
+  });
+
+  it("locks the original song's candidates after a track switch, even across late replies", async () => {
+    const sent = setupHostMock("lyricDiagnostics");
+    const user = userEvent.setup();
+    render(<App />);
+    const receive = (type: string, payload: unknown) => act(() => {
+      window.settingsApp?.receive({ version: 1, type, payload });
+    });
+    const track = { title: "不合理な感情", artist: "高橋邦幸", sourceApp: "Netease" };
+    const next = { title: "Kiss", artist: "天門", sourceApp: "Netease", songId: "528291" };
+    const results = (originalTrack: typeof track) => receive("lyricDiagnosticsState", {
+      status: "success",
+      report: { originalTrack, providers: [{ providerId: "QQMusic", candidates: [
+        { candidateId: "first", title: originalTrack.title },
+      ] }] },
+    });
+    receive("lyricDiagnosticsCurrentTrack", track);
+    results(track);
+    const row = screen.getByRole("article");
+    const remember = within(row).getByRole("button", { name: "使用并记住" });
+    receive("lyricDiagnosticsCurrentTrack", { ...track, durationSeconds: 157, songId: "late" });
+    expect(remember).toBeEnabled();
+    await user.click(remember);
+    const beforeSwitch = sent.length;
+    receive("lyricDiagnosticsCurrentTrack", next);
+    receive("lyricDiagnosticsState", {
+      status: "success",
+      apply: { providerId: "QQMusic", candidateId: "first", mode: "remember", status: "error", message: "校验失败" },
+    });
+    expect(screen.queryByText("校验失败")).not.toBeInTheDocument();
+    expect(screen.getByText("当前歌曲已切换，请重新查找。")).toBeVisible();
+    expect(screen.getByLabelText("曲目")).toHaveValue("Kiss");
+    expect(screen.getByRole("article")).toBe(row);
+    for (const button of within(row).getAllByRole("button")) {
+      expect(button).toBeDisabled();
+      await user.click(button);
+    }
+    expect(sent).toHaveLength(beforeSwitch);
+    await user.click(screen.getByRole("button", { name: "重新查找" }));
+    expect(sent.at(-1)?.type).toBe("runLyricDiagnostics");
+    receive("lyricDiagnosticsCurrentTrack", track);
+    results(next);
+    expect(screen.getByText("当前歌曲已切换，请重新查找。")).toBeVisible();
+    expect(screen.getByRole("button", { name: "使用并记住" })).toBeDisabled();
+    receive("lyricDiagnosticsCurrentTrack", null);
+    expect(screen.getByText("当前没有可应用歌词的歌曲，请重新查找。")).toBeVisible();
+    receive("lyricDiagnosticsCurrentTrack", next);
+    expect(screen.getByRole("button", { name: "使用并记住" })).toBeEnabled();
   });
 
   it("supports prefilled custom query editing, track-switch guard, and score threshold on LyricDiagnosticsPage", async () => {
@@ -1798,6 +1912,8 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(titleInput.value).toBe("Sunny Day");
     expect(artistInput.value).toBe("Jay Chou");
     expect(albumInput.value).toBe("Ye Hui Mei");
+    const resetQuery = document.getElementById("resetLyricDiagnosticsQueryButton");
+    expect(resetQuery).toHaveAttribute("aria-hidden", "true");
 
     // Empty title validation blocks search and sets aria-invalid
     await user.clear(titleInput);
@@ -1809,6 +1925,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
 
     // Custom Chinese input submits customQuery while keeping original track binding notice
     await user.type(titleInput, "晴天");
+    expect(screen.getByRole("button", { name: "还原为当前歌曲" })).toBe(resetQuery);
     await user.clear(artistInput);
     await user.type(artistInput, "周杰伦");
     await user.clear(albumInput);
@@ -1860,11 +1977,30 @@ describe("shadcn/ui Settings Pages Integration", () => {
     });
 
     expect(titleInput.value).toBe("晴天");
+    expect(resetQuery).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByText("当前播放已切换为「Nocturne - Jay Chou」。")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "同步当前歌曲" }));
     expect(titleInput.value).toBe("Nocturne");
     expect(albumInput.value).toBe("November's Chopin");
+    expect(screen.getByText("当前歌曲已切换，请重新查找。")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "重新查找" }));
+    act(() => {
+      window.settingsApp?.receive({
+        version: 1,
+        type: "lyricDiagnosticsState",
+        payload: {
+          status: "success",
+          report: {
+            originalTrack: { title: "Nocturne", artist: "Jay Chou", sourceApp: "AppleMusic" },
+            minimumAcceptedMatchScore: 80,
+            immediateAcceptanceScore: 95,
+            providers: [],
+          },
+        },
+      });
+    });
+    expect(screen.queryByText("当前歌曲已切换，请重新查找。")).not.toBeInTheDocument();
 
     // Dual match score thresholds: lower bound 30, preferred line, presets, and reset
     const admitInput = screen.getByLabelText("准入分数线数值") as HTMLInputElement;

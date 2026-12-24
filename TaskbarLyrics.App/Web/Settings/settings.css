@@ -912,6 +912,8 @@
     .diagnostics-status { min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 12px; font-weight: 500; line-height: 1.5; }
     .diagnostics-status::before { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--subtle); content: ""; }
     .diagnostics-status[data-state="running"] { color: var(--foreground); }
+    .diagnostics-status[data-state="expired"] { color: var(--foreground); }
+    .diagnostics-status[data-state="expired"]::before { background: oklch(.76 .14 80); }
     .diagnostics-status[data-state="running"]::before { background: var(--primary); box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 18%, transparent); }
     .diagnostics-status[data-state="success"] { color: var(--success); }
     .diagnostics-status[data-state="success"]::before { background: var(--success); box-shadow: 0 0 0 3px color-mix(in oklch, var(--success) 18%, transparent); }

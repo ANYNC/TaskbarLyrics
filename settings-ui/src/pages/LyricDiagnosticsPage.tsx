@@ -224,13 +224,12 @@ export function LyricDiagnosticsPage() {
   } = useSettings();
 
   const { status, report, apply } = lyricDiagnostics;
-  const boundTrack =
-    lyricDiagnosticsCurrentTrack ??
-    report?.originalTrack ??
-    lyricDiagnostics.track ??
-    null;
   const liveTrack = lyricDiagnosticsCurrentTrack;
+  const boundTrack = liveTrack === undefined ? report?.originalTrack ?? lyricDiagnostics.track : liveTrack;
   const liveTrackKey = trackIdentityKey(liveTrack);
+  // Compare the original playback identity, never the editable query or the selected candidate.
+  const reportTrackKey = trackIdentityKey(report?.originalTrack);
+  const expired = status === "success" && liveTrack !== undefined && !!reportTrackKey && reportTrackKey !== liveTrackKey;
 
   const [draft, setDraft] = useState<SearchQueryDraft>(() => trackToDraft(boundTrack));
   const [syncedTrackKey, setSyncedTrackKey] = useState<string>(() => trackIdentityKey(boundTrack));
@@ -284,6 +283,7 @@ export function LyricDiagnosticsPage() {
   const hasTrackSwitchedWhileEditing = Boolean(
     isDirty && liveTrack && liveTrackKey && liveTrackKey !== syncedTrackKey
   );
+  const canResetQuery = isCustomDraft && !hasTrackSwitchedWhileEditing;
 
   const handleFieldChange = (field: keyof SearchQueryDraft, value: string) => {
     setDraft((prev) => ({ ...prev, [field]: value }));
@@ -480,9 +480,7 @@ export function LyricDiagnosticsPage() {
   };
 
   const searchingTitle = diagString(
-    lyricDiagnostics.queryTrack?.title ??
-      report?.effectiveTrack?.title ??
-      boundTrack?.title,
+    lyricDiagnostics.queryTrack?.title ?? liveTrack?.title ?? lyricDiagnostics.track?.title,
     t("UI_CurrentTrack")
   );
 
@@ -507,8 +505,9 @@ export function LyricDiagnosticsPage() {
     statusMessage = diagString(apply.message, t("UI_FailedToApplyCurrentLyrics"));
   }
 
-  const isBusy = status === "running" || apply?.status === "running";
-  const showReport = Boolean(report && status === "success");
+  const searching = status === "running";
+  const isBusy = searching || apply?.status === "running";
+  const showReport = Boolean(report && (status === "success" || searching));
   const providers = Array.isArray(report?.providers) ? report.providers : [];
   const capturedAt = showReport ? formatDiagTimestamp(report?.capturedAtUtc) : "";
   const { admit: reportAdmitThreshold, preferred: reportPreferredThreshold } = normalizeThresholdPair(
@@ -517,13 +516,13 @@ export function LyricDiagnosticsPage() {
     "admit"
   );
   const thresholdChangedSinceReport =
-    showReport &&
+    status === "success" && report != null &&
     (reportAdmitThreshold !== committedAdmit || reportPreferredThreshold !== committedPreferred);
   const admitPct = scoreToPercent(admitThreshold);
   const preferredPct = scoreToPercent(preferredThreshold);
   const crossScriptCap = preferredThreshold - 1;
   const equal = admitThreshold === preferredThreshold;
-  const feedbackState = apply?.status ?? (thresholdChangedSinceReport ? "stale" : status);
+  const feedbackState = expired ? "expired" : apply?.status ?? (thresholdChangedSinceReport ? "stale" : status);
   const isDefaultThresholds =
     admitThreshold === DEFAULT_ADMIT_SCORE && preferredThreshold === DEFAULT_PREFERRED_SCORE;
 
@@ -555,20 +554,21 @@ export function LyricDiagnosticsPage() {
             <CardDescription className="mt-1">{t("UI_MatchSearchIntro")}</CardDescription>
           </div>
           <div className="match-head-tools">
-            {isCustomDraft && !hasTrackSwitchedWhileEditing && (
-              <Button
-                id="resetLyricDiagnosticsQueryButton"
-                type="button"
-                variant="ghost"
-                size="compact"
-                disabled={isBusy}
-                onClick={handleSyncToCurrentTrack}
-                className="px-2 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
-              >
-                <RotateCcw className="size-3" />
-                <span>{t("UI_LyricMatchResetToCurrentTrack")}</span>
-              </Button>
-            )}
+            <Button
+              id="resetLyricDiagnosticsQueryButton"
+              type="button"
+              variant="ghost"
+              size="compact"
+              disabled={!canResetQuery || isBusy}
+              aria-hidden={!canResetQuery}
+              aria-label={t("UI_LyricMatchResetToCurrentTrack")}
+              title={t("UI_LyricMatchResetToCurrentTrack")}
+              onClick={handleSyncToCurrentTrack}
+              className="px-2 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+            >
+              <RotateCcw className="size-3" />
+              <span>{t("UI_LyricMatchResetToCurrentTrack")}</span>
+            </Button>
             <button type="button" className="match-explain" aria-expanded={help} onClick={() => setHelp(!help)}>
               {t("UI_MatchHelp")}<ChevronRight size={13} />
             </button>
@@ -689,8 +689,10 @@ export function LyricDiagnosticsPage() {
           <div role="status" aria-live="polite" className="match-status-line" data-state={feedbackState}>
             <i aria-hidden />
             <span>
-              {feedbackState !== "stale" && statusMessage}
-              {thresholdChangedSinceReport && (
+              {expired
+                ? t(liveTrackKey ? "UI_TheCurrentTrackHasChangedSearchAgain" : "UI_NoCurrentTrackToApplyLyricsToSearchAgain")
+                : feedbackState !== "stale" && statusMessage}
+              {!expired && thresholdChangedSinceReport && (
                 <span className="block text-muted-foreground">{t("UI_LyricMatchResultsStale")}</span>
               )}
             </span>
@@ -703,20 +705,18 @@ export function LyricDiagnosticsPage() {
             className="match-find-btn"
             onClick={handleSearch}
           >
-            {status === "running" ? <Loader2 className="size-3.5 animate-spin" /> : <Search size={14} aria-hidden />}
-            <span>
-              {status === "running"
-                ? t("UI_Searching")
-                : status === "idle"
-                  ? t("UI_FindLyrics")
-                  : t("UI_SearchAgain")}
+            {searching ? <Loader2 className="size-3.5 motion-safe:animate-spin" aria-hidden /> : <Search className="size-3.5" aria-hidden />}
+            <span className="match-find-label">
+              <span aria-hidden={status !== "idle"}>{t("UI_FindLyrics")}</span>
+              <span aria-hidden={!searching}>{t("UI_Searching")}</span>
+              <span aria-hidden={searching || status === "idle"}>{t("UI_SearchAgain")}</span>
             </span>
           </Button>
         </div>
       </Card>
 
       {showReport && report && (
-        <Card>
+        <Card key={report.capturedAtUtc} inert={searching} aria-busy={searching}>
           <CardHeader divided layout="row" className="match-head">
             <div>
               <CardTitle>{t("UI_MatchingResults")}</CardTitle>
@@ -754,6 +754,7 @@ export function LyricDiagnosticsPage() {
               key={rawId(provider.providerId) + "-" + idx}
               provider={provider}
               diagnostics={lyricDiagnostics}
+              expired={expired}
               onApply={applyLyricDiagnosticCandidate}
             />
           ))}
@@ -1120,10 +1121,11 @@ function MatchDetails({ report, providers, admit }: {
 
 interface ResultActions {
   diagnostics: LyricDiagnosticsState;
+  expired: boolean;
   onApply: ReturnType<typeof useSettings>["applyLyricDiagnosticCandidate"];
 }
 
-function ProviderGroupCard({ provider, diagnostics, onApply }: ResultActions & { provider: LyricDiagnosticProvider }) {
+function ProviderGroupCard({ provider, ...actions }: ResultActions & { provider: LyricDiagnosticProvider }) {
   const candidates = Array.isArray(provider.candidates) ? provider.candidates : [];
   const [open, setOpen] = useState(candidates.length > 0);
   const id = rawId(provider.providerId);
@@ -1151,7 +1153,7 @@ function ProviderGroupCard({ provider, diagnostics, onApply }: ResultActions & {
           <div className="match-rows">
             {candidates.map((candidate, idx) => (
               <CandidateRow key={rawId(candidate.candidateId) + "-" + idx} providerId={id}
-                candidate={candidate} diagnostics={diagnostics} onApply={onApply} />
+                candidate={candidate} {...actions} />
             ))}
           </div>
         )}
@@ -1160,7 +1162,7 @@ function ProviderGroupCard({ provider, diagnostics, onApply }: ResultActions & {
   );
 }
 
-function CandidateRow({ candidate, providerId, diagnostics, onApply }: ResultActions & {
+function CandidateRow({ candidate, providerId, diagnostics, expired, onApply }: ResultActions & {
   candidate: LyricDiagnosticCandidate;
   providerId: string;
 }) {
@@ -1175,17 +1177,25 @@ function CandidateRow({ candidate, providerId, diagnostics, onApply }: ResultAct
     const key = diagnosticCandidateKey(providerId, id, mode);
     const running = apply?.status === "running" && apply.key === key;
     const done = (save ? savedKey : appliedKey) === key;
-    const label = t(save ? "UI_UseAndRemember" : "UI_UseThisTime");
+    const disabled = expired || done || diagnostics.status !== "success" || apply?.status === "running";
+    // The spinner already indicates progress. Keep the shared translation intact elsewhere.
+    const pendingLabel = t(save ? "UI_Remembering" : "UI_Applying").replace(/(?:…|\.{3})$/, "");
     return (
       <button type="button" className={cn("match-act-btn", save ? "match-act-primary" : "match-act-subtle")}
-        aria-disabled={done || apply?.status === "running"} aria-busy={running}
+        disabled={expired} aria-disabled={disabled} aria-busy={running} data-done={done}
         onClick={() => {
-          if (!done && apply?.status !== "running") onApply(providerId, id, mode);
+          if (!disabled) onApply(providerId, id, mode);
         }}
       >
-        {done && <Check size={12} aria-hidden />}
-        {running && <Loader2 size={12} className="animate-spin" aria-hidden />}
-        {running ? t(save ? "UI_Remembering" : "UI_Applying") : done ? t(save ? "UI_MatchSaved" : "UI_Applied") : label}
+        <span aria-hidden={running || done}>{t(save ? "UI_UseAndRemember" : "UI_UseThisTime")}</span>
+        <span aria-hidden={!running} className="match-act-status">
+          {running && <Loader2 size={12} className="motion-safe:animate-spin" aria-hidden />}
+          {pendingLabel}
+        </span>
+        <span aria-hidden={running || !done} className="match-act-status">
+          {done && !running && <Check size={12} aria-hidden />}
+          {t(save ? "UI_MatchSaved" : "UI_Applied")}
+        </span>
       </button>
     );
   }

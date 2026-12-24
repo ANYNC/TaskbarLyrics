@@ -166,6 +166,21 @@ public sealed class LyricDiagnosticRunner : IDisposable
         }
     }
 
+    public bool MatchesOriginalTrack(TrackInfo track)
+    {
+        lock (_stateGate)
+        {
+            return MatchesOriginalTrackLocked(track);
+        }
+    }
+
+    private bool MatchesOriginalTrackLocked(TrackInfo track) =>
+        _diagnosticTrack is not null &&
+        string.Equals(
+            LyricSyncService.BuildStableTrackIdentity(_diagnosticTrack),
+            LyricSyncService.BuildStableTrackIdentity(track),
+            StringComparison.Ordinal);
+
     public async Task<ResolvedLyrics?> ResolveCandidateAsync(
         TrackInfo track,
         string providerId,
@@ -183,13 +198,7 @@ public sealed class LyricDiagnosticRunner : IDisposable
         TrackInfo? evaluationTrack;
         lock (_stateGate)
         {
-            if (_isDisposed ||
-                !_runCompleted ||
-                _diagnosticTrack is null ||
-                !string.Equals(
-                    LyricSyncService.BuildStableTrackIdentity(_diagnosticTrack),
-                    LyricSyncService.BuildStableTrackIdentity(track),
-                    StringComparison.Ordinal))
+            if (_isDisposed || !_runCompleted || !MatchesOriginalTrackLocked(track))
             {
                 return null;
             }

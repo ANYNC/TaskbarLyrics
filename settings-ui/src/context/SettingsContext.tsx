@@ -197,7 +197,7 @@ export interface SettingsContextValue {
   clearTrackOffsets: () => void;
   // Lyric diagnostics
   lyricDiagnostics: LyricDiagnosticsState;
-  lyricDiagnosticsCurrentTrack: LyricDiagnosticTrack | null;
+  lyricDiagnosticsCurrentTrack: LyricDiagnosticTrack | null | undefined;
   runLyricDiagnostics: (customQuery?: LyricDiagnosticCustomQuery | null) => void;
   applyLyricDiagnosticCandidate: (
     providerId: string,
@@ -303,8 +303,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   );
   const [lyricDiagnostics, setLyricDiagnostics] =
     useState<LyricDiagnosticsState>(INITIAL_LYRIC_DIAGNOSTICS);
+  // Undefined until the first playback snapshot. Null means the host confirmed no track.
   const [lyricDiagnosticsCurrentTrack, setLyricDiagnosticsCurrentTrack] =
-    useState<LyricDiagnosticTrack | null>(null);
+    useState<LyricDiagnosticTrack | null>();
   const [playerSessions, setPlayerSessions] = useState<PlayerSessionsState>(
     INITIAL_PLAYER_SESSIONS
   );
@@ -577,7 +578,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   // Lyric Diagnostics actions
   const runLyricDiagnostics = useCallback((customQuery?: LyricDiagnosticCustomQuery | null) => {
     setLyricDiagnostics((prev) => {
-      if (prev.status === "running") return prev;
+      if (prev.status === "running" || prev.apply?.status === "running") return prev;
       const trimmedTitle = customQuery?.title?.trim() ?? "";
       const normalizedQuery =
         customQuery && trimmedTitle.length > 0
@@ -593,11 +594,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           : { type: "runLyricDiagnostics" }
       );
       return {
+        ...prev,
         status: "running",
-        track: prev.track,
         queryTrack: normalizedQuery,
         usedCustomQuery: Boolean(normalizedQuery),
-        report: null,
         message: "",
         apply: null,
       };
@@ -787,6 +787,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
               payload.apply && typeof payload.apply === "object"
                 ? (payload.apply as Record<string, unknown>)
                 : null;
+            // A new search disposes the previous host runner. A late apply reply cannot reactivate it.
+            if (rawApply && prev.status === "running") return prev;
             const report =
               status === "success" && payload.report && typeof payload.report === "object"
                 ? (payload.report as LyricDiagnosticReport)
@@ -839,7 +841,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
                 }
               : null;
             const confirmed = apply?.status === "success" && rawApply;
-            const sameReport = report && report === prev.report;
+            // Keep the last report read-only through both the local and host loading states.
+            const displayedReport = status === "running" ? prev.report : report;
+            const sameReport = displayedReport && displayedReport === prev.report;
             return {
               appliedKey: confirmed
                 ? diagnosticCandidateKey(rawId(confirmed.providerId), rawId(confirmed.candidateId))
@@ -851,7 +855,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
               track,
               queryTrack,
               usedCustomQuery,
-              report,
+              report: displayedReport,
               message: diagStr(
                 payload.message,
                 status === "success" && !report ? t("UI_InvalidMatchingResult") : ""
