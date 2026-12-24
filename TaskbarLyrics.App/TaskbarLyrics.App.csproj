@@ -12,7 +12,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets\AppIcon\TaskbarLyrics.ico</ApplicationIcon>
-    <Version>1.7.8</Version>
+    <Version>1.7.9</Version>
     <StartupObject>TaskbarLyrics.App.Program</StartupObject>
     <SatelliteResourceLanguages>en;zh-Hans;zh-Hant</SatelliteResourceLanguages>
     <AllowedReferenceRelatedFileExtensions Condition="'$(Configuration)' == 'Release'">none</AllowedReferenceRelatedFileExtensions>
@@ -21,7 +21,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
-    <PackageReference Include="YamlDotNet" Version="12.0.2" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup>
@@ -61,19 +61,12 @@
     <_SettingsUiInputs Include="..\settings-ui\src\**\*" Exclude="..\settings-ui\src\**\*.test.ts;..\settings-ui\src\**\*.test.tsx;..\settings-ui\src\test\**\*" />
   </ItemGroup>
 
-  <Target Name="BuildSettingsUi"
-          Inputs="@(_SettingsUiInputs)"
-          Outputs="Web\SettingsApp\index.html"
-          Condition="'$(SkipSettingsUiBuild)' != 'true' and Exists('$(MSBuildProjectDirectory)\..\settings-ui\package.json')">
-    <Exec Command="npm --prefix &quot;$(MSBuildProjectDirectory)\..\settings-ui&quot; ci"
-          Condition="!Exists('$(MSBuildProjectDirectory)\..\settings-ui\node_modules')" />
+  <Target Name="BuildSettingsUi" Inputs="@(_SettingsUiInputs)" Outputs="Web\SettingsApp\index.html" Condition="'$(SkipSettingsUiBuild)' != 'true' and Exists('$(MSBuildProjectDirectory)\..\settings-ui\package.json')">
+    <Exec Command="npm --prefix &quot;$(MSBuildProjectDirectory)\..\settings-ui&quot; ci" Condition="!Exists('$(MSBuildProjectDirectory)\..\settings-ui\node_modules')" />
     <Exec Command="npm --prefix &quot;$(MSBuildProjectDirectory)\..\settings-ui&quot; run build" />
   </Target>
 
-  <Target Name="IncludeBuiltSettingsUi"
-          BeforeTargets="AssignTargetPaths"
-          DependsOnTargets="BuildSettingsUi"
-          Condition="'$(SkipSettingsUiBuild)' != 'true' and Exists('$(MSBuildProjectDirectory)\..\settings-ui\package.json')">
+  <Target Name="IncludeBuiltSettingsUi" BeforeTargets="AssignTargetPaths" DependsOnTargets="BuildSettingsUi" Condition="'$(SkipSettingsUiBuild)' != 'true' and Exists('$(MSBuildProjectDirectory)\..\settings-ui\package.json')">
     <ItemGroup Condition="Exists('Web\SettingsApp\index.html')">
       <_BuiltSettingsAppFiles Include="Web\SettingsApp\**\*" />
       <None Remove="Web\SettingsApp\**\*" />
@@ -85,8 +78,7 @@
 
   <Target Name="ExcludeUnusedPublishArtifacts" AfterTargets="ComputeFilesToPublish">
     <ItemGroup>
-      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
-                             Condition="'%(Filename)%(Extension)' == 'TaskbarLyrics.Updater.runtimeconfig.json'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'TaskbarLyrics.Updater.runtimeconfig.json'" />
     </ItemGroup>
   </Target>
 
