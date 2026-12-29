@@ -2,6 +2,12 @@
   <img src="docs/images/promo/taskbarlyrics-dual-mode-showcase.png" alt="TaskbarLyrics — 播放控制与任务栏歌词效果展示" width="100%">
 </p>
 
+<h1 align="center">TaskbarLyrics</h1>
+
+<p align="center">
+  将同步歌词自然融入 Windows 任务栏，让音乐与工作安静相伴。
+</p>
+
 <p align="center">
   <a href="https://github.com/ANYNC/TaskbarLyrics/releases/latest"><img src="https://img.shields.io/github/v/release/ANYNC/TaskbarLyrics?style=flat&amp;label=release&amp;labelColor=202124&amp;color=58a6ff" alt="最新版本"></a>
   <a href="https://github.com/ANYNC/TaskbarLyrics/releases"><img src="https://img.shields.io/github/downloads/ANYNC/TaskbarLyrics/total?style=flat&amp;label=downloads&amp;labelColor=202124&amp;color=3fb950" alt="总下载量"></a>
@@ -10,62 +16,112 @@
 </p>
 
 <p align="center">
-  将同步歌词融入 Windows 任务栏，让音乐与工作自然相伴。
+  <strong>简体中文</strong> · <a href="README.en.md">English</a>
 </p>
+
+<p align="center">
+  <a href="#效果演示">效果演示</a> ·
+  <a href="#核心特性">核心特性</a> ·
+  <a href="#下载与上手">下载与上手</a> ·
+  <a href="#播放器支持">播放器支持</a> ·
+  <a href="#常见问题">常见问题</a> ·
+  <a href="#支持项目">赞赏鸣谢</a>
+</p>
+
+---
 
 ## 效果演示
 
 <p align="center">
-  <img src="docs/images/preview/Taskbar embedded.gif" alt="TaskbarLyrics 任务栏歌词、翻译与频谱动态效果" width="49%">
-  <img src="docs/images/preview/Floating window.gif" alt="TaskbarLyrics 悬浮窗口歌词效果" width="49%">
+  <img src="docs/images/preview/Taskbar embedded.gif" alt="任务栏嵌入模式：同步歌词、翻译与实时频谱" width="49%">
+  <img src="docs/images/preview/Floating window.gif" alt="独立悬浮窗模式：自由拖拽与外观定制" width="49%">
 </p>
 
 <p align="center">
-  演示使用内置的 Source Han Sans SC 字体，无需单独安装。
+  <sub>左：任务栏嵌入模式 · 右：独立悬浮窗模式（内置 Source Han Sans SC 字体，开箱即用）</sub>
 </p>
 
-## 播放器支持，重要！！！
+## 核心特性
 
-| 播放器 | 支持情况 | 使用提示 |
+- 🎵 **双显示模式**：支持原生**任务栏嵌入**与**独立悬浮窗**两种形态，多显示器环境下可自由指定显示屏幕与位置。
+- ✨ **歌词翻译与实时频谱**：内置双语翻译排版、顺滑滚动动效，以及随音频实时律动的轻量频谱（可按需设在纯音乐或无歌词时显示）。
+- 🔍 **在线多源 + 本地歌词**：自动检索并评分匹配在线歌词，支持手动挑选「本次使用」或「使用并记住」；同时支持本地 `.lrc` / `.qrc` / `.krc` 及音频内嵌 LRC 歌词。
+- 🎛️ **精细时间轴校准**：支持按播放器全局偏移与单曲独立偏移，轻松修正不同音源的歌词提前或延后。
+- 🎨 **即改即看的外观与引导**：内置思源黑体无需另装字体；首次启动提供兼容性指标引导，颜色、字号、封面、对齐与播放源优先级均可即时生效。
+- 📦 **开箱即用与平滑更新**：独立安装包与便携 ZIP 均内置 .NET 10 运行时，支持应用内检查并完成更新。
+
+## 下载与上手
+
+**[立即下载最新版本 →](https://github.com/ANYNC/TaskbarLyrics/releases/latest)** · [查看全部历史版本](https://github.com/ANYNC/TaskbarLyrics/releases)
+
+1. **安装或解压**：下载 `TaskbarLyrics-<版本>-Setup.exe` 按向导安装（默认优先 `D:\Program Files\TaskbarLyrics`，无 D 盘时使用 `%LOCALAPPDATA%\Programs\TaskbarLyrics`），或下载 ZIP 完整解压到任意目录。
+2. **启动运行**：从开始菜单打开，或双击目录中的 `TaskbarLyrics.exe`（程序将常驻系统托盘）。
+3. **开始播放**：打开支持的音乐播放器播放歌曲，歌词会自动同步呈现；首次打开可跟着「开始使用」引导快速确认播放器兼容状态。
+
+> [!TIP]
+> 使用便携 ZIP 时请保留目录内的 `Assets`、`Web` 等完整文件，不要单独复制或运行 `.exe`。
+
+### 常用个性化入口
+
+- **外观与位置**：`设置 → 显示与外观` 中调整字体、颜色、封面、悬浮/嵌入布局与多显示器位置。
+- **播放源优先级**：`设置 → 播放源` 中启用常用播放器，并支持拖动调整识别顺序（也可一键重看「开始使用」引导）。
+- **歌词校准**：多首歌整体偏差调「播放器偏移」，单首歌不同步在 `设置 → 单曲偏移` 微调。
+
+### 系统要求
+
+- Windows x64（运行时支持范围见 [.NET 10 Windows 支持说明](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md#windows)）
+- 安装包与 ZIP 均已自带 .NET 10 运行时，无需单独安装
+- 需要 Microsoft Edge WebView2 Runtime（Windows 11 默认自带；如设置页或歌词窗口空白，请补充安装该运行时）
+
+## 播放器支持
+
+> [!IMPORTANT]
+> 网易云音乐与 foobar2000 默认不提供完整播放进度，需要安装对应开源插件后才能正常滚动歌词（应用内每个播放器的设置项也附有配置步骤）。
+
+| 播放器 | 支持状态 | 说明 |
 | --- | --- | --- |
-| QQ 音乐 | 支持 |  |
-| 网易云音乐 | 支持 | 时间轴信息不完整，歌词无法滚动，需配置 [inflink-rs](https://github.com/apoint123/inflink-rs) 补全识别与同步；应用内提供配置说明 |
-| 酷狗音乐 | 有限支持 | 开启酷狗的「系统播放控件」。SMTC 缺少进度时，可用酷狗保存的位置估算。 |
-| Spotify | 支持 |  |
-| Apple Music | 支持 | |
-| 汽水音乐 | 支持 |  |
-| Foobar 2000 | 支持 | 需要安装 [ungive/foo_mediacontrol](https://github.com/ungive/foo_mediacontrol) 插件补全时间轴信息|
-| 其他播放器 | 视播放器而定 | 需要向 Windows 提供可用的歌曲信息和播放进度 |
+| QQ 音乐 | ✅ 开箱即用 | 原生支持歌曲识别与时间轴同步 |
+| Spotify | ✅ 开箱即用 | 原生支持歌曲识别与时间轴同步 |
+| Apple Music | ✅ 开箱即用 | 已内置在播放源列表中，启用即可 |
+| 汽水音乐 | ✅ 开箱即用 | 已内置在播放源列表中，启用即可 |
+| 网易云音乐 | 🔌 需配插件 | 需配置 [inflink-rs](https://github.com/apoint123/inflink-rs) 补全识别与时间轴同步 |
+| foobar2000 | 🔌 需配插件 | 需安装 [ungive/foo_mediacontrol](https://github.com/ungive/foo_mediacontrol) 补全时间轴信息 |
+| 酷狗音乐 | ⚠️ 有限支持 | 需开启酷狗「系统播放控件」；缺少进度时可估算；支持扩展面板显示与快捷键收藏 |
+| 其他播放器 | ⚠️ 视情况而定 | 只要向 Windows SMTC 提供有效的歌曲信息与进度即可 |
 
-酷狗扩展面板可打开主窗口，通过本地文件显示当前歌曲的收藏状态，并用全局快捷键添加喜欢。在酷狗播放源的齿轮设置中，将收藏快捷键设为与酷狗的全局收藏快捷键一致。取消喜欢请在酷狗音乐中确认。
+> 歌词与翻译的可用性取决于具体曲目与歌词源。
 
-歌词与翻译的可用性取决于具体歌曲和歌词来源。
+<details>
+<summary><strong>酷狗音乐扩展面板与收藏快捷键说明</strong></summary>
 
-## 下载与快速开始
+酷狗扩展面板可打开主窗口，通过本地文件显示当前歌曲的收藏状态，并用全局快捷键添加喜欢。在酷狗播放源的齿轮设置中，将收藏快捷键设为与酷狗全局收藏快捷键一致即可；取消喜欢请在酷狗音乐客户端内确认。
 
-### 下载运行
+</details>
 
-**[下载最新版本 →](https://github.com/ANYNC/TaskbarLyrics/releases/latest)** · [查看所有版本](https://github.com/ANYNC/TaskbarLyrics/releases)
+## 常见问题
 
-1. **安装或解压**：如果发布页提供 `TaskbarLyrics-<版本>-Setup.exe`，首次安装可以选择目录。默认是 `D:\Program Files\TaskbarLyrics`，没有 D 盘时默认使用 `%LOCALAPPDATA%\Programs\TaskbarLyrics`。也可以下载 ZIP 并完整解压。
-2. **启动**：从开始菜单打开安装版，或运行解压目录下的 `TaskbarLyrics.exe`。程序会常驻系统托盘。
-3. **播放**：打开受支持的播放器播放音乐，歌词会自动显示在任务栏。
+- **歌词没有显示？** 检查托盘菜单的「显示歌词」开关，并在 `设置 → 播放源` 确认当前播放器已启用；如果只显示不滚动，请对照上方「播放器支持」核对插件配置。
+- **匹配到了错误的歌词？** 在 `设置 → 歌词匹配` 查找候选，选择「本次使用」立即替换，或「使用并记住」永久保存映射。
+- **歌词提前或延后？** 多首歌普遍偏移请调播放器偏移，仅单首歌偏差请调单曲偏移。
 
-首次使用会自动打开“开始使用”，以歌曲信息、时间轴信息、使用准备三个指标展示兼容性；可随时跳过，并从设置左侧重新查看。各播放器的齿轮设置中也提供同一组指标，配置步骤直接展示。指标仅供兼容性参考，应用不会自动检测或安装第三方插件。
+更多排查步骤请查阅 **[常见问题与故障排查](docs/常见问题与故障排查.md)**。
 
-Apple Music、汽水音乐和 foobar2000 已内置在“播放源”卡片中，无需手动添加；foobar2000 仍需按说明配置插件。默认顺序中浏览器排在最后，仍可拖动调整。已有对应自定义播放源继续沿用原配置，不需要重新添加。
+<details>
+<summary><strong>本地歌词、实时频谱、数据目录与网络说明</strong></summary>
 
-请保留发布包中的 `Assets`、`Web` 等目录，不要只复制或单独运行 EXE。
+- **本地歌词**：在 `设置 → 播放源` 开启「优先使用本地歌词」并添加目录，支持 `.lrc`、`.qrc`、`.krc` 及含 LRC 标签的内嵌歌词（建议歌词与音频文件名一致，排查见[本地歌词说明](docs/常见问题与故障排查.md#4-本地歌词没有被识别)）。
+- **实时频谱**：可在 `设置 → 歌词` 或托盘菜单切换为关闭、仅纯音乐、纯音乐或无歌词、始终显示；无反应时请检查当前默认音频输出设备。
+- **数据与日志**：配置、歌词缓存、歌曲映射与单曲偏移保存在 `%APPDATA%\TaskbarLyrics`，日志在程序目录 `Logs` 下。清理缓存会一并清空「使用并记住」记录，但保留应用设置与单曲偏移。卸载方式见[如何彻底卸载](docs/常见问题与故障排查.md#7-如何彻底卸载)。
+- **网络访问**：在线匹配会向歌词服务发送曲名、歌手、专辑或时长；自动检查更新会访问 GitHub Releases。
 
-也可以在解压目录中打开 PowerShell，通过命令启动：
+</details>
 
-```powershell
-.\TaskbarLyrics.exe
-```
+<details>
+<summary><strong>开发、从源码运行与打包发布（面向开发者）</strong></summary>
 
 ### 从源码启动
 
-准备好 Git、.NET 10 SDK 和 Windows 11 SDK 10.0.22621，在 Windows x64 环境中打开 PowerShell，执行：
+准备 Git、.NET 10 SDK 和 Windows 11 SDK `10.0.22621`（Windows x64 环境）：
 
 ```powershell
 git clone https://github.com/ANYNC/TaskbarLyrics.git
@@ -74,101 +130,43 @@ dotnet restore
 dotnet run --project TaskbarLyrics.App
 ```
 
-已经下载源码时，在项目根目录执行最后两条命令即可。启动后，打开受支持的播放器播放音乐。
-
-### 系统要求
-
-- Windows x64，运行时支持范围见 [.NET 10 支持的 Windows 版本](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md#windows)。
-- 安装包和 ZIP 均自带 .NET 10 运行时。
-- 主版本使用 Microsoft Edge WebView2 Runtime；如果设置页或歌词窗口为空白，请安装该运行时。
-
-### 调整到你喜欢的样子
-
-- **外观与位置**：在“设置 → 显示与外观”调整字体、颜色、封面和窗口位置，主要外观设置即时生效。
-- **多显示器**：在“显示与外观 → 窗口位置 → 显示器”选择全部或指定显示器。
-- **播放源**：启用正在使用的播放器，并拖动调整识别优先级。
-- **歌词校准**：在「设置 → 单曲偏移」修正当前歌曲的提前或延后。
-
-## 常见问题
-
-**歌词没有显示？** 打开托盘菜单里的「显示歌词」开关，并确认「设置 → 播放源」中已启用当前播放器。如果歌词出现但不滚动，请检查上方播放器兼容提示。
-
-**匹配到了错误歌词？** 打开“设置 → 歌词匹配”查找候选，选择“本次使用”立即修正，或选择“使用并记住”保存结果。
-
-**歌词提前或延后？** 多首歌曲都有同样偏差时，先调整播放器偏移；只有某一首不同步时，再调整单曲偏移。
-
-更多问题请查看 **[常见问题与故障排查](docs/常见问题与故障排查.md)**。
-
-<details>
-<summary><strong>本地歌词、频谱与数据位置</strong></summary>
-
-### 本地歌词
-
-在“设置 → 播放源”开启“优先使用本地歌词”，并添加本地音乐目录。支持 `.lrc`、`.qrc`、`.krc`，以及部分音频文件中的内嵌歌词。建议歌词文件与歌曲文件使用相同或接近的文件名。
-
-内嵌歌词需要包含 LRC 时间标签，不同文件格式与标签的兼容情况见[本地歌词排查说明](docs/常见问题与故障排查.md#4-本地歌词没有被识别)。
-
-### 实时频谱
-
-在“设置 → 歌词”或托盘菜单中选择关闭、仅纯音乐时显示、纯音乐或无歌词时显示，或始终显示。频谱没有反应时，请确认音频正在播放，并检查当前音频输出设备。
-
-### 数据与卸载
-
-设置、歌词缓存、歌曲映射和单曲偏移保存在 `%APPDATA%\TaskbarLyrics`，日志保存在程序目录的 `Logs` 文件夹。
-
-清理歌词缓存会同时删除“使用并记住”的歌词匹配记录，但不会删除应用设置或单曲偏移。卸载步骤见[如何彻底卸载](docs/常见问题与故障排查.md#7-如何彻底卸载)。
-
-在线匹配会将当前歌曲的标题、歌手、专辑或时长发送给相应歌词服务；自动检查更新时会访问 GitHub Releases。
-
-</details>
-
-## 相关文档
-
-- [常见问题与故障排查](docs/常见问题与故障排查.md)：播放器兼容、本地歌词、卸载与问题反馈。
-- [功能与技术说明](docs/功能与技术说明.md)：完整功能、系统结构与实现说明。
-- [歌曲歌词匹配与录用评分标准](docs/歌曲歌词匹配与录用评分标准.md)：歌词候选的匹配与选择规则。
-- [频谱调节参数说明](docs/频谱调节参数说明.md)。
-
-<details>
-<summary><strong>构建与发布</strong></summary>
-
-完成上方的源码准备后，在项目根目录构建解决方案：
+也可直接构建解决方案：
 
 ```powershell
 dotnet build TaskbarLyrics.sln
 ```
 
-生成独立发布包前，安装包含「使用 C++ 的桌面开发」工作负载的 Visual Studio 2022 或更新版，也可以使用对应版本的 Build Tools。发布脚本用该工具链构建 Native AOT 更新器。
+### 发布打包
+
+生成独立发布包需要 Visual Studio 2022+（或对应 Build Tools）中的「使用 C++ 的桌面开发」工作负载，用于构建 Native AOT 更新器：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/publish-release.ps1
 ```
 
-安装 [Inno Setup 7](https://jrsoftware.org/inno-setup/downloads) 后，加上 `-Installer` 可在同一次构建中生成 ZIP 和安装器。脚本也接受 `-InnoSetupCompiler <ISCC.exe 的路径>`。
+安装 [Inno Setup 7](https://jrsoftware.org/inno-setup/downloads) 后，追加 `-Installer` 可同时产出便携 ZIP 与安装程序（支持通过 `-InnoSetupCompiler <ISCC.exe 路径>` 指定编译器）：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/publish-release.ps1 -Installer
 ```
 
-安装版继续使用 ZIP 做应用内更新。安装时可确认强制关闭正在运行的 TaskbarLyrics 后继续。卸载前请从托盘退出，卸载会保留用户设置、歌词偏移及缓存。
+安装版同样通过 ZIP 包完成应用内更新，安装时可按提示关闭运行中的实例；卸载前建议先从托盘退出（卸载默认保留用户设置、偏移与缓存）。
 
 </details>
 
 ## 致谢
 
-- [BetterLyrics](https://github.com/jayfunc/BetterLyrics)：歌词检索与匹配思路参考。
-- [Lyricify Lyrics Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper)：在线歌词搜索、解密与解析能力。
+- [BetterLyrics](https://github.com/jayfunc/BetterLyrics)：歌词检索与匹配思路参考
+- [Lyricify Lyrics Helper](https://github.com/WXRIW/Lyricify-Lyrics-Helper)：在线歌词搜索、解密与解析能力
 
 ## 支持项目
 
-喜欢 TaskbarLyrics，欢迎 [Star 项目](https://github.com/ANYNC/TaskbarLyrics)、[提交问题或建议](https://github.com/ANYNC/TaskbarLyrics/issues)，或赞助支持持续开发。
+喜欢 TaskbarLyrics，欢迎 [Star 项目](https://github.com/ANYNC/TaskbarLyrics)、[提交问题或建议](https://github.com/ANYNC/TaskbarLyrics/issues)，或扫码赞赏支持持续开发。
 
-<summary><strong>微信赞赏</strong></summary>
-<img src="docs/images/weixin-payment-code.png" alt="微信赞赏码" width="200">
-
-感谢你的支持！
-
+<a href="https://anync.github.io/TaskbarLyrics/sponsors/">
+  <img src="site/sponsors/banner.svg" alt="查看 TaskbarLyrics 赞赏鸣谢与微信支付宝收款码" width="100%">
+</a>
 
 ## 许可证
 
-本项目使用 [MIT License](LICENSE)。
+本项目基于 [MIT License](LICENSE) 开源。
