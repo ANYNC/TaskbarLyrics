@@ -431,7 +431,7 @@ describe("GitHub Pages sponsor credits", () => {
 
     const earlyList = groups[1].querySelector("ol.early-grid");
     expect(earlyList).not.toBeNull();
-    expect(groups[1].querySelector(".group-head h2")?.textContent).toBe("早期赞赏");
+    expect(groups[1].querySelector(".group-head h2")?.textContent).toBe("未署名赞赏");
     expect(earlyList.querySelectorAll("li")).toHaveLength(2);
     expect(earlyList.querySelector("li p")?.textContent).toBe("软件很好用！");
     const contactLink = groups[1].querySelector("a.contact-link");
@@ -439,8 +439,39 @@ describe("GitHub Pages sponsor credits", () => {
     expect(contactLink?.textContent).toBe("1873444247@qq.com");
     expect(contactLink?.hasAttribute("target")).toBe(false);
     expect(groups[1].querySelector(".group-note br")).toBeNull();
-    expect(groups[1].querySelector(".group-note")?.textContent).toContain("脱敏记录");
-    expect(groups[1].querySelector(".group-note")?.textContent).toContain("补全赞赏信息");
+    expect(groups[1].querySelector(".group-note")?.textContent).toContain("赞赏时未备注 ID，仅存有收款脱敏记录");
+    expect(groups[1].querySelector(".group-note")?.textContent).toContain("补全赞赏信息（个人 ID 或 GitHub 账号）");
+  });
+
+  it("auto-fills GitHub username and avatar only when name or avatar is not explicitly provided", () => {
+    const frag = JSDOM.fragment(renderSponsors([
+      { url: "https://github.com/octocat/", month: "2026-12" },
+      { name: "显式昵称", url: "https://github.com/ANYNC" },
+      { url: "https://github.com/torvalds", avatar: false },
+      { name: "自定义图", url: "https://github.com/octocat", avatar: "avatars/custom.webp" },
+      { name: "仓库链接", url: "https://github.com/ANYNC/TaskbarLyrics" }
+    ]));
+    const items = [...frag.querySelectorAll("li")];
+    expect(items).toHaveLength(5);
+
+    // 1. Both name and avatar inferred from GitHub profile URL
+    expect(items[0].querySelector("strong")?.textContent).toBe("octocat");
+    expect(items[0].querySelector(".avatar img")?.getAttribute("src")).toBe("https://github.com/octocat.png?size=96");
+
+    // 2. Explicit name preserved, avatar inferred
+    expect(items[1].querySelector("strong")?.textContent).toBe("显式昵称");
+    expect(items[1].querySelector(".avatar img")?.getAttribute("src")).toBe("https://github.com/ANYNC.png?size=96");
+
+    // 3. Name inferred, explicit avatar:false respected
+    expect(items[2].querySelector("strong")?.textContent).toBe("torvalds");
+    expect(items[2].querySelector(".avatar")).toBeNull();
+
+    // 4. Explicit local avatar preserved over GitHub auto avatar
+    expect(items[3].querySelector(".avatar img")?.getAttribute("src")).toBe("./avatars/custom.webp");
+
+    // 5. Repo URL does not auto-infer profile avatar
+    expect(items[4].querySelector(".avatar img")).toBeNull();
+    expect(items[4].querySelector(".avatar svg")).not.toBeNull();
   });
 
   it("copies the contact email on click and shows temporary feedback", async () => {
@@ -491,6 +522,26 @@ describe("GitHub Pages sponsor credits", () => {
     window.close();
   });
 
+  it("ignores top-level _example and $comment documentation fields", () => {
+    const html = renderSponsors({
+      $comment: "file note",
+      _example: {
+        name: "示例昵称",
+        month: "not-a-date",
+        message: "不会被渲染",
+        avatar: "avatars/does-not-exist.png",
+        url: "https://github.com/example"
+      },
+      contact: "mailto:1873444247@qq.com",
+      sponsors: [{ name: "真实朋友", month: "2026-12" }],
+      early: []
+    });
+    const frag = JSDOM.fragment(html);
+    expect([...frag.querySelectorAll("strong")].map(el => el.textContent)).toEqual(["真实朋友"]);
+    expect(html).not.toContain("示例昵称");
+    expect(html).not.toContain("不会被渲染");
+  });
+
   it("opens an HTTPS contact link in a separate tab", () => {
     const contact = "https://example.org/contact";
     const frag = JSDOM.fragment(renderSponsors({ contact, early: [{ name: "*明" }] }));
@@ -521,7 +572,9 @@ describe("GitHub Pages sponsor credits", () => {
     { name: "a", avatar: "/etc/passwd" },
     { name: "a", url: "" },
     { name: "a", url: "http://github.com/test" },
-    { name: "a", url: "javascript:alert(1)" }])("rejects invalid entries (%j)", entry => {
+    { name: "a", url: "javascript:alert(1)" },
+    { url: "https://example.com" },
+    { url: "https://github.com/ANYNC/TaskbarLyrics" }])("rejects invalid entries (%j)", entry => {
     expect(() => renderSponsors([{ name: "b" }, entry])).toThrow("第 2 项");
   });
 

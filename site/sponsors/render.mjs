@@ -22,9 +22,15 @@ function dotAvatarSvg(name) {
 }
 
 const LOCAL_AVATAR_PATTERN = /^avatars\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
+const GITHUB_USER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+const GITHUB_RESERVED = new Set([
+  "about", "apps", "collections", "explore", "features", "issues", "join",
+  "login", "marketplace", "notifications", "orgs", "pricing", "pulls",
+  "search", "settings", "sponsors", "topics", "trending"
+]);
 const LINK_ICON = `<svg class="link-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12A10 10 0 1 1 12 2"/><path d="M22 2 12 12"/><path d="M16 2h6v6"/></svg>`;
 const SPARKLES_ICON = `<svg class="group-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg>`;
-const HISTORY_ICON = `<svg class="group-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>`;
+const USER_PEN_ICON = `<svg class="group-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21a8 8 0 0 1 10.821-7.487"/><path d="M21.378 16.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/><circle cx="10" cy="8" r="5"/></svg>`;
 
 function parseSafeUrl(value, { allowMailto = false } = {}) {
   if (typeof value !== "string") return null;
@@ -42,8 +48,32 @@ function parseSafeUrl(value, { allowMailto = false } = {}) {
   return null;
 }
 
-export function resolveAvatarSource(avatar) {
-  if (avatar === undefined) return { kind: "generated" };
+export function extractGitHubUsername(url) {
+  if (typeof url !== "string") return null;
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.hostname !== "github.com" && parsed.hostname !== "www.github.com") return null;
+    if (parsed.search || parsed.hash) return null;
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    if (segments.length !== 1) return null;
+    const username = segments[0];
+    if (!GITHUB_USER_PATTERN.test(username) || GITHUB_RESERVED.has(username.toLowerCase())) {
+      return null;
+    }
+    return username;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveAvatarSource(avatar, githubUser = null) {
+  if (avatar === undefined) {
+    if (githubUser) {
+      return { kind: "remote", src: `https://github.com/${githubUser}.png?size=96` };
+    }
+    return { kind: "generated" };
+  }
   if (avatar === false) return { kind: "none" };
   if (typeof avatar !== "string") return null;
 
@@ -69,10 +99,12 @@ function renderAvatar(name, resolved) {
 
 function validateEntry(entry, label) {
   const { name, month, message = "", avatar, url } = entry ?? {};
-  const resolvedAvatar = resolveAvatarSource(avatar);
   const resolvedUrl = url === undefined ? null : parseSafeUrl(url);
+  const githubUser = resolvedUrl ? extractGitHubUsername(resolvedUrl) : null;
+  const resolvedName = name === undefined ? githubUser : (typeof name === "string" ? name.trim() : "");
+  const resolvedAvatar = resolveAvatarSource(avatar, githubUser);
   if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
-      typeof name !== "string" || !name.trim() || typeof message !== "string" ||
+      !resolvedName || typeof message !== "string" ||
       !resolvedAvatar ||
       (url !== undefined && !resolvedUrl) ||
       (month !== undefined && (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month))) ||
@@ -80,7 +112,7 @@ function validateEntry(entry, label) {
     throw new Error(`${label}无效，请检查 name、month (YYYY-MM)、message、avatar 和 url。`);
   }
   return {
-    name: name.trim(),
+    name: resolvedName,
     month,
     message: message.trim(),
     avatar: resolvedAvatar,
@@ -95,9 +127,9 @@ export function normalizeSponsorData(raw) {
   if (!raw || typeof raw !== "object") {
     throw new Error("sponsors.json 应为数组或包含 sponsors / early 的对象。");
   }
-  const allowedKeys = ["sponsors", "early", "contact"];
+  const allowedKeys = ["sponsors", "early", "contact", "_example", "$comment"];
   if (Object.keys(raw).some(key => !allowedKeys.includes(key))) {
-    throw new Error("sponsors.json 顶层仅支持 sponsors、early 和 contact 字段。");
+    throw new Error("sponsors.json 顶层仅支持 sponsors、early、contact 及注释字段（_example / $comment）。");
   }
   const { sponsors = [], early = [], contact = "" } = raw;
   if (!Array.isArray(sponsors) || !Array.isArray(early)) {
@@ -144,13 +176,13 @@ function renderGroupHead(title, count, icon) {
 
 function renderContactHint(contact) {
   if (!contact) {
-    return `<p class="group-note">早期未注明留 ID，仅存有收款脱敏记录；如果其中有你，欢迎联系我补全赞赏信息。</p>`;
+    return `<p class="group-note">赞赏时未备注 ID，仅存有收款脱敏记录；如果其中有你，欢迎联系我补全赞赏信息（个人 ID 或 GitHub 账号）。</p>`;
   }
   if (contact.startsWith("mailto:")) {
     const email = contact.slice("mailto:".length);
-    return `<p class="group-note">早期未注明留 ID，仅存有收款脱敏记录；如果其中有你，欢迎邮件至 <a class="contact-link contact-email" href="${escapeAttr(contact)}" title="点击复制邮箱" data-email="${escapeAttr(email)}">${escapeText(email)}</a> 补全赞赏信息。</p>`;
+    return `<p class="group-note">赞赏时未备注 ID，仅存有收款脱敏记录；如果其中有你，欢迎邮件至 <a class="contact-link contact-email" href="${escapeAttr(contact)}" title="点击复制邮箱" data-email="${escapeAttr(email)}">${escapeText(email)}</a> 补全赞赏信息（个人 ID 或 GitHub 账号）。</p>`;
   }
-  return `<p class="group-note">早期未注明留 ID，仅存有收款脱敏记录；如果其中有你，欢迎<a class="contact-link" href="${escapeAttr(contact)}" target="_blank" rel="noopener noreferrer">联系我</a>补全赞赏信息。</p>`;
+  return `<p class="group-note">赞赏时未备注 ID，仅存有收款脱敏记录；如果其中有你，欢迎<a class="contact-link" href="${escapeAttr(contact)}" target="_blank" rel="noopener noreferrer">联系我</a>补全赞赏信息（个人 ID 或 GitHub 账号）。</p>`;
 }
 
 export function renderSponsors(raw) {
@@ -170,9 +202,9 @@ export function renderSponsors(raw) {
   }
   if (early.length) {
     parts.push(`<div class="sponsor-group early-group">
-      ${renderGroupHead("早期赞赏", early.length, HISTORY_ICON)}
+      ${renderGroupHead("未署名赞赏", early.length, USER_PEN_ICON)}
       ${renderContactHint(data.contact)}
-      <ol class="early-grid" aria-label="早期赞赏">${renderItems(early, Math.min(sponsors.length, 6))}</ol>
+      <ol class="early-grid" aria-label="未署名赞赏">${renderItems(early, Math.min(sponsors.length, 6))}</ol>
     </div>`);
   }
 

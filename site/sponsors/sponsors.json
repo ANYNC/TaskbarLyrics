@@ -1,12 +1,26 @@
 {
+  "_example": {
+    "_说明": "全属性参考样例，构建时自动忽略；name 与标准 GitHub 主页 url 至少填一项，其余均可省略",
+    "name": "示例昵称（省略且 url 为标准 GitHub 主页时自动补全为 GitHub ID）",
+    "month": "2026-12（可选，格式 YYYY-MM）",
+    "message": "可选留言内容",
+    "avatar": "avatars/wechat/demo.png | https://... | false（省略且有 GitHub 主页时自动加载其头像，否则生成点阵头像）",
+    "url": "https://github.com/your-id（可选，仅支持 https://）"
+  },
   "contact": "mailto:1873444247@qq.com",
-  "sponsors": [],
-  "early": [
+  "sponsors": [
     {
-      "name": "*",
       "month": "2026-07",
-      "avatar": "avatars/wechat/1.jpg"
+      "url": "https://github.com/XiHua0522"
     },
+    {
+      "name": "茶树攸",
+      "month": "2026-10",
+      "avatar": "avatars/wechat/7.jpg",
+      "message": "太感谢老师了，真的很喜欢这个任务栏歌词！！"
+    }
+  ],
+  "early": [
     {
       "name": "M*z",
       "month": "2026-08",
@@ -32,12 +46,6 @@
       "name": "o*1",
       "month": "2026-10",
       "avatar": "avatars/wechat/6.jpg"
-    },
-    {
-      "name": "茶树攸",
-      "month": "2026-10",
-      "avatar": "avatars/wechat/7.jpg",
-      "message": "太感谢老师了，真的很喜欢这个任务栏歌词！！"
     },
     {
       "name": "*猫",
