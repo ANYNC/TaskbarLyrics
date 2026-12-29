@@ -737,6 +737,9 @@ public partial class App : System.Windows.Application, IDisposable
         _lyricsWindowHost?.RetrySpectrumCapture();
     }
 
+    internal void ReportQueueAction(string message) =>
+        _trayService?.ShowNotification(Text.T("UI_QueueTitle"), message);
+
     private void ExitApplication()
     {
         TaskObserver.Observe(ExitApplicationAsync(), "application shutdown");

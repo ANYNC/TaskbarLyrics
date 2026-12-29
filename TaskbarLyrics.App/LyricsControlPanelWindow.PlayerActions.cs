@@ -32,6 +32,7 @@ public partial class LyricsControlPanelWindow
         {
             PlayerExtensions.Visibility = visibility;
             Width = Surface.Width + (state.IsVisible ? PlayerExtensions.Width + PlayerExtensions.Margin.Left : 0);
+            UpdateQueueVisibility();
             if (CanInteract) UpdateOpenPlacement();
         }
 
