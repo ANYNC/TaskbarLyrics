@@ -1051,9 +1051,11 @@ describe("settings WebView bridge", () => {
 
     document.querySelector('[data-player-settings="browser"]').click();
     const drawerBody = document.querySelector("#playerDrawerBody");
+    const neteaseLyricNotice = document.querySelector("#neteaseLyricSourceNotice");
     expect([...drawerBody.children].filter(element => element.classList.contains("player-setting-section")).map(element => element.id))
       .toEqual(["playerCompatibilitySection", "playerDiscoverySection", "playerRecognitionSection", "playerExtensionsSection", "playerCardInfoSection", "playerAdvancedSettings", "playerSkipLyricSearchSection", "playerTrustSection"]);
     expect(document.querySelector("#playerSkipLyricSearchSection").hidden).toBe(true);
+    expect(neteaseLyricNotice.hidden).toBe(true);
     const extensions = document.querySelector("#playerExtensionsSection");
     expect(extensions.hidden).toBe(true);
     expect(document.querySelector("#playerAdvancedSettings").parentElement).toBe(drawerBody);
@@ -1076,6 +1078,8 @@ describe("settings WebView bridge", () => {
 
     document.querySelector('[data-player-settings="netease"]').click();
     expect(extensions.hidden).toBe(false);
+    expect(neteaseLyricNotice.hidden).toBe(false);
+    expect(neteaseLyricNotice.textContent).toContain("网易云音乐官方歌词源的逐字歌词数据缺失较多");
     expect(extensions.querySelector('[data-setting="useNeteaseMemoryPlayback"]')).toBeNull();
     const openPlayer = extensions.querySelector('[data-setting="neteaseOpenPlayerEnabled"]');
     const playback = extensions.querySelector('[data-setting="neteasePlaybackOrderEnabled"]');
