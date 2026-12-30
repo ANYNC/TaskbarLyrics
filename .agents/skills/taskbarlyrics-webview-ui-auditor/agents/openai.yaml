@@ -1,0 +1,4 @@
+interface:
+  display_name: "TaskbarLyrics WebView UI Auditor"
+  short_description: "评估界面设计、交互与可访问性，追踪 WebView2 宿主行为"
+  default_prompt: "使用 $taskbarlyrics-webview-ui-auditor 评估这个界面，说明值得保留的设计、实际问题和可选改进。"
