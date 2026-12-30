@@ -39,8 +39,8 @@ internal sealed class QqMusicPlaylistIndex(string databasePath, TimeProvider? ti
                     _clock.GetElapsedTime(prior.VerifiedAt) < (maximumVerificationAge ?? RefreshInterval) ? prior : null;
                 if (reusable?.Lookup(track, verifiedNativeId) is { } hit) return hit;
 
-                var result = PlayerPlaylistSnapshot.Read<(FavoriteIds Favorites, QqMusicFavoriteObservation? Observation)>(
-                    databasePath, QqMusicPlaylistDatabase.TryDecode, connection =>
+                var result = ReadLocalIndex<(FavoriteIds Favorites, QqMusicFavoriteObservation? Observation)>(
+                    connection =>
                     {
                         var favorites = reusable?.Favorites ?? ReadFavoriteIds(connection, cancellationToken);
                         return favorites is null ? null : (favorites, favorites.LookupNative(verifiedNativeId) ??
@@ -58,6 +58,16 @@ internal sealed class QqMusicPlaylistIndex(string databasePath, TimeProvider? ti
                 return ForgetPlaylist();
             }
         }
+    }
+
+    private T? ReadLocalIndex<T>(Func<SqliteConnection, T?> query, CancellationToken token) where T : struct =>
+        PlayerPlaylistSnapshot.Read(databasePath, QqMusicPlaylistDatabase.TryDecode, query, token);
+
+    internal PlaybackQueue? ReadQueue(CancellationToken token)
+    {
+        if (ReadCommittedStamp() is not { } stamp) return null;
+        var queue = ReadLocalIndex<PlaybackQueue>(db => PlaybackQueueReader.FromQq(db, token), token);
+        return ReadCommittedStamp() == stamp ? queue : null;
     }
 
     private QqMusicFavoriteObservation? ForgetPlaylist()

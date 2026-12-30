@@ -7,11 +7,252 @@
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="PlaybackControlStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+            <Style x:Key="PanelActionButton" TargetType="Button" BasedOn="{StaticResource ExtensionRailButton}">
+                <Setter Property="Width" Value="34"/>
+                <Setter Property="Height" Value="34"/>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource PanelActionHover}"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="QueueAction" TargetType="Button" BasedOn="{StaticResource PanelActionButton}">
+                <Setter Property="Width" Value="30"/>
+                <Setter Property="Height" Value="30"/>
+                <Setter Property="ToolTipService.InitialShowDelay" Value="350"/>
+            </Style>
+            <local:QueueCurrentRowConverter x:Key="QueueCurrentRow"/>
+            <Style x:Key="QueueRow" TargetType="ListBoxItem">
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="AutomationProperties.HelpText" Value="{local:Translate Text='UI_QueuePlayHint'}"/>
+                <Setter Property="HorizontalAlignment" Value="Left"/>
+                <Setter Property="Width" Value="382"/>
+                <Setter Property="Height" Value="34"/>
+                <Setter Property="ClipToBounds" Value="True"/>
+                <EventSetter Event="PreviewMouseDown" Handler="OnQueueMouseDown"/>
+                <EventSetter Event="PreviewMouseRightButtonUp" Handler="OnQueueRightClick"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="SongSurface" Background="Transparent" CornerRadius="7" Margin="0,1,2,1" Padding="4,0,8,0">
+                                <Grid ClipToBounds="True">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="38"/>
+                                        <ColumnDefinition Width="172"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="44"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="Number" Text="{Binding Number}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               FontSize="11" Foreground="{DynamicResource PanelSubtle}" Typography.NumeralAlignment="Tabular"/>
+                                    <Path x:Name="NowPlaying" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
+                                          Data="M1,6 V11 M5,2 V14 M9,4 V12 M13,7 V10" StrokeThickness="2" StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round" Stroke="{DynamicResource TranslationAccent}"/>
+                                    <Button x:Name="SongPlay" Visibility="Collapsed" HorizontalAlignment="Center" Focusable="False"
+                                            Style="{StaticResource QueueAction}" Click="OnQueuePlay" ToolTip="{local:Translate Text='UI_QueuePlayHint'}"
+                                            AutomationProperties.Name="{local:Translate Text='UI_Play'}">
+                                     <Path Fill="{DynamicResource TranslationAccent}" Data="M2,1 Q2,0 3,0.6 L13,6.5 Q14,7 13,7.6 L3,13.5 Q2,14 2,13 Z"/>
+                                    </Button>
+                                    <TextBlock x:Name="SongName" Grid.Column="1" VerticalAlignment="Center" Margin="4,0,12,0"
+                                               Text="{Binding Title}" ToolTip="{Binding Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="13" Foreground="{DynamicResource PanelForeground}"/>
+                                    <TextBlock x:Name="Artist" Grid.Column="2" Text="{Binding Artist}" ToolTip="{Binding Artist}" VerticalAlignment="Center" Margin="0,0,6,0"
+                                               TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource PanelSubtle}"/>
+                                    <TextBlock x:Name="SongLength" Grid.Column="3" Text="{Binding Time}" VerticalAlignment="Center"
+                                               HorizontalAlignment="Right" FontSize="11" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource PanelSubtle}"/>
+                                    <Button x:Name="SongMore" Grid.Column="3" Visibility="Collapsed" HorizontalAlignment="Right" Focusable="False"
+                                            Style="{StaticResource QueueAction}" Click="OnQueueMore" ToolTip="{local:Translate Text='UI_QueueActions'}"
+                                            AutomationProperties.Name="{local:Translate Text='UI_QueueActions'}">
+                                     <Path Fill="{DynamicResource PanelForeground}" Data="M0,2 A1.5,1.5 0 1 0 3,2 A1.5,1.5 0 1 0 0,2 M6,2 A1.5,1.5 0 1 0 9,2 A1.5,1.5 0 1 0 6,2 M12,2 A1.5,1.5 0 1 0 15,2 A1.5,1.5 0 1 0 12,2"/>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="SongSurface" Property="Background" Value="{DynamicResource PanelActionHover}"/>
+                                    <Setter TargetName="SongLength" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="SongMore" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="SongSurface" Property="Background" Value="{DynamicResource PanelActionHover}"/>
+                                </Trigger>
+                                <DataTrigger Value="True">
+                                    <DataTrigger.Binding>
+                                        <MultiBinding Converter="{StaticResource QueueCurrentRow}">
+                                            <Binding Path="Number"/>
+                                            <Binding Path="Tag" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+                                        </MultiBinding>
+                                    </DataTrigger.Binding>
+                                    <Setter TargetName="SongSurface" Property="Background" Value="{DynamicResource QueueHighlight}"/>
+                                    <Setter TargetName="Number" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="NowPlaying" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="SongName" Property="Foreground" Value="{DynamicResource TranslationAccent}"/>
+                                    <Setter TargetName="SongName" Property="FontWeight" Value="SemiBold"/>
+                                    <Setter TargetName="Artist" Property="Foreground" Value="{DynamicResource TranslationAccent}"/>
+                                    <Setter TargetName="SongLength" Property="Foreground" Value="{DynamicResource TranslationAccent}"/>
+                                </DataTrigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Number" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="NowPlaying" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="SongPlay" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <ControlTemplate x:Key="QueuePopup" TargetType="ContextMenu">
+                <Border Padding="{TemplateBinding Padding}" BorderThickness="{TemplateBinding BorderThickness}"
+                        Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        CornerRadius="9" SnapsToDevicePixels="True">
+                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                </Border>
+            </ControlTemplate>
+            <Style x:Key="QueueMenuItem" TargetType="MenuItem">
+                <Setter Property="Height" Value="35"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="MenuItem">
+                            <Border x:Name="Item" Padding="10,0" Background="Transparent" CornerRadius="6">
+                                <Grid VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <ContentPresenter ContentSource="Icon" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                    <ContentPresenter ContentSource="Header" Grid.Column="1" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource PanelActionHover}"/></Trigger>
+                                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Item" Property="Opacity" Value="0.50"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
- <Grid x:Name="VisualRoot" Opacity="0">
-  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-  <Border x:Name="Surface" Width="360" CornerRadius="12" Padding="12" Background="#01000000">
+ <!-- WPF measures Auto columns with infinite width. The queue spans both cards,
+      so its text must never be allowed to resize their native glass surfaces. -->
+ <Grid x:Name="VisualRoot" Opacity="0" ClipToBounds="True">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="124"/></Grid.RowDefinitions>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="360"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+  <Border x:Name="QueueCard" Grid.ColumnSpan="2" Width="408" ClipToBounds="True" CornerRadius="12" Margin="0,0,0,8" Background="#01000000"
+          Padding="8,0" Height="242" Visibility="Collapsed">
+   <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <Grid>
+     <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+     </Grid.ColumnDefinitions>
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+      <Viewbox Width="17" Height="17" Margin="0,0,8,0">
+       <Canvas Width="24" Height="24">
+        <Path Data="M3,5 H13 M3,11 H11 M3,17 H8 M17,16.5 V4 L21,6.5 M17,17 A3,3 0 1 1 11,17 A3,3 0 1 1 17,17"
+              Stroke="{DynamicResource PanelForeground}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+       </Canvas>
+      </Viewbox>
+      <TextBlock Text="{local:Translate Text='UI_QueueTitle'}" ToolTip="{local:Translate Text='UI_QueuePlayHint'}"
+                 Foreground="{DynamicResource PanelForeground}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+      <TextBlock x:Name="QueueCount" Foreground="{DynamicResource PanelSubtle}" Margin="8,1,0,0" FontSize="12" VerticalAlignment="Center"/>
+      <TextBlock x:Name="QueueEditStatus" Foreground="{DynamicResource TranslationAccent}" Margin="8,1,0,0"
+                 MaxWidth="112" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                 Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+     </StackPanel>
+     <TextBlock x:Name="QueuePlayStatus" Grid.Column="1" FontSize="12" Foreground="{DynamicResource TranslationAccent}"
+                Visibility="Collapsed" Margin="12,0,4,0"
+                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsHitTestVisible="False"/>
+     <Border x:Name="SearchBox" Grid.Column="1" Background="{DynamicResource PanelActionHover}" CornerRadius="7" Height="28" Margin="12,0,5,0" Visibility="Collapsed">
+      <Grid Margin="8,0">
+       <TextBlock x:Name="SearchHint" Foreground="{DynamicResource PanelSubtle}" Text="{local:Translate Text='UI_QueueFilter'}"
+                  IsHitTestVisible="False" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"/>
+       <TextBox x:Name="QueueFilter" FontSize="12" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource PanelForeground}"
+                AutomationProperties.Name="{local:Translate Text='UI_QueueFilter'}" CaretBrush="{DynamicResource PanelForeground}" TextChanged="OnFilterTextChanged"
+                VerticalContentAlignment="Center" MaxLength="128"/>
+      </Grid>
+     </Border>
+     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+      <Button x:Name="SearchQueue" Style="{StaticResource QueueAction}" Click="OnSearchQueue"
+              ToolTip="{local:Translate Text='UI_QueueFilter'}" AutomationProperties.Name="{local:Translate Text='UI_QueueFilter'}">
+       <Path x:Name="SearchGlyph" Stroke="{DynamicResource PanelForeground}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+             Data="M12,6.5 A5.5,5.5 0 1 1 1,6.5 A5.5,5.5 0 1 1 12,6.5 M10.5,10.5 L15,15"/>
+      </Button>
+      <Button x:Name="LocateQueue" Style="{StaticResource QueueAction}" Click="OnLocateQueue"
+              ToolTip="{local:Translate Text='UI_QueueLocate'}" AutomationProperties.Name="{local:Translate Text='UI_QueueLocate'}">
+       <Path Data="M14.5,8 A6.5,6.5 0 1 1 1.5,8 A6.5,6.5 0 1 1 14.5,8 M10,8 A2,2 0 1 1 6,8 A2,2 0 1 1 10,8 M8,0 V2 M8,14 V16 M0,8 H2 M14,8 H16"
+             Stroke="{DynamicResource PanelForeground}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+      </Button>
+      <Button x:Name="ExpandQueue" Style="{StaticResource QueueAction}" Click="OnExpandQueue">
+       <Path x:Name="FoldGlyph" Data="M2,4 L8,10 L14,4" Stroke="{DynamicResource PanelForeground}" StrokeThickness="1.7"
+             StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+      </Button>
+     </StackPanel>
+    </Grid>
+    <Grid Grid.Row="1" Margin="0,0,0,8" x:Name="QueueBody" ClipToBounds="True">
+     <Grid.RowDefinitions><RowDefinition Height="24"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <!-- Same insets as SongSurface plus a reserved 10 DIP scrollbar gutter. -->
+     <Grid x:Name="QueueHeadings" Grid.Row="0" Margin="4,0,20,0" ClipToBounds="True"
+           TextElement.FontSize="11" TextElement.Foreground="{DynamicResource PanelSubtle}">
+      <Grid.ColumnDefinitions>
+       <ColumnDefinition Width="38"/><ColumnDefinition Width="172"/><ColumnDefinition Width="*"/><ColumnDefinition Width="44"/>
+      </Grid.ColumnDefinitions>
+      <TextBlock x:Name="QueueNumberHeading" Text="{local:Translate Text='UI_QueueNumber'}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <TextBlock x:Name="QueueSongHeading" Grid.Column="1" Text="{local:Translate Text='UI_Track'}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+      <TextBlock x:Name="QueueArtistHeading" Grid.Column="2" Text="{local:Translate Text='UI_Artist'}" VerticalAlignment="Center"/>
+      <TextBlock x:Name="QueueTimeHeading" Grid.Column="3" Text="{local:Translate Text='UI_QueueTime'}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+     </Grid>
+     <ListBox x:Name="QueueList" Grid.Row="1" Width="392" ClipToBounds="True" Background="Transparent" BorderThickness="0" Focusable="True" FocusVisualStyle="{x:Null}"
+              ItemContainerStyle="{StaticResource QueueRow}" VirtualizingPanel.IsVirtualizing="True"
+              VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item"
+              ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+              ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{local:Translate Text='UI_QueueTitle'}">
+      <ListBox.Resources>
+       <Style x:Key="QueueScroll" TargetType="ScrollBar">
+        <Setter Property="Width" Value="10"/>
+        <Setter Property="Template">
+         <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+           <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True" Focusable="False"
+                  Minimum="0" Maximum="{TemplateBinding Maximum}" ViewportSize="NaN">
+            <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False" Opacity="0"/></Track.DecreaseRepeatButton>
+            <Track.Thumb>
+             <Thumb Height="26">
+              <Thumb.Template><ControlTemplate TargetType="Thumb">
+               <Border Background="{DynamicResource PanelSubtle}" Opacity="0.62" CornerRadius="3" Margin="2,0"/>
+              </ControlTemplate></Thumb.Template>
+             </Thumb>
+            </Track.Thumb>
+            <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False" Opacity="0"/></Track.IncreaseRepeatButton>
+           </Track>
+          </ControlTemplate>
+         </Setter.Value>
+        </Setter>
+       </Style>
+      </ListBox.Resources>
+      <ListBox.Template>
+       <ControlTemplate TargetType="ListBox">
+        <ScrollViewer x:Name="RowsScroll" ClipToBounds="True" CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      Focusable="False" Background="Transparent" Padding="0">
+         <ScrollViewer.Template>
+          <ControlTemplate TargetType="ScrollViewer">
+           <Grid Background="Transparent" ClipToBounds="True">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="382"/><ColumnDefinition Width="10"/></Grid.ColumnDefinitions>
+            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" CanContentScroll="True" Content="{TemplateBinding Content}"
+                                    ContentTemplate="{TemplateBinding ContentTemplate}" ClipToBounds="True"/>
+            <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" MinWidth="0" Width="10" MaxWidth="10" Orientation="Vertical" Focusable="False"
+                       Style="{DynamicResource QueueScroll}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"
+                       Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
+                       Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"/>
+           </Grid>
+          </ControlTemplate>
+         </ScrollViewer.Template>
+         <ItemsPresenter/>
+        </ScrollViewer>
+       </ControlTemplate>
+      </ListBox.Template>
+     </ListBox>
+     <TextBlock x:Name="QueueMessage" Grid.Row="1" FontSize="13" TextAlignment="Center" VerticalAlignment="Center"
+                Foreground="{DynamicResource PanelSubtle}" IsHitTestVisible="False"/>
+    </Grid>
+   </Grid>
+  </Border>
+  <Border x:Name="Surface" Grid.Row="1" Width="360" ClipToBounds="True" CornerRadius="12" Padding="12" Background="#01000000">
    <Grid>
     <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="8"/><RowDefinition Height="28"/></Grid.RowDefinitions>
     <Grid>
@@ -66,7 +307,7 @@
     </Grid>
    </Grid>
   </Border>
-  <Border x:Name="PlayerExtensions" Grid.Column="1" Width="40" Margin="8,0,0,0" Padding="0,6" CornerRadius="12"
+  <Border x:Name="PlayerExtensions" Grid.Row="1" Grid.Column="1" Width="40" Margin="8,0,0,0" Padding="0,6" CornerRadius="12"
           Background="#01000000" Visibility="Collapsed">
    <Grid>
     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
