@@ -13,6 +13,7 @@ import {
   resolveSourceProfile,
   type PlayerCompatibilityProfile,
 } from "@/lib/playerCompatibility";
+import { PluginEntry } from "@/components/NeteasePlugins";
 import { buildSourceCatalog } from "@/lib/sourceCatalog";
 import "./GettingStartedPage.css";
 
@@ -178,8 +179,9 @@ export function GettingStartedPage() {
           <div className="guide-actions">
             {paused && <p>{formatText("UI_GuideSourceHint", selected.name)}</p>}
             <div>
+              {selected.id === "netease" && <PluginEntry guide />}
               {setupLink && (
-                <Button onClick={() => postHostMessage({ type: "openExternalLink", value: setupLink })}>
+                <Button variant={selected.id === "netease" ? "ghost" : "default"} onClick={() => postHostMessage({ type: "openExternalLink", value: setupLink })}>
                   {t("UI_ViewSetupGuide")}<ExternalLink aria-hidden />
                 </Button>
               )}

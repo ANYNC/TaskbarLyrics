@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/AppShell";
+import { NeteasePlugins } from "@/components/NeteasePlugins";
 import { SettingsDialogs } from "@/components/SettingsDialogs";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { SettingsProvider, useSettings } from "@/context/SettingsContext";
@@ -47,6 +48,7 @@ export function App() {
           <ActivePageRouter />
         </AppShell>
         <SettingsDialogs />
+        <NeteasePlugins />
       </SettingsProvider>
     </TooltipProvider>
   );

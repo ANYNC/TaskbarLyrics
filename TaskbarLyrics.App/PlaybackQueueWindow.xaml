@@ -410,8 +410,13 @@
             </StackPanel>
             <Border Grid.Row="2" x:Name="Feedback" CornerRadius="7" Background="{DynamicResource MenuSurface}"
                     BorderBrush="{DynamicResource MenuBorder}" BorderThickness="1" Visibility="Collapsed"
-                    Padding="10,6" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsHitTestVisible="False">
-                <TextBlock x:Name="Message" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    Padding="10,6" HorizontalAlignment="Center" VerticalAlignment="Bottom">
+                <StackPanel>
+                    <TextBlock x:Name="Message" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="ManagePlugins" Visibility="Collapsed" HorizontalAlignment="Center" Margin="0,4,0,0">
+                        <Hyperlink Click="OpenPlugins" Foreground="{DynamicResource PanelForeground}"><Run Text="{local:Translate Text='UI_PluginManage'}"/></Hyperlink>
+                    </TextBlock>
+                </StackPanel>
             </Border>
         </Grid>
     </Border>

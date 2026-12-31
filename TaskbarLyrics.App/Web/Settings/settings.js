@@ -256,6 +256,7 @@
       $("[data-getting-started-action-label]").textContent = profile.level === "setup" ? window.taskbarLyricsI18n.t("UI_ViewSetupGuide") : needsPlayer ? window.taskbarLyricsI18n.t("UI_AddPlayer") : window.taskbarLyricsI18n.t("UI_ShowLyrics");
       $("[data-getting-started-external]").hidden = profile.level !== "setup";
       $("#gettingStartedAddNote").hidden = !needsPlayer;
+      $("#checkPlugins").hidden = gettingStartedPlayer !== "netease";
     }
 
     function syncGettingStartedTabStops() {
@@ -1304,6 +1305,7 @@
     function renderPlayerSettings() {
       const adding = playerDrawerMode === "add";
       const source = sourceCatalog.find(item => item.id === activePlayerSourceId);
+      $("#pluginSettings").hidden = adding || source?.id !== "netease";
       $("#playerCompatibilitySection").hidden = adding || !source;
       if (adding || !source) $("#playerCompatibilitySection").replaceChildren();
       $("#playerDiscoverySection").hidden = !adding;
@@ -1408,6 +1410,51 @@
       renderLyricProviders(source.adapter);
       markSaved();
     }
+
+    function checkPlugins() {
+      $("#pluginInstall").hidden = true;
+      $("#pluginWarning").hidden = true;
+      $("#pluginStatus").textContent = window.taskbarLyricsI18n.t("UI_PluginChecking");
+      bridge.post({ type: "checkNeteasePlugins" });
+    }
+
+    function openPlugins() {
+      if ($("#pluginDialog").open) return;
+      $("#pluginDialog").showModal();
+      checkPlugins();
+    }
+
+    function renderPlugins(report) {
+      if (typeof report?.stage !== "string" || typeof report.busy !== "boolean") return;
+      const t = key => window.taskbarLyricsI18n.t(key);
+      const env = report.environment;
+      const installing = report.busy && report.stage !== "checking";
+      $("#pluginStatus").textContent = t(report.messageKey || "UI_PluginFailed");
+      $("#pluginUnverified").hidden = !env?.unverified;
+      $("#pluginComponents").replaceChildren();
+      if (env) {
+        for (const [name, value] of [[t("UI_NetEaseCloudMusic"), env.client], ["BetterNCM", env.framework],
+            ["InfLink-rs", env.infLink], [t("UI_PluginQueue"), env.queue], [t("UI_PluginOptional"), env.market]]) {
+          const row = document.createElement("p");
+          const connected = name === t("UI_PluginQueue") && env.queueOnline;
+          row.textContent = name + " · " + (connected ? t("UI_PluginOnline") + " · " : "") + (value === "unknown" ? t("UI_PluginUnknown") : value || t("UI_PluginMissing"));
+          $("#pluginComponents").append(row);
+        }
+      }
+      $("#pluginInstall").hidden = report.busy || !env?.canInstall;
+      $("#pluginWarning").hidden = $("#pluginInstall").hidden || Boolean(env.framework);
+      $("#pluginClose").hidden = installing;
+      $("#pluginCancel").hidden = !installing;
+      $("#pluginRecheck").hidden = report.busy;
+    }
+
+    $("#managePlugins").onclick = $("#checkPlugins").onclick = openPlugins;
+    $("#pluginRecheck").onclick = checkPlugins;
+    $("#pluginInstall").onclick = () => bridge.post({ type: "installNeteasePlugins" });
+    $("#pluginCancel").onclick = () => bridge.post({ type: "cancelNeteasePlugins" });
+    $("#pluginDialog").addEventListener("cancel", event => {
+      if (!$("#pluginCancel").hidden) event.preventDefault();
+    });
 
     function openPlayerSettings(sourceId) {
       const source = sourceCatalog.find(item => item.id === sourceId);
@@ -3790,6 +3837,7 @@
           } else {
             state[source.settingKey] = source.enabled;
             bridge.post({ type: "update", key: source.settingKey, value: source.enabled });
+            if (source.id === "netease" && source.enabled) openPlugins();
           }
         }
         renderSources(); renderPlayerSettings(); markSaved(); return;
@@ -4350,7 +4398,11 @@
         case "spectrumCaptureState":
           setSpectrumCaptureState(message.payload);
           break;
+        case "neteasePlugins":
+          renderPlugins(message.payload);
+          break;
         case "navigate":
+          if (message.payload?.page === "sources" && message.payload?.managePlugins === true) openPlugins();
           navigateToPage(message.payload?.page, Boolean(message.payload?.focusCurrentTrack), message.payload?.playerSourceId);
           if (message.payload?.page === "about") {
             requestedUpdateVersion = typeof message.payload.updateVersion === "string" ? message.payload.updateVersion : "";

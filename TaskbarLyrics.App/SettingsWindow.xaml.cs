@@ -53,6 +53,8 @@ public partial class SettingsWindow : Window
     private string? _localeBootstrapScriptId;
     private bool _pendingFocusCurrentTrack;
     private string? _pendingPlayerSourceId;
+    private bool _managePlugins;
+    private readonly BetterNcmSetup _pluginSetup = AppCompositionRoot.CreatePluginSetup();
     private string? _pendingUpdateVersion;
     private bool _hasPendingPreviewChanges;
     private string? _taskbarEmbeddingStatus;
@@ -154,6 +156,7 @@ public partial class SettingsWindow : Window
     private void SettingsWindow_Closed(object? sender, EventArgs e)
     {
         _isClosed = true;
+        _pluginSetup.Cancel();
         UpdateChecker.Changed -= OnUpdateChanged;
         if (UpdateService is { } updates) updates.Changed -= OnUpdateActionChanged;
 
@@ -296,6 +299,7 @@ public partial class SettingsWindow : Window
 
         Title = Text.T("UI_TaskbarLyricsSettings_27");
         // The reload resets the web page to its default tab; render the current tab on first paint and keep it.
+        _pluginSetup.Cancel();
         _isNavigationReady = false;
         _pendingPage ??= _currentPage;
         await RegisterBootstrapScriptsAsync(SettingsWebView.CoreWebView2, _pendingPage);
@@ -346,6 +350,18 @@ public partial class SettingsWindow : Window
         var message = SettingsWebMessageRouter.Parse(messageJson);
         if (message?.Type is null)
         {
+            return;
+        }
+
+        if (SettingsWebMessageRouter.IsPluginCommand(message, e.Source))
+        {
+            if (message.Type == "cancelNeteasePlugins") _pluginSetup.Cancel();
+            else await _pluginSetup.RunAsync(message.Type == "installNeteasePlugins", report =>
+            {
+                if (!_isClosed && _isNavigationReady)
+                    TaskObserver.Observe(SettingsWebView.ExecuteScriptAsync(
+                        WebViewMessageScriptFactory.Dispatch("settingsApp", "neteasePlugins", report)), "plugin setup");
+            });
             return;
         }
 
@@ -964,8 +980,10 @@ public partial class SettingsWindow : Window
         await PushPendingSpectrumDisplayModeAsync();
     }
 
-    public async Task NavigateToPageAsync(string pageId, bool focusCurrentTrack = false, string? playerSourceId = null, string? updateVersion = null)
+    public async Task NavigateToPageAsync(string pageId, bool focusCurrentTrack = false, string? playerSourceId = null, string? updateVersion = null,
+        bool managePlugins = false)
     {
+        _managePlugins = managePlugins;
         _pendingPage = pageId;
         _pendingUpdateVersion = pageId == "about" ? updateVersion : null;
         _pendingFocusCurrentTrack = focusCurrentTrack;
@@ -1243,7 +1261,9 @@ public partial class SettingsWindow : Window
         _pendingPage = null;
         _pendingFocusCurrentTrack = false;
         _pendingPlayerSourceId = null;
-        var payload = CreateNavigationPayload(page, focusCurrentTrack, playerSourceId, _pendingUpdateVersion, UpdateChecker.Current);
+        var payload = _managePlugins ? new { page, managePlugins = true } :
+            CreateNavigationPayload(page, focusCurrentTrack, playerSourceId, _pendingUpdateVersion, UpdateChecker.Current);
+        _managePlugins = false;
         _pendingUpdateVersion = null;
         await SettingsWebView.ExecuteScriptAsync(
             WebViewMessageScriptFactory.Dispatch("settingsApp", "navigate", payload));

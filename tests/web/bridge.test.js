@@ -407,6 +407,29 @@ describe("settings WebView bridge", () => {
     dom.window.close();
   });
 
+  it("routes NetEase plugin checks, installation and cancellation through the fallback dialog", async () => {
+    const { dom, sent, script } = await createSettingsDom();
+    enableDialogDomSupport(dom);
+    dom.window.eval(script);
+    const { document, settingsApp } = dom.window;
+    settingsApp.receive({ version: 1, type: "settingsState", payload: { settings: { enableNetease: true } } });
+    settingsApp.receive({ version: 1, type: "navigate", payload: { page: "sources", managePlugins: true } });
+    expect(document.querySelector("#pluginDialog").open).toBe(true);
+    expect(sent.some(m => m.type === "checkNeteasePlugins")).toBe(true);
+    expect(sent.some(m => m.type === "installNeteasePlugins")).toBe(false);
+    const environment = { client: "3.1.46", canInstall: true };
+    const report = (stage, busy) => settingsApp.receive({ version: 1, type: "neteasePlugins", payload: { stage, busy, environment, messageKey: "UI_PluginWaiting" } });
+    report("checked", false);
+    expect(document.querySelector("#pluginWarning").hidden).toBe(false);
+    document.querySelector("#pluginInstall").click();
+    expect(sent.at(-1).type).toBe("installNeteasePlugins");
+    report("waiting", true);
+    expect(document.querySelector("#pluginInstall").hidden).toBe(true);
+    document.querySelector("#pluginCancel").click();
+    expect(sent.at(-1).type).toBe("cancelNeteasePlugins");
+    dom.window.close();
+  });
+
   it("shows player-specific onboarding without changing playback settings or claiming a plugin is installed", async () => {
     const { dom, sent, script } = await createSettingsDom();
     dom.window.eval(script);
@@ -1052,8 +1075,10 @@ describe("settings WebView bridge", () => {
     document.querySelector('[data-player-settings="browser"]').click();
     const drawerBody = document.querySelector("#playerDrawerBody");
     const neteaseLyricNotice = document.querySelector("#neteaseLyricSourceNotice");
+    const pluginSettings = document.querySelector("#pluginSettings");
+    expect(pluginSettings.hidden).toBe(true);
     expect([...drawerBody.children].filter(element => element.classList.contains("player-setting-section")).map(element => element.id))
-      .toEqual(["playerCompatibilitySection", "playerDiscoverySection", "playerRecognitionSection", "playerExtensionsSection", "playerCardInfoSection", "playerAdvancedSettings", "playerSkipLyricSearchSection", "playerTrustSection"]);
+      .toEqual(["playerCompatibilitySection", "playerDiscoverySection", "playerRecognitionSection", "pluginSettings", "playerExtensionsSection", "playerCardInfoSection", "playerAdvancedSettings", "playerSkipLyricSearchSection", "playerTrustSection"]);
     expect(document.querySelector("#playerSkipLyricSearchSection").hidden).toBe(true);
     expect(neteaseLyricNotice.hidden).toBe(true);
     const extensions = document.querySelector("#playerExtensionsSection");
@@ -1079,6 +1104,7 @@ describe("settings WebView bridge", () => {
     document.querySelector('[data-player-settings="netease"]').click();
     expect(extensions.hidden).toBe(false);
     expect(neteaseLyricNotice.hidden).toBe(false);
+    expect(pluginSettings.hidden).toBe(false);
     expect(neteaseLyricNotice.textContent).toContain("网易云音乐官方歌词源的逐字歌词数据缺失较多");
     expect(extensions.querySelector('[data-setting="useNeteaseMemoryPlayback"]')).toBeNull();
     const openPlayer = extensions.querySelector('[data-setting="neteaseOpenPlayerEnabled"]');

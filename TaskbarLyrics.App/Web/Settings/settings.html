@@ -99,7 +99,7 @@
                 <section id="gettingStartedGuidance" class="getting-started-guidance" aria-live="polite" hidden></section>
                 <div class="getting-started-footer">
                   <p id="gettingStartedAddNote" class="getting-started-note" hidden>{{UI_PlayASongThenSelectAndAddThePlayer}}</p>
-                  <div class="getting-started-actions"><button class="btn" type="button" data-getting-started-done><span data-getting-started-action-label>{{UI_ViewSetupGuide}}</span><svg viewBox="0 0 24 24" aria-hidden="true" data-getting-started-external><path d="M14 3h7v7M21 3l-10 10M10 3H4a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-6"/></svg></button><button class="btn ghost" type="button" data-getting-started-later>{{UI_SkipSetup}}</button></div>
+                  <div class="getting-started-actions"><button class="btn" id="checkPlugins" type="button" hidden>{{UI_PluginCheck}}</button><button class="btn" type="button" data-getting-started-done><span data-getting-started-action-label>{{UI_ViewSetupGuide}}</span><svg viewBox="0 0 24 24" aria-hidden="true" data-getting-started-external><path d="M14 3h7v7M21 3l-10 10M10 3H4a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-6"/></svg></button><button class="btn ghost" type="button" data-getting-started-later>{{UI_SkipSetup}}</button></div>
                   <p class="getting-started-note">{{UI_ThisSelectionOnlyChangesTheGuideNotYourSource}}</p>
                 </div>
               </div>
@@ -612,6 +612,22 @@
   <dialog id="spectrumAudioConsentDialog" aria-labelledby="spectrumAudioConsentTitle" aria-describedby="spectrumAudioConsentDescription"><div class="dialog-body"><h2 id="spectrumAudioConsentTitle">{{UI_EnableSystemAudioSpectrum}}</h2><p id="spectrumAudioConsentDescription">{{UI_TaskbarLyricsNeedsSpeakerOrHeadphoneOutputToGenerateThe}}</p></div><div class="dialog-actions"><button class="btn ghost" type="button" data-dialog-cancel="spectrumAudioConsentDialog">{{UI_NotNow}}</button><button id="confirmSpectrumAudioAccess" class="btn" type="button">{{UI_EnableSpectrum}}</button></div></dialog>
   <dialog id="spectrumCaptureFailureDialog" aria-labelledby="spectrumCaptureFailureTitle" aria-describedby="spectrumCaptureFailureMessage"><div class="dialog-body"><h2 id="spectrumCaptureFailureTitle">{{UI_CannotCaptureSystemAudio}}</h2><p id="spectrumCaptureFailureMessage">{{UI_AudioCaptureIsBlockedByWindowsOrSecuritySoftware}}</p></div><div class="dialog-actions"><button id="disableSpectrumButton" class="btn ghost" type="button">{{UI_TurnOffSpectrum}}</button><button id="retrySpectrumCaptureButton" class="btn" type="button" data-retry-spectrum-capture>{{UI_Retry}}</button></div></dialog>
   <dialog id="removePlayerDialog" aria-labelledby="removePlayerDialogTitle" aria-describedby="removePlayerDialogDescription"><div class="dialog-body"><h2 id="removePlayerDialogTitle">{{UI_RemoveThisPlayer}}</h2><p id="removePlayerDialogDescription">{{UI_DeletesThisPlayerSLyricSourceOrderAndSynchronization}}</p></div><div class="dialog-actions"><button class="btn ghost" type="button" data-dialog-cancel="removePlayerDialog">{{UI_Cancel}}</button><button id="confirmRemovePlayerSource" class="btn destructive" type="button">{{UI_Remove}}</button></div></dialog>
+  <dialog id="pluginDialog" aria-labelledby="pluginTitle">
+    <div class="dialog-body">
+      <h2 id="pluginTitle">{{UI_NetEaseCloudMusic}} · {{UI_PluginManage}}</h2>
+      <p>{{UI_PluginInfo}}</p>
+      <div id="pluginComponents"></div>
+      <p id="pluginStatus" role="status"></p>
+      <p id="pluginUnverified" hidden>{{UI_PluginUnverified}}</p>
+      <p id="pluginWarning" hidden>{{UI_PluginWarning}}</p>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn ghost" id="pluginClose" type="button" data-dialog-cancel="pluginDialog">{{UI_Close}}</button>
+      <button class="btn ghost" id="pluginRecheck" type="button">{{UI_CheckAgain}}</button>
+      <button class="btn" id="pluginInstall" type="button" hidden>{{UI_PluginFill}}</button>
+      <button class="btn" id="pluginCancel" type="button" hidden>{{UI_Cancel}}</button>
+    </div>
+  </dialog>
   <dialog id="playerSettingsDialog" class="player-settings-dialog" aria-labelledby="playerSettingsTitle">
     <div class="player-drawer-header">
       <span id="playerSettingsLogo" class="source-logo" aria-hidden="true"></span>
@@ -627,6 +643,9 @@
       </section>
       <section id="playerRecognitionSection" class="player-setting-section" hidden>
         <div class="setting-row compact"><div class="setting-label"><strong>{{UI_PlayerRecognition}}</strong><small>{{UI_StopMonitoringThisPlayerWhenOffExistingOffsetSettings}}</small></div><label class="switch"><input id="playerRecognitionToggle" type="checkbox" aria-label="{{UI_EnablePlayerRecognition}}"><span class="switch-track"></span></label></div>
+      </section>
+      <section id="pluginSettings" class="player-setting-section" hidden>
+        <div class="setting-row compact"><strong>BetterNCM</strong><button class="btn" id="managePlugins" type="button">{{UI_PluginManage}}</button></div>
       </section>
       <section id="playerExtensionsSection" class="player-setting-section" aria-label="{{UI_PlayerExtensions}}" hidden>
         <div class="setting-row compact"><div class="setting-label"><strong>{{UI_PlayerExtensions}}</strong><small>{{UI_PlayerExtensionsGlobalSetting}}</small></div></div>

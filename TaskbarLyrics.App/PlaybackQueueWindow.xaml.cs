@@ -346,9 +346,15 @@ internal partial class PlaybackQueueWindow : Window
             Feedback.Visibility = Visibility.Collapsed;
             return;
         }
+        ManagePlugins.Visibility = key == "UI_QueueBridgeOffline" ? Visibility.Visible : Visibility.Collapsed;
         Message.Text = Text.T(key);
         Feedback.Visibility = Visibility.Visible;
         if (!_controller.Busy) _feedbackTimer.Start();
+    }
+
+    private void OpenPlugins(object sender, RoutedEventArgs e)
+    {
+        if (System.Windows.Application.Current is App app) app.ShowNeteasePlugins();
     }
 
     private void HideFeedback(object? sender, EventArgs e)

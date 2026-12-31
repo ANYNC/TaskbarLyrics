@@ -1118,6 +1118,52 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(within(extensions).getByText(hintKey)).toBeInTheDocument();
   });
 
+  it("checks NetEase plugins from the guide and only installs after an explicit request", async () => {
+    const sent = setupHostMock("gettingStarted");
+    const user = userEvent.setup();
+    render(<App />);
+    act(() => window.settingsApp?.receive({ version: 1, type: "settingsState", payload: { settings: { enableNetease: true } } }));
+    await user.click(screen.getByRole("button", { name: "UI_PluginCheck" }));
+    expect(sent.at(-1)).toEqual({ version: 1, type: "checkNeteasePlugins", payload: {} });
+    const environment = { client: "3.1.46", canInstall: true };
+    const report = (stage: string, busy: boolean) => act(() => window.settingsApp?.receive({
+      version: 1, type: "neteasePlugins", payload: { stage, busy, environment, messageKey: stage === "waiting" ? "UI_PluginWaiting" : "UI_PluginPartial" },
+    }));
+    report("checked", false);
+    expect(screen.getByText("UI_PluginWarning")).toBeInTheDocument();
+    expect(sent.some(m => m.type === "installNeteasePlugins")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "UI_PluginFill" }));
+    expect(sent.at(-1)).toEqual({ version: 1, type: "installNeteasePlugins", payload: {} });
+    report("waiting", true);
+    expect(screen.getByText("UI_PluginWaiting")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button"));
+    expect(sent.at(-1)?.type).toBe("cancelNeteasePlugins");
+    report("cancelled", false);
+    await user.keyboard("{Escape}");
+    act(() => window.settingsApp?.receive({version: 1, type: "navigate", payload: { page: "sources", managePlugins: true }}));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("checks on enabling NetEase and returns from plugin management to the player sheet", async () => {
+    const sent = setupHostMock("sources");
+    const user = userEvent.setup();
+    render(<App />);
+    act(() => {
+      window.settingsApp?.receive({ version: 1, type: "settingsState", payload: { settings: { enableNetease: false } } });
+      window.settingsApp?.receive({ version: 1, type: "navigate", payload: { page: "sources", playerSourceId: "netease" } });
+    });
+    const sheet = await screen.findByRole("dialog");
+    await user.click(within(sheet).getByRole("switch", { name: "UI_EnablePlayerRecognition" }));
+    expect(sent.at(-1)?.type).toBe("checkNeteasePlugins");
+    expect(await screen.findByRole("dialog", { name: /UI_PluginManage/ })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(within(sheet).getByRole("button", { name: "UI_PluginManage" }));
+    expect(await screen.findByRole("dialog", { name: /UI_PluginManage/ })).toBeInTheDocument();
+    expect(sent.some(m => m.type === "installNeteasePlugins")).toBe(false);
+  });
+
   it("opens the NetEase player card from host navigation and handles a second request", async () => {
     setupHostMock("general");
     const user = userEvent.setup();

@@ -11,6 +11,7 @@ import {
   Upload,
 } from "lucide-react";
 import { NumberStepper } from "@/components/NumberStepper";
+import { PluginEntry } from "@/components/NeteasePlugins";
 import { PlayerExtensionsCard } from "@/components/PlayerExtensionsCard";
 import { findPlayerExtensionProfile } from "@/lib/playerExtensions";
 import { Button } from "@/components/ui/button";
@@ -132,6 +133,7 @@ export function PlayerSettingsSheet({
     playerSourceActionResult,
     showToast,
     playerExtensionProfiles,
+    setPluginsOpen,
   } = useSettings();
   const extensionProfile = findPlayerExtensionProfile(playerExtensionProfiles, source);
 
@@ -383,6 +385,7 @@ export function PlayerSettingsSheet({
       updateLocalSettings((prev) => ({ ...prev, [source.settingKey!]: checked }));
       markApplying();
       postHostMessage({ type: "update", key: source.settingKey, value: checked });
+      if (checked && source.id === "netease") setPluginsOpen(true);
     }
   };
 
@@ -883,6 +886,7 @@ export function PlayerSettingsSheet({
               </section>
             </div>
 
+            {open && mode === "edit" && source?.id === "netease" && <PluginEntry />}
             {open && mode === "edit" && extensionProfile ? (
               <PlayerExtensionsCard
                 key={extensionProfile.settingsSourceId}

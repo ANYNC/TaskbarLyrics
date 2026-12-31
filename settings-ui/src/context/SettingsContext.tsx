@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import type { PluginReport } from "@/components/NeteasePlugins";
 import { postHostMessage } from "@/lib/bridge";
 import {
   cloneFallbackRules,
@@ -159,6 +160,9 @@ export interface SettingsContextValue {
   openAddPlayerToken: number;
   focusPlayerExtensionsPending: boolean;
   clearFocusPlayerExtensionsRequest: () => void;
+  pluginsOpen: boolean;
+  setPluginsOpen: (open: boolean) => void;
+  pluginReport: PluginReport | null;
   playerSettingsSourceId: string | null;
   playerExtensionProfiles: PlayerExtensionProfile[];
   clearPlayerSettingsRequest: () => void;
@@ -283,6 +287,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [focusCurrentTrackToken, setFocusCurrentTrackToken] = useState(0);
   const [openAddPlayerToken, setOpenAddPlayerToken] = useState(0);
   const [focusPlayerExtensionsPending, setFocusPlayerExtensionsPending] = useState(false);
+  const [pluginsOpen, setPluginsOpen] = useState(false);
+  const [pluginReport, setPluginReport] = useState<PluginReport | null>(null);
   const [playerSettingsSourceId, setPlayerSettingsSourceId] = useState<string | null>(null);
   const [playerExtensionProfiles, setPlayerExtensionProfiles] = useState<PlayerExtensionProfile[]>([]);
   const [windowMaximized, setWindowMaximized] = useState(false);
@@ -723,7 +729,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           setWindowMaximized(maximized);
           break;
         }
+        case "neteasePlugins":
+          if (typeof payload.stage === "string" && typeof payload.messageKey === "string" && typeof payload.busy === "boolean" &&
+              (payload.environment === null || typeof payload.environment === "object"))
+            setPluginReport(payload as PluginReport);
+          break;
         case "navigate": {
+          if (payload.page === "sources" && payload.managePlugins === true) setPluginsOpen(true);
           const page = payload.page;
           if (typeof page === "string" && VALID_PAGES.has(page as PageId)) {
             setActivePage(page as PageId, {
@@ -1009,6 +1021,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       openAddPlayerToken,
       focusPlayerExtensionsPending,
       clearFocusPlayerExtensionsRequest,
+      pluginsOpen,
+      setPluginsOpen,
+      pluginReport,
       playerSettingsSourceId,
       playerExtensionProfiles,
       clearPlayerSettingsRequest,
@@ -1066,6 +1081,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       openAddPlayerToken,
       focusPlayerExtensionsPending,
       clearFocusPlayerExtensionsRequest,
+      pluginsOpen,
+      pluginReport,
       playerSettingsSourceId,
       playerExtensionProfiles,
       clearPlayerSettingsRequest,

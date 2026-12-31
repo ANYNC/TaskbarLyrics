@@ -625,7 +625,13 @@ public partial class App : System.Windows.Application, IDisposable
         OpenSettingsWindow(pageId: null, focusCurrentTrack: false);
     }
 
-    private void OpenSettingsWindow(string? pageId, bool focusCurrentTrack, string? playerSourceId = null, string? updateVersion = null)
+    internal void ShowNeteasePlugins() => Dispatcher.BeginInvoke(() =>
+    {
+        if (!IsExiting) OpenSettingsWindow("sources", false, managePlugins: true);
+    });
+
+    private void OpenSettingsWindow(string? pageId, bool focusCurrentTrack, string? playerSourceId = null,
+        string? updateVersion = null, bool managePlugins = false)
     {
         if (_settingsWindow is { IsVisible: true })
         {
@@ -633,7 +639,7 @@ public partial class App : System.Windows.Application, IDisposable
             if (!string.IsNullOrWhiteSpace(pageId))
             {
                 TaskObserver.Observe(
-                    _settingsWindow.NavigateToPageAsync(pageId, focusCurrentTrack, playerSourceId, updateVersion),
+                    _settingsWindow.NavigateToPageAsync(pageId, focusCurrentTrack, playerSourceId, updateVersion, managePlugins),
                     "settings navigation");
             }
             return;
@@ -665,7 +671,7 @@ public partial class App : System.Windows.Application, IDisposable
         if (!string.IsNullOrWhiteSpace(pageId))
         {
             TaskObserver.Observe(
-                _settingsWindow.NavigateToPageAsync(pageId, focusCurrentTrack, playerSourceId, updateVersion),
+                _settingsWindow.NavigateToPageAsync(pageId, focusCurrentTrack, playerSourceId, updateVersion, managePlugins),
                 "settings navigation");
         }
     }
