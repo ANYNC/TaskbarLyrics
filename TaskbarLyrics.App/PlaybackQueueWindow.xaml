@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:TaskbarLyrics.App"
         Title="{local:Translate Text='UI_QueueTitle'}" WindowStyle="None" ResizeMode="NoResize"
         ShowInTaskbar="False" AllowsTransparency="True" Background="Transparent"
-        Width="360" Height="288" UseLayoutRounding="True"
+        Width="360" Height="224" UseLayoutRounding="True"
         PreviewKeyDown="OnQueueKey">
     <Window.Resources>
         <ResourceDictionary>
@@ -65,9 +65,14 @@
                 <Setter Property="ContentTemplate" Value="{StaticResource ToolbarGlyph}"/>
                 <Setter Property="Width" Value="30"/>
                 <Setter Property="Height" Value="30"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="{DynamicResource PanelSubtle}"/>
                 <Style.Triggers>
                     <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="Background" Value="{DynamicResource Hover}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource PanelForeground}"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Setter Property="Foreground" Value="{DynamicResource PanelForeground}"/>
                     </Trigger>
                 </Style.Triggers>
             </Style>

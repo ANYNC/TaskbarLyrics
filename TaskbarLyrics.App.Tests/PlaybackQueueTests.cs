@@ -275,8 +275,8 @@ public sealed partial class FloatingPanelInputTests
                 window.Surface.Background = (System.Windows.Media.Brush)window.Resources["MenuSurface"];
                 window.ShowActivated = false;
                 window.Show();
-                window.Measure(new System.Windows.Size(360, 288));
-                window.Arrange(new Rect(0, 0, 360, 288));
+                window.Measure(new System.Windows.Size(360, 224));
+                window.Arrange(new Rect(0, 0, 360, 224));
                 CompleteStartupPanel(window.Dispatcher.InvokeAsync(controller.RefreshAsync).Task.Unwrap());
                 window.UpdateLayout();
                 Assert.Equal(24, window.Songs.Items.Count);
@@ -288,6 +288,7 @@ public sealed partial class FloatingPanelInputTests
                 Assert.Equal([true, true, true], window.BuildMenu(snapshot, (QueueRow)window.Songs.Items[10]).Items.Cast<MenuItem>().Select(i => i.IsEnabled));
                 Assert.Equal(360, window.ActualWidth);
                 var scroller = Assert.IsType<ScrollViewer>(window.Songs.Template.FindName("RowsScroll", window.Songs));
+                Assert.Equal(5 * PlaybackQueueWindow.RowHeight, scroller.ViewportHeight);
                 var presenter = Assert.IsType<ScrollContentPresenter>(scroller.Template.FindName("PART_ScrollContentPresenter", scroller));
                 var scrollBar = Assert.IsType<System.Windows.Controls.Primitives.ScrollBar>(scroller.Template.FindName("PART_VerticalScrollBar", scroller));
                 Assert.Equal(8d, scrollBar.ActualWidth);
@@ -299,7 +300,7 @@ public sealed partial class FloatingPanelInputTests
                     scrollBar.BeginAnimation(UIElement.OpacityProperty, null);
                     scrollBar.Opacity = 1;
                     window.UpdateLayout();
-                    var bitmap = new RenderTargetBitmap(540, 432, 144, 144, PixelFormats.Pbgra32);
+                    var bitmap = new RenderTargetBitmap(540, 336, 144, 144, PixelFormats.Pbgra32);
                     bitmap.Render(window.Surface);
                     scrollBar.ClearValue(UIElement.OpacityProperty);
                     var encoder = new PngBitmapEncoder();
@@ -346,8 +347,8 @@ public sealed partial class FloatingPanelInputTests
             {
                 window.ShowActivated = false;
                 window.Show();
-                window.Measure(new System.Windows.Size(360, 288));
-                window.Arrange(new Rect(0, 0, 360, 288));
+                window.Measure(new System.Windows.Size(360, 224));
+                window.Arrange(new Rect(0, 0, 360, 224));
                 CompleteStartupPanel(window.Dispatcher.InvokeAsync(controller.RefreshAsync).Task.Unwrap());
                 window.UpdateLayout();
                 Assert.False(window.SuppressRowHover);
@@ -428,8 +429,11 @@ public sealed partial class FloatingPanelInputTests
         Assert.Equal(floatingCard.Top, floatingMin.Top);
         Assert.Equal(floatingCard.Bottom, floatingMin.Bottom);
 
+        // Default placement shows exactly 5 songs (224 DIP height).
+        Assert.Equal(Math.Round(PlaybackQueueWindow.DefaultHeightDip * scale), PlaybackQueueWindow.Place(taskbarCard, work, scale).Height);
+
         // Upward drag caps at available headroom above the anchored bottom; downward drag caps at MinHeightPx.
-        var startHeight = Math.Round(288 * scale);
+        var startHeight = Math.Round(PlaybackQueueWindow.DefaultHeightDip * scale);
         var maxUp = PlaybackQueueWindow.ComputeResizedHeightPx(
             startHeight, 700 * scale, -500 * scale, taskbarCard, work, scale, bottomAnchored: true, taskbarCard.Bottom);
         Assert.Equal(taskbarCard.Bottom - work.Top, maxUp);
@@ -453,8 +457,8 @@ public sealed partial class FloatingPanelInputTests
                 PlaybackQueueWindow.ResetSessionHeight();
                 window.ShowActivated = false;
                 window.Show();
-                window.Measure(new System.Windows.Size(360, 288));
-                window.Arrange(new Rect(0, 0, 360, 288));
+                window.Measure(new System.Windows.Size(360, 224));
+                window.Arrange(new Rect(0, 0, 360, 224));
                 CompleteStartupPanel(window.Dispatcher.InvokeAsync(controller.RefreshAsync).Task.Unwrap());
                 window.UpdateLayout();
 

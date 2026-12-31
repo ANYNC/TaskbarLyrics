@@ -56,21 +56,15 @@ internal static class PlayerExtensionPanelRenderer
 
     internal static void PaintPlaybackQueue(PlayerExtensionViewState state, Button button, Path icon, bool? light = null)
     {
+        _ = light;
         icon.Data = state.PlaybackQueueSupported ? ListMusicIcon : QueueOffIcon;
         ApplyStroke(icon, unsupported: !state.PlaybackQueueSupported);
         button.IsEnabled = state.CanOpenQueue;
         button.Tag = state.QueueOpen ? "accent" : null;
-        if (state.QueueOpen)
+        if (state.QueueOpen && SystemParameters.HighContrast)
         {
-            if (SystemParameters.HighContrast)
-            {
-                button.Background = SystemColors.HighlightBrush;
-                icon.Stroke = SystemColors.HighlightTextBrush;
-            }
-            else
-            {
-                button.Background = (light ?? NativeWindowTheme.IsLight) ? LightQueueOpenBackground : DarkQueueOpenBackground;
-            }
+            button.Background = SystemColors.HighlightBrush;
+            icon.Stroke = SystemColors.HighlightTextBrush;
         }
         else
         {
@@ -80,9 +74,6 @@ internal static class PlayerExtensionPanelRenderer
         AutomationProperties.SetName(button, state.PlaybackQueueSupported ? label :
             $"{label} · {Text.T("UI_CapabilityUnsupported")}");
     }
-
-    private static readonly SolidColorBrush LightQueueOpenBackground = CreateFrozenBrush(Color.FromArgb(22, 0, 0, 0));
-    private static readonly SolidColorBrush DarkQueueOpenBackground = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
 
     internal static void PaintFavorite(PlayerExtensionViewState state, FrameworkElement host, Button button, Path heart)
     {

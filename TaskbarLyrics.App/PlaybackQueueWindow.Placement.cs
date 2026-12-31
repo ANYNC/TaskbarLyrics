@@ -114,7 +114,7 @@ internal sealed partial class PlaybackQueueWindow : IDisposable
     }
 
     internal const double DefaultWidthDip = 360d;
-    internal const double DefaultHeightDip = 288d;
+    internal const double DefaultHeightDip = 224d;
     internal const double MinHeightFloorDip = 124d;
     private static double? _sessionHeightDip;
     private double? _preferredHeightDip = _sessionHeightDip;
