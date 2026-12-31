@@ -1,0 +1,4 @@
+interface:
+  display_name: "TaskbarLyrics Clean Code Guardian"
+  short_description: "审查复杂重构、数据兼容性、线程生命周期与跨模块回归风险"
+  default_prompt: "使用 $taskbarlyrics-clean-code-guardian 审查当前变更的关键契约、回归风险和验证覆盖。"

@@ -1149,6 +1149,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
     const extensions = within(sheet).getByRole("region", { name: "UI_PlayerExtensions" });
     expect(extensions).toHaveClass("shrink-0");
     const providers = within(sheet).getByRole("region", { name: "在线歌词源" });
+    expect(within(providers).getByText("UI_NeteaseLyricSourceNotice")).toBeVisible();
     expect(within(sheet).getByRole("spinbutton")).toAppearBefore(providers);
     expect(providers).toAppearBefore(extensions);
     expect(within(sheet).queryByRole("switch", { name: "UI_NeteaseMemoryPlayback" })).not.toBeInTheDocument();
@@ -1279,6 +1280,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
     expect(qqCard.querySelector("[data-player-extensions-badge]")).toBeNull();
     await user.click(within(qqCard).getAllByRole("button")[1]);
     const editSheet = screen.getByRole("dialog");
+    expect(within(editSheet).queryByText("UI_NeteaseLyricSourceNotice")).not.toBeInTheDocument();
     const offset = within(editSheet).getByRole("spinbutton") as HTMLInputElement;
     const previousOffset = offset.value;
     const beforeEdit = sent.length;

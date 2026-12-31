@@ -1314,6 +1314,7 @@
       const skipLyricSearch = state?.playerSkipLyricSearch?.[source?.adapter];
       $("#playerSkipLyricSearchSection").hidden = adding || typeof skipLyricSearch !== "boolean";
       $("#playerSkipLyricSearchToggle").checked = skipLyricSearch === true;
+      $("#neteaseLyricSourceNotice").hidden = adding || source?.id !== "netease";
       $("#playerRemoveActions").hidden = adding || !sourceCatalog.find(item => item.id === activePlayerSourceId)?.custom;
       $("#confirmAddPlayerSource").hidden = !adding;
       $("#savePlayerInfoButton").hidden = adding;

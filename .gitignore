@@ -38,6 +38,9 @@ node_modules/
 *.tsbuildinfo
 tmp/
 
+# Local CodeGraph index
+/.codegraph/
+
 # OS files
 .DS_Store
 Thumbs.db

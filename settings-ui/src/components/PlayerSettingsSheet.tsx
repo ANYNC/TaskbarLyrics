@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { keepOpenWhileEditingNumber } from "@/hooks/useNumberDraft";
 import {
+  CircleAlert,
   GripVertical,
   Loader2,
   RefreshCw,
@@ -808,6 +809,12 @@ export function PlayerSettingsSheet({
                 <p className="player-settings-hint mt-0.5 mb-[9px] text-muted-foreground">
                   {t("UI_LyricSourceOrderHint")}
                 </p>
+                {mode === "edit" && source?.id === "netease" ? (
+                  <p className="player-settings-hint mb-2 flex items-start gap-2 rounded-sm bg-warning/10 px-2.5 py-2 text-foreground">
+                    <CircleAlert aria-hidden="true" className="mt-px size-4 shrink-0 text-warning" />
+                    <span>{t("UI_NeteaseLyricSourceNotice")}</span>
+                  </p>
+                ) : null}
                 <div className="flex flex-col gap-1.5" role="group" aria-label={t("UI_OnlineLyricSourceTrustOrder")}>
                   {providerSortable.displayItems.map((item, idx) => {
                     const providerName =
