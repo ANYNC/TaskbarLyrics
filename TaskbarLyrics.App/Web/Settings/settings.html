@@ -616,10 +616,10 @@
     <div class="dialog-body">
       <h2 id="pluginTitle">{{UI_NetEaseCloudMusic}} · {{UI_PluginManage}}</h2>
       <p>{{UI_PluginInfo}}</p>
-      <div id="pluginComponents"></div>
-      <p id="pluginStatus" role="status"></p>
-      <p id="pluginUnverified" hidden>{{UI_PluginUnverified}}</p>
-      <p id="pluginWarning" hidden>{{UI_PluginWarning}}</p>
+      <p id="pluginStatus" class="plugin-status" role="status"></p>
+      <p id="pluginWarning" class="plugin-warning" hidden>{{UI_PluginWarning}}</p>
+      <div id="pluginComponents" class="plugin-components"></div>
+      <p id="pluginUnverified" class="plugin-unverified" hidden>{{UI_PluginUnverified}}</p>
     </div>
     <div class="dialog-actions">
       <button class="btn ghost" id="pluginClose" type="button" data-dialog-cancel="pluginDialog">{{UI_Close}}</button>
@@ -645,7 +645,7 @@
         <div class="setting-row compact"><div class="setting-label"><strong>{{UI_PlayerRecognition}}</strong><small>{{UI_StopMonitoringThisPlayerWhenOffExistingOffsetSettings}}</small></div><label class="switch"><input id="playerRecognitionToggle" type="checkbox" aria-label="{{UI_EnablePlayerRecognition}}"><span class="switch-track"></span></label></div>
       </section>
       <section id="pluginSettings" class="player-setting-section" hidden>
-        <div class="setting-row compact"><strong>BetterNCM</strong><button class="btn" id="managePlugins" type="button">{{UI_PluginManage}}</button></div>
+        <div class="setting-row compact"><div class="setting-label"><strong>{{UI_PluginCardTitle}}</strong><small id="pluginSummary">{{UI_PluginCheck}}</small></div><button class="btn" id="managePlugins" type="button">{{UI_PluginManage}}</button></div>
       </section>
       <section id="playerExtensionsSection" class="player-setting-section" aria-label="{{UI_PlayerExtensions}}" hidden>
         <div class="setting-row compact"><div class="setting-label"><strong>{{UI_PlayerExtensions}}</strong><small>{{UI_PlayerExtensionsGlobalSetting}}</small></div></div>

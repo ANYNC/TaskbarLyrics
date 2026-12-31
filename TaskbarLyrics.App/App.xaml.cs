@@ -18,6 +18,7 @@ public partial class App : System.Windows.Application, IDisposable
 
     private SettingsStore? _settingsStore;
     private TrayService? _trayService;
+    internal NeteasePluginGuide NeteaseGuide { get; } = new();
     private SettingsWindow? _settingsWindow;
     private SpectrumTuningWindow? _spectrumTuningWindow;
     private LyricsWindowHost? _lyricsWindowHost;
@@ -209,6 +210,7 @@ public partial class App : System.Windows.Application, IDisposable
         var currentSettings = Settings;
         var nextSettings = settings.Clone();
         // The settings window edits a snapshot that can predate an update check or notice action.
+        nextSettings.HasCheckedNeteasePlugins = currentSettings.HasCheckedNeteasePlugins;
         nextSettings.LastUpdateCheckUtc = currentSettings.LastUpdateCheckUtc;
         nextSettings.LastNotifiedUpdateVersion = currentSettings.LastNotifiedUpdateVersion;
         nextSettings.IgnoredUpdateVersion = currentSettings.IgnoredUpdateVersion;
@@ -623,6 +625,28 @@ public partial class App : System.Windows.Application, IDisposable
     private void OpenSettingsWindow()
     {
         OpenSettingsWindow(pageId: null, focusCurrentTrack: false);
+    }
+
+    internal void CheckNeteaseOnFirstPlayback() => Dispatcher.BeginInvoke(() =>
+        TaskObserver.Observe(CheckNeteaseOnFirstPlaybackAsync(), "first NetEase playback"));
+
+    private async Task CheckNeteaseOnFirstPlaybackAsync()
+    {
+        if (IsExiting || !Settings.EnableNetease || Settings.HasCheckedNeteasePlugins) return;
+        var environment = await Task.Run(() => BetterNcmEnvironment.Inspect(BetterNcmPaths.Discover()));
+        if (IsExiting || _isDisposed != 0) return;
+        if (NeteasePluginGuide.TryComplete(Settings, environment, () =>
+            _trayService?.TryShowNotification(Text.T("UI_NetEaseCloudMusic"), Text.T("UI_PluginFirstPlayback"),
+                TrayNotificationIcon.Info, ShowNeteasePlugins) == true))
+            RememberNeteasePluginGuide();
+    }
+
+    internal void RememberNeteasePluginGuide()
+    {
+        if (Settings.HasCheckedNeteasePlugins || IsExiting) return;
+        Settings.HasCheckedNeteasePlugins = true;
+        if (_settingsStore is { LoadFailed: false } store && !store.Save(Settings))
+            Log.Warn("Could not save the NetEase plugin guide state.");
     }
 
     internal void ShowNeteasePlugins() => Dispatcher.BeginInvoke(() =>

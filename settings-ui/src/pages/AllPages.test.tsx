@@ -1125,28 +1125,47 @@ describe("shadcn/ui Settings Pages Integration", () => {
     act(() => window.settingsApp?.receive({ version: 1, type: "settingsState", payload: { settings: { enableNetease: true } } }));
     await user.click(screen.getByRole("button", { name: "UI_PluginCheck" }));
     expect(sent.at(-1)).toEqual({ version: 1, type: "checkNeteasePlugins", payload: {} });
-    const environment = { client: "3.1.46", canInstall: true };
-    const report = (stage: string, busy: boolean) => act(() => window.settingsApp?.receive({
-      version: 1, type: "neteasePlugins", payload: { stage, busy, environment, messageKey: stage === "waiting" ? "UI_PluginWaiting" : "UI_PluginPartial" },
+    const missingFramework: {
+      client: string | null;
+      framework: string | null;
+      infLink: string | null;
+      queue: string | null;
+      unverified: boolean;
+      canInstall: boolean;
+      queueOnline: boolean;
+    } = { client: "3.1.46", framework: null, infLink: null, queue: null, unverified: false, canInstall: true, queueOnline: false };
+    const report = (stage: string, busy: boolean, env: typeof missingFramework | null = missingFramework) => act(() => window.settingsApp?.receive({
+      version: 1, type: "neteasePlugins", payload: { stage, busy, environment: env, messageKey: stage === "waiting" ? "UI_PluginWaiting" : "UI_PluginPartial" },
     }));
     report("checked", false);
-    expect(screen.getByText("UI_PluginWarning")).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "查看配置指南" })).not.toHaveFocus();
+    expect(within(dialog).getByText("UI_PluginWarning")).toBeInTheDocument();
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(4);
     expect(sent.some(m => m.type === "installNeteasePlugins")).toBe(false);
-    await user.click(screen.getByRole("button", { name: "UI_PluginFill" }));
+    // Re-checking or failing with environment: null keeps the last component list visible.
+    report("checking", true, null);
+    expect(within(dialog).getByText("3.1.46")).toBeInTheDocument();
+    report("checked", false, { ...missingFramework, framework: "1.3.4" });
+    expect(within(dialog).getByRole("button", { name: "UI_PluginFill" })).toBeInTheDocument();
+    report("checked", false, missingFramework);
+    await user.click(within(dialog).getByRole("button", { name: "UI_PluginFillWithInstaller" }));
     expect(sent.at(-1)).toEqual({ version: 1, type: "installNeteasePlugins", payload: {} });
     report("waiting", true);
-    expect(screen.getByText("UI_PluginWaiting")).toBeInTheDocument();
+    expect(within(dialog).getByText("UI_PluginWaiting")).toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    await user.click(within(screen.getByRole("dialog")).getByRole("button"));
+    await user.click(within(dialog).getByRole("button", { name: "取消" }));
     expect(sent.at(-1)?.type).toBe("cancelNeteasePlugins");
+    const stopping = within(dialog).getByRole("button", { name: "UI_PluginCancelling" });
+    expect(stopping).toBeDisabled();
     report("cancelled", false);
     await user.keyboard("{Escape}");
     act(() => window.settingsApp?.receive({version: 1, type: "navigate", payload: { page: "sources", managePlugins: true }}));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 
-  it("checks on enabling NetEase and returns from plugin management to the player sheet", async () => {
+  it("refreshes inline status without forcing the dialog open on toggle and restores focus after closing", async () => {
     const sent = setupHostMock("sources");
     const user = userEvent.setup();
     render(<App />);
@@ -1155,12 +1174,26 @@ describe("shadcn/ui Settings Pages Integration", () => {
       window.settingsApp?.receive({ version: 1, type: "navigate", payload: { page: "sources", playerSourceId: "netease" } });
     });
     const sheet = await screen.findByRole("dialog");
+    expect(sent.some(m => m.type === "previewNeteasePlugins")).toBe(true);
+    expect(sent.some(m => m.type === "checkNeteasePlugins")).toBe(false);
+    const previewCount = sent.filter(m => m.type === "previewNeteasePlugins").length;
     await user.click(within(sheet).getByRole("switch", { name: "UI_EnablePlayerRecognition" }));
+    expect(sent.filter(m => m.type === "previewNeteasePlugins").length).toBe(previewCount + 1);
+    expect(sent.some(m => m.type === "checkNeteasePlugins")).toBe(false);
+    expect(screen.queryByRole("dialog", { name: /UI_PluginManage/ })).not.toBeInTheDocument();
+
+    const entry = within(sheet).getByRole("region", { name: "UI_PluginCardTitle" });
+    expect(within(entry).getByRole("status")).toBeInTheDocument();
+    const trigger = within(entry).getByRole("button", { name: "UI_PluginManage" });
+    await user.click(trigger);
     expect(sent.at(-1)?.type).toBe("checkNeteasePlugins");
-    expect(await screen.findByRole("dialog", { name: /UI_PluginManage/ })).toBeInTheDocument();
+    const pluginDialog = await screen.findByRole("dialog", { name: /UI_PluginManage/ });
+    // While the dialog is open, only its status bar carries role="status" for plugins.
+    expect(within(pluginDialog).getByRole("status")).toBeInTheDocument();
+    expect(within(entry).queryByRole("status")).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
-    await user.click(within(sheet).getByRole("button", { name: "UI_PluginManage" }));
-    expect(await screen.findByRole("dialog", { name: /UI_PluginManage/ })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /UI_PluginManage/ })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
     expect(sent.some(m => m.type === "installNeteasePlugins")).toBe(false);
   });
 

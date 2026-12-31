@@ -417,16 +417,25 @@ describe("settings WebView bridge", () => {
     expect(document.querySelector("#pluginDialog").open).toBe(true);
     expect(sent.some(m => m.type === "checkNeteasePlugins")).toBe(true);
     expect(sent.some(m => m.type === "installNeteasePlugins")).toBe(false);
-    const environment = { client: "3.1.46", canInstall: true };
-    const report = (stage, busy) => settingsApp.receive({ version: 1, type: "neteasePlugins", payload: { stage, busy, environment, messageKey: "UI_PluginWaiting" } });
+    const environment = { client: "3.1.46", framework: null, canInstall: true };
+    const report = (stage, busy, env = environment) => settingsApp.receive({ version: 1, type: "neteasePlugins", payload: { stage, busy, environment: env, messageKey: "UI_PluginWaiting" } });
     report("checked", false);
     expect(document.querySelector("#pluginWarning").hidden).toBe(false);
+    expect(document.querySelector("#pluginInstall").textContent).toBe(dom.window.taskbarLyricsI18n.t("UI_PluginFillWithInstaller"));
+    expect(document.querySelector("#pluginComponents").textContent).toContain("3.1.46");
+    expect(document.querySelectorAll("#pluginComponents .plugin-component-row")).toHaveLength(4);
+    // Preserve last known component list when host publishes environment: null.
+    report("checking", true, null);
+    expect(document.querySelector("#pluginComponents").textContent).toContain("3.1.46");
+    report("checked", false);
     document.querySelector("#pluginInstall").click();
     expect(sent.at(-1).type).toBe("installNeteasePlugins");
     report("waiting", true);
     expect(document.querySelector("#pluginInstall").hidden).toBe(true);
     document.querySelector("#pluginCancel").click();
     expect(sent.at(-1).type).toBe("cancelNeteasePlugins");
+    expect(document.querySelector("#pluginCancel").disabled).toBe(true);
+    expect(document.querySelector("#pluginCancel").textContent).toBe(dom.window.taskbarLyricsI18n.t("UI_PluginCancelling"));
     dom.window.close();
   });
 
@@ -715,7 +724,8 @@ describe("settings WebView bridge", () => {
       expect(section.querySelectorAll("dl > div")).toHaveLength(3);
       dialog.close();
     }
-    expect(sent).toHaveLength(initialCount);
+    // Opening the NetEase drawer only sends a passive preview check; no settings are mutated.
+    expect(sent.slice(initialCount).map(m => m.type)).toEqual(["previewNeteasePlugins"]);
     document.querySelector('[data-player-settings="netease"]').click();
     section.querySelector("[data-compatibility-link]").click();
     expect(sent.at(-1)).toEqual({ version: 1, type: "openExternalLink", payload: "https://github.com/apoint123/inflink-rs" });

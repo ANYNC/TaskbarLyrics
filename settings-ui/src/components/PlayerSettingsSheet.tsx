@@ -133,7 +133,6 @@ export function PlayerSettingsSheet({
     playerSourceActionResult,
     showToast,
     playerExtensionProfiles,
-    setPluginsOpen,
   } = useSettings();
   const extensionProfile = findPlayerExtensionProfile(playerExtensionProfiles, source);
 
@@ -385,7 +384,7 @@ export function PlayerSettingsSheet({
       updateLocalSettings((prev) => ({ ...prev, [source.settingKey!]: checked }));
       markApplying();
       postHostMessage({ type: "update", key: source.settingKey, value: checked });
-      if (checked && source.id === "netease") setPluginsOpen(true);
+      if (checked && source.id === "netease") postHostMessage({ type: "previewNeteasePlugins" });
     }
   };
 

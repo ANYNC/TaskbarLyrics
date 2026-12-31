@@ -1411,9 +1411,25 @@
       markSaved();
     }
 
+    let lastPluginEnv = null;
+    let pluginBusy = false;
+    let pluginCancelling = false;
+
+    function getPluginTone(report) {
+      if (!report) return "neutral";
+      if (report.busy) return "loading";
+      if (["network", "access", "integrity", "failed"].includes(report.stage)) return "error";
+      if (report.messageKey === "UI_PluginInstalled") return "success";
+      if (report.environment?.canInstall || ["restart", "incomplete", "planChanged"].includes(report.stage) ||
+          ["UI_PluginReview", "UI_PluginClient", "UI_PluginUnsupported", "UI_PluginPartial"].includes(report.messageKey))
+        return "warning";
+      return "neutral";
+    }
+
     function checkPlugins() {
       $("#pluginInstall").hidden = true;
       $("#pluginWarning").hidden = true;
+      $("#pluginStatus").dataset.tone = "loading";
       $("#pluginStatus").textContent = window.taskbarLyricsI18n.t("UI_PluginChecking");
       bridge.post({ type: "checkNeteasePlugins" });
     }
@@ -1427,31 +1443,61 @@
     function renderPlugins(report) {
       if (typeof report?.stage !== "string" || typeof report.busy !== "boolean") return;
       const t = key => window.taskbarLyricsI18n.t(key);
-      const env = report.environment;
+      if (report.environment) lastPluginEnv = report.environment;
+      const env = report.environment || lastPluginEnv;
+      pluginBusy = report.busy;
       const installing = report.busy && report.stage !== "checking";
-      $("#pluginStatus").textContent = t(report.messageKey || "UI_PluginFailed");
+      if (!installing) pluginCancelling = false;
+      const statusText = t(report.messageKey || "UI_PluginFailed");
+      $("#pluginStatus").textContent = statusText;
+      $("#pluginStatus").dataset.tone = getPluginTone(report);
+      if ($("#pluginSummary")) $("#pluginSummary").textContent = statusText;
       $("#pluginUnverified").hidden = !env?.unverified;
       $("#pluginComponents").replaceChildren();
       if (env) {
-        for (const [name, value] of [[t("UI_NetEaseCloudMusic"), env.client], ["BetterNCM", env.framework],
-            ["InfLink-rs", env.infLink], [t("UI_PluginQueue"), env.queue], [t("UI_PluginOptional"), env.market]]) {
+        const rows = [
+          [t("UI_NetEaseCloudMusic"), env.client],
+          ["BetterNCM", env.framework],
+          ["InfLink-rs", env.infLink],
+          [t("UI_PluginQueue"), env.queue, env.queueOnline],
+        ];
+        for (const [name, value, online] of rows) {
           const row = document.createElement("p");
-          const connected = name === t("UI_PluginQueue") && env.queueOnline;
-          row.textContent = name + " · " + (connected ? t("UI_PluginOnline") + " · " : "") + (value === "unknown" ? t("UI_PluginUnknown") : value || t("UI_PluginMissing"));
+          row.className = "plugin-component-row";
+          const isUnknown = value === "unknown";
+          const isPresent = Boolean(value) && !isUnknown;
+          row.dataset.state = isUnknown ? "unknown" : isPresent ? "ok" : "missing";
+          const label = document.createElement("span");
+          label.className = "plugin-component-name";
+          label.textContent = name;
+          const detail = document.createElement("span");
+          detail.className = "plugin-component-value";
+          if (online) detail.dataset.online = "true";
+          detail.textContent = (online ? t("UI_PluginOnline") + " · " : "") +
+            (isUnknown ? t("UI_PluginUnknown") : value || t("UI_PluginMissing"));
+          row.append(label, detail);
           $("#pluginComponents").append(row);
         }
       }
+      $("#pluginInstall").textContent = t(env?.framework ? "UI_PluginFill" : "UI_PluginFillWithInstaller");
       $("#pluginInstall").hidden = report.busy || !env?.canInstall;
       $("#pluginWarning").hidden = $("#pluginInstall").hidden || Boolean(env.framework);
       $("#pluginClose").hidden = installing;
       $("#pluginCancel").hidden = !installing;
+      $("#pluginCancel").disabled = pluginCancelling;
+      $("#pluginCancel").textContent = t(pluginCancelling ? "UI_PluginCancelling" : "UI_Cancel");
       $("#pluginRecheck").hidden = report.busy;
     }
 
     $("#managePlugins").onclick = $("#checkPlugins").onclick = openPlugins;
     $("#pluginRecheck").onclick = checkPlugins;
     $("#pluginInstall").onclick = () => bridge.post({ type: "installNeteasePlugins" });
-    $("#pluginCancel").onclick = () => bridge.post({ type: "cancelNeteasePlugins" });
+    $("#pluginCancel").onclick = () => {
+      pluginCancelling = true;
+      $("#pluginCancel").disabled = true;
+      $("#pluginCancel").textContent = window.taskbarLyricsI18n.t("UI_PluginCancelling");
+      bridge.post({ type: "cancelNeteasePlugins" });
+    };
     $("#pluginDialog").addEventListener("cancel", event => {
       if (!$("#pluginCancel").hidden) event.preventDefault();
     });
@@ -1469,6 +1515,7 @@
       renderPlayerSettings();
       const dialog = $("#playerSettingsDialog");
       if (!dialog.open) dialog.showModal();
+      if (source.id === "netease" && !pluginBusy) bridge.post({ type: "previewNeteasePlugins" });
     }
 
     function openAddPlayerDrawer() {

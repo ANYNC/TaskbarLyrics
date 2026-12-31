@@ -1,5 +1,5 @@
 using System.IO;
-using System.IO.Compression;
+using TaskbarLyrics.Core.Models;
 using Xunit;
 
 namespace TaskbarLyrics.App.Tests;
@@ -17,10 +17,88 @@ public sealed class BetterNcmSetupTests : IDisposable
         const string request = """{"version":1,"type":"installNeteasePlugins","payload":{}}""";
         var message = SettingsWebMessageRouter.Parse(request)!;
         Assert.True(SettingsWebMessageRouter.IsPluginCommand(message, page));
+        var preview = SettingsWebMessageRouter.Parse(request.Replace("installNeteasePlugins", "previewNeteasePlugins"))!;
+        Assert.True(SettingsWebMessageRouter.IsPluginCommand(preview, page));
         Assert.False(SettingsWebMessageRouter.IsPluginCommand(message, page + ".other"));
         Assert.False(SettingsWebMessageRouter.IsPluginCommand(
             SettingsWebMessageRouter.Parse(request.Replace("{}", """{"url":"test"}"""))!, page));
         Assert.Null(SettingsWebMessageRouter.Parse(request.Replace(":1", ":2")));
+    }
+
+    [Fact]
+    public void OnlyFirstPlayingNeteaseTrackStartsCheck()
+    {
+        var guide = new NeteasePluginGuide();
+        var settings = new AppSettings { EnableNetease = false };
+        var track = new TrackInfo("1", "Song", "Artist", "", "Netease", TimeSpan.FromMinutes(3));
+        Assert.False(guide.TryBegin(settings, track, true));
+        settings.EnableNetease = true;
+        Assert.False(guide.TryBegin(settings, null, true));
+        Assert.False(guide.TryBegin(settings, track with { SourceApp = "QQMusic" }, true));
+        Assert.False(guide.TryBegin(settings, track, false));
+        Assert.True(guide.TryBegin(settings, track, true));
+        Assert.False(guide.TryBegin(settings, track with { Id = "2" }, true));
+    }
+
+    [Fact]
+    public void GuideOnlyNotifiesForMissingComponentsAndIgnoresLateResults()
+    {
+        var settings = new AppSettings { EnableNetease = true };
+        var complete = new BetterNcmEnvironment("3.1.46", "1.3.4", "3.4.1", "1.2.0", true);
+        var missing = complete with { Queue = null };
+        var notices = 0;
+        bool Notify() { notices++; return true; }
+
+        Assert.True(NeteasePluginGuide.TryComplete(settings, complete, Notify));
+        Assert.False(NeteasePluginGuide.TryComplete(settings, missing with { Client = null }, Notify));
+        Assert.False(NeteasePluginGuide.TryComplete(settings, missing with { Framework = "unknown", Ready = false }, Notify));
+        Assert.Equal(0, notices);
+        Assert.False(NeteasePluginGuide.TryComplete(settings, missing, () => false));
+        Assert.True(NeteasePluginGuide.TryComplete(settings, missing, Notify));
+        settings.EnableNetease = false;
+        Assert.False(NeteasePluginGuide.TryComplete(settings, missing, Notify));
+        settings.EnableNetease = true;
+        settings.HasCheckedNeteasePlugins = true;
+        Assert.False(NeteasePluginGuide.TryComplete(settings, missing, Notify));
+        Assert.Equal(1, notices);
+    }
+
+    [Fact]
+    public void FirstPlaybackCheckSurvivesSettingsCloningAndRestart()
+    {
+        var file = Path.Combine(_temp.FullName, "settings.json");
+        File.WriteAllText(file, "{}");
+        var store = new SettingsStore(file);
+        var settings = store.Load();
+        Assert.False(settings.HasCheckedNeteasePlugins);
+        settings.HasCheckedNeteasePlugins = true;
+        Assert.True(store.Save(settings.Clone()));
+        var track = new TrackInfo("1", "Song", "Artist", "", "Netease", TimeSpan.FromMinutes(3));
+        var reloaded = store.Load();
+        Assert.True(reloaded.HasCheckedNeteasePlugins);
+        Assert.False(new NeteasePluginGuide().TryBegin(reloaded, track, true));
+    }
+
+    [Theory]
+    [InlineData("Zh-CN", "测试通道")]
+    [InlineData("EN", "test channel")]
+    [InlineData("Zh-Hant", "測試通道")]
+    public void InstallerExplainsOptionalChannelBeforeAndWhileWaiting(string language, string label)
+    {
+        Assert.Contains(label, Text.Translate("UI_PluginWarning", language));
+        Assert.Contains(label, Text.Translate(new PluginReport("waiting", null, true).MessageKey, language));
+        Assert.Equal("UI_PluginPlanChanged", new PluginReport("planChanged", null, false).MessageKey);
+        foreach (var key in new[]
+        {
+            "UI_PluginFirstPlayback",
+            "UI_PluginCardTitle",
+            "UI_PluginFillWithInstaller",
+            "UI_PluginCancelling",
+            "UI_PluginPlanChanged"
+        })
+        {
+            Assert.NotEqual(key, Text.Translate(key, language));
+        }
     }
 
     [Fact]
@@ -36,15 +114,64 @@ public sealed class BetterNcmSetupTests : IDisposable
     }
 
     [Fact]
+    public void DetectionIgnoresLockedPluginStorePackage()
+    {
+        Directory.CreateDirectory(Paths.Plugins);
+        var before = BetterNcmEnvironment.Inspect(Paths);
+        using var locked = File.Open(Path.Combine(Paths.Plugins, "PluginMarket.plugin"),
+            FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+        Assert.Equal(before, BetterNcmEnvironment.Inspect(Paths));
+    }
+
+    [Fact]
+    public void FrameworkMarkersCanCrossReadBoundariesInAnyOrder()
+    {
+        const int block = 8192;
+        var file = Path.Combine(Paths.Profile, "msimg32.dll");
+        using (var stream = File.Create(file))
+        {
+            stream.Position = block - 1;
+            stream.Write("1.3.4"u8);
+            stream.Position = 2 * block - 16;
+            stream.Write("betterncm_version"u8);
+            stream.Position = 3 * block - 8;
+            stream.Write("BETTERNCM_PROFILE"u8);
+        }
+        Assert.Equal("1.3.4", BetterNcmEnvironment.ReadFramework(Paths.Profile));
+    }
+
+    [Theory]
+    [InlineData("BETTERNCM_PROFILE betterncm_version 1.3.3")]
+    [InlineData("betterncm_version 1.3.4")]
+    [InlineData("BETTERNCM_PROFILE 1.3.4")]
+    [InlineData("")]
+    public void IncompleteFrameworkIsNotRecognized(string contents)
+    {
+        File.WriteAllText(Path.Combine(Paths.Profile, "msimg32.dll"), contents);
+        Assert.Equal(BetterNcmEnvironment.Unknown, BetterNcmEnvironment.ReadFramework(Paths.Profile));
+    }
+
+    [Fact]
+    public void FrameworkSizeLimitAppliesEvenWhenAllMarkersAreInTheFirstBlock()
+    {
+        const int limit = 8 * 1024 * 1024;
+        var file = Path.Combine(Paths.Profile, "msimg32.dll");
+        using (var stream = File.Create(file))
+        {
+            stream.Write("BETTERNCM_PROFILE betterncm_version 1.3.4"u8);
+            stream.SetLength(limit);
+        }
+        Assert.Equal("1.3.4", BetterNcmEnvironment.ReadFramework(Paths.Profile));
+        using (var stream = File.OpenWrite(file)) stream.SetLength(limit + 1);
+        Assert.Equal(BetterNcmEnvironment.Unknown, BetterNcmEnvironment.ReadFramework(Paths.Profile));
+    }
+
+    [Fact]
     public void StaleOrBrokenPackagesAreNotMissingOrRunning()
     {
         Directory.CreateDirectory(Paths.Plugins);
         File.WriteAllText(Path.Combine(Paths.Plugins, "InfLink-rs.plugin"), "invalid");
-        using (var zip = ZipFile.Open(Path.Combine(Paths.Plugins, "PluginMarket.plugin"), ZipArchiveMode.Create))
-        using (var writer = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
-            writer.Write("""{"name":"PluginMarket","version":"0.8.0"}""");
         var result = BetterNcmEnvironment.Inspect(Paths);
-        Assert.Equal("0.8.0", result.Market);
         Assert.Equal(BetterNcmEnvironment.Unknown, result.InfLink);
         Assert.False(result.Ready);
         Assert.False(result.CanInstall);
@@ -73,7 +200,7 @@ public sealed class BetterNcmSetupTests : IDisposable
     [Fact]
     public void ChangingThePlanRequiresAnotherExplicitClick()
     {
-        var plan = new BetterNcmEnvironment("3.1.46.205697", "1.3.4", null, "1.2.0", null, true);
+        var plan = new BetterNcmEnvironment("3.1.46.205697", "1.3.4", null, "1.2.0", true);
         Assert.True(plan.Unverified);
         Assert.True(plan.MatchesPlan(plan with { QueueOnline = true }));
         Assert.False(plan.MatchesPlan(null));

@@ -355,6 +355,9 @@ public partial class SettingsWindow : Window
 
         if (SettingsWebMessageRouter.IsPluginCommand(message, e.Source))
         {
+            // The drawer preview is passive. Only the manager itself replaces the first-play notice.
+            if (message.Type == "checkNeteasePlugins" && System.Windows.Application.Current is App pluginApp)
+                pluginApp.RememberNeteasePluginGuide();
             if (message.Type == "cancelNeteasePlugins") _pluginSetup.Cancel();
             else await _pluginSetup.RunAsync(message.Type == "installNeteasePlugins", report =>
             {
@@ -2760,6 +2763,7 @@ public partial class SettingsWindow : Window
     private static void CopySettings(AppSettings source, AppSettings target)
     {
         target.HasSeenGettingStarted = source.HasSeenGettingStarted;
+        target.HasCheckedNeteasePlugins = source.HasCheckedNeteasePlugins;
         target.SourceRecognitionOrder = source.SourceRecognitionOrder.ToList();
         target.CustomPlayerSources = source.CustomPlayerSources.ToList();
         target.EnableNetease = source.EnableNetease;

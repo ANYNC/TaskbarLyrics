@@ -93,6 +93,7 @@ public partial class MainWindow : Window, IDisposable
     private string _lastSpectrumDiagnosticsKey = string.Empty;
     private AppSettings _currentSettings = new();
     private TrackInfo? _currentTrack;
+    private readonly NeteasePluginGuide? _neteaseGuide;
     private PlayerExtensionContext? _playerExtensionContext;
     private TimeSpan _currentPlaybackPosition;
     private bool _canSeek;
@@ -174,6 +175,7 @@ public partial class MainWindow : Window, IDisposable
 
         if (System.Windows.Application.Current is App app)
         {
+            _neteaseGuide = app.NeteaseGuide;
             ApplySettings(app.Settings);
         }
         RecordDisplayDiagnostics("Created");
@@ -843,6 +845,10 @@ public partial class MainWindow : Window, IDisposable
             _currentTrack = inputKind == PlaybackInputKind.ValidTrack
                 ? snapshot.Track
                 : null;
+            if (_neteaseGuide?.TryBegin(_currentSettings, _currentTrack, snapshot.IsPlaying) == true &&
+                System.Windows.Application.Current is App application)
+                application.CheckNeteaseOnFirstPlayback();
+
             _currentPlaybackPosition = snapshot.Position;
             _playerExtensionContext = _currentTrack is null ? null : new PlayerExtensionContext(
                 _currentTrack, snapshot.SourceAppUserModelId, snapshot.SessionRevision, snapshot.Order,

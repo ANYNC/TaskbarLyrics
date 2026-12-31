@@ -14,6 +14,7 @@ internal sealed record PluginReport(string Stage, BetterNcmEnvironment? Environm
         "infLink" => "UI_PluginInfLink",
         "restart" => "UI_PluginRestart",
         "cancelled" => "UI_PluginCancelled",
+        "planChanged" => "UI_PluginPlanChanged",
         "incomplete" => "UI_PluginIncomplete",
         "network" => "UI_PluginNetwork",
         "access" => "UI_PluginAccess",
@@ -36,7 +37,8 @@ internal sealed class BetterNcmSetup
         if (_installing) return;
         Cancel();
         // Only execute the same plan the user saw, especially before opening an external installer.
-        var approved = install ? _lastCheck : null;
+        var previous = _lastCheck;
+        var approved = install ? previous : null;
         _lastCheck = null;
         using var operation = new CancellationTokenSource();
         _active = operation;
@@ -49,7 +51,7 @@ internal sealed class BetterNcmSetup
         });
         try
         {
-            publish(new(install ? "preparing" : "checking", null, true));
+            publish(new(install ? "preparing" : "checking", previous, true));
             var result = await Task.Run(async () =>
             {
                 var paths = BetterNcmPaths.Discover();
@@ -63,10 +65,16 @@ internal sealed class BetterNcmSetup
                 }
                 if (state.Ready && state.Queue == "1.2.0" && BetterNcmPaths.LocalPath(paths.Queue))
                     state = state with { QueueOnline = await NeteaseQueueBridge.PingAsync(paths.Queue, token) };
-                return new PluginReport(changes ? "restart" : "checked", state, false);
+                var stage = changes ? "restart" : install && state.CanInstall ? "planChanged" : "checked";
+                return new PluginReport(stage, state, false);
             }, token);
             if (!ReferenceEquals(_active, operation)) return;
-            if (token.IsCancellationRequested) publish(new("cancelled", null, false));
+            if (token.IsCancellationRequested)
+            {
+                var retained = state ?? previous;
+                _lastCheck = retained;
+                publish(new("cancelled", retained, false));
+            }
             else
             {
                 _lastCheck = state;
@@ -83,7 +91,12 @@ internal sealed class BetterNcmSetup
                 System.Net.Http.HttpRequestException or OperationCanceledException => "network",
                 _ => "failed"
             };
-            if (ReferenceEquals(_active, operation)) publish(new(stage, null, false));
+            if (ReferenceEquals(_active, operation))
+            {
+                var retained = state ?? previous;
+                _lastCheck = retained;
+                publish(new(stage, retained, false));
+            }
         }
         finally
         {

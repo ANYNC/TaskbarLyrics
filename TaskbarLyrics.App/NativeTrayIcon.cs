@@ -80,18 +80,15 @@ internal sealed class NativeTrayIcon : IDisposable
         _ = WndProc(_messageWindow.Handle, msg, IntPtr.Zero, lParam, ref handled);
     }
 
-    internal void ShowBalloonTip(string title, string message, TrayNotificationIcon icon)
+    internal bool ShowBalloonTip(string title, string message, TrayNotificationIcon icon)
     {
-        if (!IsVisible)
-        {
-            return;
-        }
+        if (!IsVisible) return false;
 
         var data = CreateBaseData(NifInfo);
         data.InfoTitle = Truncate(title, 63);
         data.Info = Truncate(message, 255);
         data.InfoFlags = MapInfoIcon(icon);
-        _ = Shell_NotifyIconW(NimModify, ref data);
+        return Shell_NotifyIconW(NimModify, ref data);
     }
 
     public void Dispose()

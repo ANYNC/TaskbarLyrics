@@ -74,13 +74,14 @@ public sealed class TrayService : IDisposable
     public void ShowNotification(string title, string message, TrayNotificationIcon icon = TrayNotificationIcon.Info,
         Action? onClick = null)
     {
-        if (!_notifyIcon.IsVisible)
-        {
-            return;
-        }
+        TryShowNotification(title, message, icon, onClick);
+    }
 
+    internal bool TryShowNotification(string title, string message, TrayNotificationIcon icon, Action? onClick)
+    {
+        if (!_notifyIcon.ShowBalloonTip(title, message, icon)) return false;
         _notificationClick = onClick;
-        _notifyIcon.ShowBalloonTip(title, message, icon);
+        return true;
     }
 
     private void ShowMenu(

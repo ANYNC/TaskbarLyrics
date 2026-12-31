@@ -144,6 +144,8 @@ public sealed class AppSettings
 
     public bool HasSeenGettingStarted { get; set; } = true;
 
+    public bool HasCheckedNeteasePlugins { get; set; }
+
     public bool ShowLyricsOnStartup { get; set; } = true;
 
     public bool AutoHideWhenNoPlayback { get; set; } = true;

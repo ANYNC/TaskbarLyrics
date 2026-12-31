@@ -44,7 +44,7 @@ internal static class SettingsWebJson
 internal static class SettingsWebMessageRouter
 {
     internal static bool IsPluginCommand(SettingsWebMessage message, string source) =>
-        message.Type is "checkNeteasePlugins" or "installNeteasePlugins" or "cancelNeteasePlugins" &&
+        message.Type is "previewNeteasePlugins" or "checkNeteasePlugins" or "installNeteasePlugins" or "cancelNeteasePlugins" &&
         IsEmptyCommand(message) &&
         (source == "https://app.taskbarlyrics.local/Web/SettingsApp/index.html" ||
          source == new Uri(System.IO.Path.Combine(AppContext.BaseDirectory, "Web", "Settings", "settings.html")).AbsoluteUri);
