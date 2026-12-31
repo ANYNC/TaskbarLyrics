@@ -5,16 +5,11 @@ namespace TaskbarLyrics.App;
 
 internal sealed record PlayerExtensionContext(
     TrackInfo? Track, string SessionSourceId, long SessionRevision,
-    PlaybackOrder? Order, bool CanChangeOrder, bool CanChangeShuffle, uint? NativeTrackId = null);
+    PlaybackOrder? Order, uint? NativeTrackId = null, bool IsPlaying = false, bool CanSeek = false);
 
 internal interface IOpenPlayerCapability
 {
     Task<bool> OpenAsync(CancellationToken cancellationToken);
-}
-
-internal interface IPlaybackOrderCapability
-{
-    Task<bool> SetPlaybackOrderAsync(PlayerExtensionContext context, PlaybackOrder order, CancellationToken cancellationToken);
 }
 
 internal interface IFavoriteCapability
@@ -43,7 +38,7 @@ internal interface IPlayerExtensionAdapter
     string SourceApp { get; }
     string SettingsSourceId { get; }
     PlayerExtensionCapability<IOpenPlayerCapability>? OpenApp { get; }
-    PlayerExtensionCapability<IPlaybackOrderCapability>? PlaybackOrder { get; }
+    PlayerExtensionCapability<IPlaybackQueueCapability>? PlaybackQueue => null;
     PlayerExtensionCapability<IFavoriteCapability>? Favorite { get; }
     PlayerExtensionShortcut? FavoriteShortcut { get; }
 }
@@ -72,7 +67,7 @@ internal sealed class PlayerExtensionRegistry
                 throw new ArgumentException($"Duplicate player settings ID: {adapter.SettingsSourceId}.", nameof(adapters));
             var capabilities = new List<PlayerExtensionCapabilityProfile>();
             if (adapter.OpenApp is { } openApp) RegisterCapability(capabilities, "openApp", openApp.Setting);
-            if (adapter.PlaybackOrder is { } order) RegisterCapability(capabilities, "playbackOrder", order.Setting);
+            if (adapter.PlaybackQueue is { } queue) RegisterCapability(capabilities, "playbackQueue", queue.Setting);
             if (adapter.Favorite is { } favorite) RegisterCapability(capabilities, "favorite", favorite.Setting, adapter.FavoriteShortcut);
             if (capabilities.Count > 0)
                 profiles.Add(new(adapter.SourceApp, adapter.SettingsSourceId, capabilities.AsReadOnly()));
@@ -87,7 +82,7 @@ internal sealed class PlayerExtensionRegistry
     internal bool VisibilityChanged(AppSettings before, AppSettings after) =>
         before.GetShowPlayerExtensions() != after.GetShowPlayerExtensions() ||
         _adapters.Values.Any(adapter => Changed(adapter.OpenApp?.Setting, before, after) ||
-            Changed(adapter.PlaybackOrder?.Setting, before, after) || Changed(adapter.Favorite?.Setting, before, after));
+            Changed(adapter.PlaybackQueue?.Setting, before, after) || Changed(adapter.Favorite?.Setting, before, after));
 
     internal bool SettingsChanged(AppSettings before, AppSettings after) =>
         VisibilityChanged(before, after) || _adapters.Values.Any(adapter => adapter.FavoriteShortcut is { } shortcut &&

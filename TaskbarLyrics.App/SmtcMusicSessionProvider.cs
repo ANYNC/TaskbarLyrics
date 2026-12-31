@@ -587,10 +587,7 @@ public sealed partial class SmtcMusicSessionProvider : IMusicSessionProvider, IM
         {
             SessionRevision = sessionRevision,
             NativeTrackId = kugouSample?.MixSongId,
-            Order = GetPlaybackOrder(playbackInfo?.AutoRepeatMode, playbackInfo?.IsShuffleActive == true),
-            CanChangeOrder = playbackInfo?.Controls?.IsRepeatEnabled == true &&
-                (playbackInfo.IsShuffleActive != true || playbackInfo.Controls.IsShuffleEnabled),
-            CanChangeShuffle = playbackInfo?.Controls?.IsShuffleEnabled == true
+            Order = GetPlaybackOrder(playbackInfo?.AutoRepeatMode, playbackInfo?.IsShuffleActive == true)
         };
     }
 

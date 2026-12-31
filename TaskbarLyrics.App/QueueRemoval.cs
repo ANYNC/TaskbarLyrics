@@ -1,6 +1,6 @@
 namespace TaskbarLyrics.App;
 
-internal enum QueueActionResult { Located, Removed, Changed, Manual, Unconfirmed, Unsupported, Offline }
+internal enum QueueActionResult { Removed, Changed, Unconfirmed, Unsupported, Offline }
 
 internal static class QueueRemoval
 {
@@ -22,18 +22,18 @@ internal static class QueueRemoval
     }
 
     internal static async Task<(QueueActionResult Result, PlaybackQueue? Queue)> ExecuteAsync(
-        PlaybackQueue original, QueueSong target, PlaybackQueueReader reader, CancellationToken token)
+        PlaybackQueue original, QueueSong target, CancellationToken token)
     {
         if (original.Source != "Netease") return (QueueActionResult.Unsupported, null);
         if (!CanRemove(original, target)) return (QueueActionResult.Changed, null);
-        var reply = await NeteaseQueueBridge.RemoveAsync(original, target, reader, token);
+        var reply = await NeteaseQueueBridge.RemoveAsync(original, target, token);
         if (reply == NeteaseQueueBridge.Reply.Changed) return (QueueActionResult.Changed, null);
         if (reply == NeteaseQueueBridge.Reply.Offline) return (QueueActionResult.Offline, null);
         // The client updates its in-memory store first, then its local queue.
         // Observe the second update without ever repeating the write request.
         for (var attempt = 0; attempt < 16; attempt++)
         {
-            var observed = reader.Read(original.Source, token);
+            var observed = PlaybackQueueReader.ReadNetease(token);
             if (RemovedOnly(original, target, observed)) return (QueueActionResult.Removed, observed);
             if (observed is { } live && !original.Songs.SequenceEqual(live.Songs))
                 return (QueueActionResult.Changed, live);

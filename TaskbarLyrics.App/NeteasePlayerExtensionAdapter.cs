@@ -12,10 +12,8 @@ internal sealed class NeteasePlayerExtensionAdapter : IPlayerExtensionAdapter
         new("neteaseOpenPlayerEnabled", settings => settings.NeteaseOpenPlayerEnabled,
             (settings, value) => settings.NeteaseOpenPlayerEnabled = value));
 
-    public PlayerExtensionCapability<IPlaybackOrderCapability>? PlaybackOrder { get; } = new(
-        provider => new SmtcPlaybackOrderCapability(provider),
-        new("neteasePlaybackOrderEnabled", settings => settings.NeteasePlaybackOrderEnabled,
-            (settings, value) => settings.NeteasePlaybackOrderEnabled = value));
+    public PlayerExtensionCapability<IPlaybackQueueCapability> PlaybackQueue { get; } = new(
+        provider => new NeteasePlaybackQueue(provider));
 
     public PlayerExtensionCapability<IFavoriteCapability>? Favorite { get; }
 
@@ -74,10 +72,4 @@ internal sealed class NeteasePlayerExtensionAdapter : IPlayerExtensionAdapter
             return PlayerFavoriteShortcutSender.TrySendFavoriteShortcut(binding);
         }
     }
-}
-
-internal sealed class SmtcPlaybackOrderCapability(SmtcMusicSessionProvider? provider) : IPlaybackOrderCapability
-{
-    public Task<bool> SetPlaybackOrderAsync(PlayerExtensionContext context, PlaybackOrder order, CancellationToken cancellationToken) =>
-        provider?.SetPlaybackOrderAsync(context, order, cancellationToken) ?? Task.FromResult(false);
 }

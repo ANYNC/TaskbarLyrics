@@ -36,38 +36,6 @@ public sealed partial class SmtcMusicSessionProvider
             _ => null
         };
 
-    internal async Task<bool> SetPlaybackOrderAsync(PlayerExtensionContext context, PlaybackOrder order, CancellationToken cancellationToken)
-    {
-        var session = await FindExtensionSessionAsync(context, cancellationToken);
-        if (session?.GetPlaybackInfo() is not { Controls: { } controls } playback) return false;
-        if (order == PlaybackOrder.Shuffle)
-        {
-            if (playback.IsShuffleActive == true) return true;
-            return controls.IsShuffleEnabled && await session.TryChangeShuffleActiveAsync(true).AsTask(cancellationToken);
-        }
-
-        var mode = order switch
-        {
-            PlaybackOrder.Sequential => MediaPlaybackAutoRepeatMode.None,
-            PlaybackOrder.RepeatTrack => MediaPlaybackAutoRepeatMode.Track,
-            PlaybackOrder.RepeatList => MediaPlaybackAutoRepeatMode.List,
-            _ => (MediaPlaybackAutoRepeatMode?)null
-        };
-        if (mode is null || !controls.IsRepeatEnabled) return false;
-        if (playback.IsShuffleActive == true)
-        {
-            if (!controls.IsShuffleEnabled || !await session.TryChangeShuffleActiveAsync(false).AsTask(cancellationToken)) return false;
-            // Some clients first reset to sequential when leaving shuffle.
-            for (var attempt = 0; attempt < 8 && session.GetPlaybackInfo()?.IsShuffleActive == true; attempt++)
-                await Task.Delay(75, cancellationToken);
-            if (session.GetPlaybackInfo()?.IsShuffleActive == true) return false;
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        if (!IsCurrentExtensionSession(context, session)) return false;
-        return await session.TryChangeAutoRepeatModeAsync(mode.Value).AsTask(cancellationToken);
-    }
-
     internal async Task<GlobalSystemMediaTransportControlsSession?> FindExtensionSessionAsync(
         PlayerExtensionContext context, CancellationToken cancellationToken)
     {

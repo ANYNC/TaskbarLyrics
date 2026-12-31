@@ -70,7 +70,7 @@ const neteaseExtensionProfile = {
   settingsSourceId: "netease",
   capabilities: [
     { id: "openApp", settingKey: "neteaseOpenPlayerEnabled" },
-    { id: "playbackOrder", settingKey: "neteasePlaybackOrderEnabled" },
+    { id: "playbackQueue" },
     { id: "favorite", settingKey: "neteaseFavoriteShortcutEnabled", shortcut: {
       settingKey: "neteaseFavoriteShortcut", defaultValue: "Ctrl+Alt+L", hintKey: "UI_NeteaseFavoriteRequirement",
     } },
@@ -1082,13 +1082,13 @@ describe("settings WebView bridge", () => {
     expect(neteaseLyricNotice.textContent).toContain("网易云音乐官方歌词源的逐字歌词数据缺失较多");
     expect(extensions.querySelector('[data-setting="useNeteaseMemoryPlayback"]')).toBeNull();
     const openPlayer = extensions.querySelector('[data-setting="neteaseOpenPlayerEnabled"]');
-    const playback = extensions.querySelector('[data-setting="neteasePlaybackOrderEnabled"]');
+    const playback = extensions.querySelector('[data-extension-switch="playbackQueue"]');
+    expect(playback.hidden).toBe(false);
+    expect(playback.querySelector("label").hidden).toBe(true);
     const shortcut = extensions.querySelector('[data-setting="neteaseFavoriteShortcutEnabled"]');
-    expect(openPlayer.checked && playback.checked && shortcut.checked).toBe(true);
+    expect(openPlayer.checked && shortcut.checked).toBe(true);
     openPlayer.click();
     expect(sent.at(-1).payload).toEqual({ key: "neteaseOpenPlayerEnabled", value: false });
-    playback.click();
-    expect(sent.at(-1).payload).toEqual({ key: "neteasePlaybackOrderEnabled", value: false });
     const recorder = extensions.querySelector('[data-hotkey-binding="neteaseFavoriteShortcut"]');
     expect(recorder.textContent).toBe("Ctrl+Alt+L");
     recorder.click();

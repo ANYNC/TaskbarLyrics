@@ -14,97 +14,6 @@ namespace TaskbarLyrics.App.Tests;
 public sealed partial class FloatingPanelInputTests
 {
     [Fact]
-    public void PlaybackQueueFollowsTheExistingExtensionSwitchAndPlayer()
-    {
-        RunSta(() =>
-        {
-            using var panel = CreateExtensionPanel();
-            // Keep the list folded. This test exercises layout, never the local player.
-            panel.SetExpanded(false);
-            panel.StartQueue(900);
-            Assert.Equal(Visibility.Collapsed, panel.QueueCard.Visibility);
-            Assert.Equal(124, panel.Height);
-            var track = ExtensionTrack("Netease");
-            panel.UpdateTrack(track, true, null, null, false, default);
-            panel.UpdatePlayerExtensions(ExtensionContext(track));
-            Assert.Equal(Visibility.Visible, panel.QueueCard.Visibility);
-            Assert.Equal(172, panel.Height);
-            Assert.Equal(panel.Width, panel.QueueCard.Width);
-            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = false });
-            Assert.Equal(Visibility.Collapsed, panel.QueueCard.Visibility);
-            Assert.Equal(360, panel.Width);
-            Assert.Equal(124, panel.Height);
-            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
-            Assert.Equal(Visibility.Visible, panel.QueueCard.Visibility);
-            panel.UpdateTrack(track with { SourceApp = "Spotify" }, true, null, null, false, default);
-            Assert.Equal(Visibility.Collapsed, panel.QueueCard.Visibility);
-            Assert.Equal(124, panel.Height);
-        });
-    }
-
-    [Theory]
-    [InlineData("Netease")]
-    [InlineData("QQMusic")]
-    public void PlaybackQueueDoubleClickSearchKeyboardAndContextMenuUseTheOriginalRow(string source)
-    {
-        RunSta(() =>
-        {
-            // Match a real WPF input event, including async continuation on its dispatcher.
-            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
-            var calls = new System.Collections.Concurrent.ConcurrentQueue<(string Source, int Number, bool Current)>();
-            using var panel = new LyricsControlPanelWindow(_ => { }, _ => { });
-            panel.SendQueuePlay = (q, song, current, _, _) =>
-            {
-                calls.Enqueue((q.Source, song.Number, current));
-                return Task.FromResult(PlayResult.Confirmed);
-            };
-            QueueSong[] songs = [new(1,"1","清晨","甲",202),new(2,"2","白帆","夏遥",210),
-                new(3,"3","林间月光","夏遥",202),new(4,"4","夏天","乙",199)];
-            var track = ExtensionTrack(source) with { Title = songs[0].Title, Artist = "甲", SongId = "1" };
-            var queue = new PlaybackQueue(source, songs);
-            panel.UpdateTrack(track, true, null, null, false, PlayerSourceBadgeResolver.Resolve(source, new AppSettings()));
-            panel.PresentQueue(queue, track);
-            Assert.Equal(source == "QQMusic" ? Visibility.Visible : Visibility.Collapsed, panel.QueuePlayStatus.Visibility);
-            panel.PressQueueRow(songs[1], 1);
-            Assert.Equal(1, panel.QueueList.SelectedIndex);
-            Assert.Equal(1, panel.QueueList.Tag);
-            panel.PressQueueRow(songs[2], 2);
-            Assert.Empty(calls);
-            panel.PressQueueRow(songs[2], 1);
-            panel.PressQueueRow(songs[2], 2);
-            WaitForCall(1);
-            Assert.Equal(1, panel.QueueList.Tag);
-            panel.QueueFilter.Text = "夏遥 月光";
-            Assert.Single(panel.QueueList.Items);
-            Assert.Equal(songs[2], panel.QueueList.SelectedItem);
-            panel.QueueFilter.Text = "夏遥";
-            Assert.True(panel.NavigateQueue(Key.Down));
-            Assert.True(panel.NavigateQueue(Key.Enter, true));
-            Assert.Single(calls);
-            Assert.True(panel.NavigateQueue(Key.Enter));
-            WaitForCall(2);
-            panel.QueueFilter.Text = "#4";
-            Assert.Equal(songs[3], panel.QueueList.SelectedItem);
-            Assert.True(panel.NavigateQueue(Key.Enter));
-            WaitForCall(3);
-            var menu = panel.BuildQueueMenu(songs[0], queue);
-            ((MenuItem)menu.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            WaitForCall(4);
-            Assert.Equal([(source, 3, false), (source, 3, false), (source, 4, false), (source, 1, true)], calls.ToArray());
-            panel.QueueFilter.Text = "no-match";
-            Assert.False(panel.NavigateQueue(Key.Enter));
-            Assert.Equal(source == "QQMusic" ? Visibility.Visible : Visibility.Collapsed, panel.QueuePlayStatus.Visibility);
-            void WaitForCall(int count)
-            {
-                for (var i = 0; i < 45 && (calls.Count < count || panel.QueuePlayStatus.Text == Text.T("UI_QueueSwitching")); i++)
-                    PumpMessages(TimeSpan.FromMilliseconds(15));
-                Assert.Equal(count, calls.Count);
-                Assert.NotEqual(Text.T("UI_QueueSwitching"), panel.QueuePlayStatus.Text);
-            }
-        });
-    }
-
-    [Fact]
     public void PlaybackQueueSilentControlOnlyUsesOneNativeStep()
     {
         QueueSong[] songs = [new(1,"1","清晨","歌手",100),new(2,"2","星空","歌手",180),
@@ -133,123 +42,12 @@ public sealed partial class FloatingPanelInputTests
         Assert.False(NeteaseQueueBridge.ContainsOnlyOnce(new("Netease", songs), songs[2] with { Id = "bad" }));
         var queue = new PlaybackQueue("Netease", songs);
         var track = new TrackInfo("", "清晨", "歌手", "", "Netease", TimeSpan.FromSeconds(100), "7");
-        Assert.True(QueuePlayback.Contains(queue, "Netease", songs[2]));
-        Assert.False(QueuePlayback.Contains(queue, "QQMusic", songs[2]));
-        Assert.False(QueuePlayback.Contains(queue, "Netease", songs[2] with { Id = "11" }));
-        Assert.True(QueuePlayback.Matches(queue, songs[0], track));
-        Assert.False(QueuePlayback.Matches(queue, songs[0], track with { SongId = "9" }));
-        Assert.False(QueuePlayback.Matches(queue, songs[0], track with { SourceApp = "QQMusic" }));
+        Assert.True(QueuePlayback.IsTarget(queue, songs[0], track));
+        Assert.False(QueuePlayback.IsTarget(queue, songs[0], track with { SongId = "9" }));
+        Assert.False(QueuePlayback.IsTarget(queue, songs[0], track with { SourceApp = "QQMusic" }));
         var duplicate = new PlaybackQueue("QQMusic", [songs[0], songs[0] with { Id = "99", Number = 2 }]);
         var qq = track with { SourceApp = "QQMusic", SongId = null };
         Assert.Equal(-1, duplicate.Find(qq));
-        Assert.Equal(1, duplicate.Find(qq, duplicate.Songs[1]));
-        Assert.False(QueuePlayback.Matches(duplicate, duplicate.Songs[1], qq));
-        Assert.True(QueuePlayback.Matches(duplicate, duplicate.Songs[1], qq, true));
-        Assert.False(QueuePlayback.Matches(duplicate, duplicate.Songs[1], qq with { Artist = "另一位" }, true));
-    }
-
-    [Theory]
-    [InlineData("Netease")]
-    [InlineData("QQMusic")]
-    public void PlaybackQueueLongTitlesNeverMoveTheCardsOrClipControls(string source)
-    {
-        RunSta(() =>
-        {
-            var actions = new StubExtensionActions { Status = FavoriteStatus.Liked };
-            var adapter = new TestExtensionAdapter(actions, sourceApp: source,
-                settingsSourceId: AppCompositionRoot.BuiltInPlayerExtensions.Find(source)!.SettingsSourceId);
-            var controller = new PlayerExtensionController(new PlayerExtensionRegistry([adapter]));
-            using var panel = new LyricsControlPanelWindow(_ => { }, _ => { }, controller);
-            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
-            var songs = Enumerable.Range(1, 924).Select(n => new QueueSong(n,
-                n.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                n == 17 ? "Bright Morning by the Sea" : "标题 " + n,
-                n == 17 ? "Test Artist" : "歌手", 210)).ToArray();
-            songs[13] = songs[13] with { Title = new string('长', 94), Artist = new string('人', 75) };
-            songs[17] = songs[17] with { Title = "山谷里的清晨", Artist = "示例歌手" };
-            songs[19] = songs[19] with { Title = new string('W', 307), Artist = new string('A', 80) };
-            songs[521] = songs[521] with { Title = new string('曲', 85), Artist = new string('艺', 90) };
-            if (Environment.GetEnvironmentVariable("TBL_TEST_LOCAL_QUEUE") == "1")
-            {
-                var actual = new PlaybackQueueReader().Read(source, CancellationToken.None);
-                Assert.NotNull(actual);
-                songs = actual.Value.Songs;
-                Assert.True(songs.Length > 530);
-            }
-            var queue = new PlaybackQueue(source, songs);
-            panel.VisualRoot.Opacity = 1;
-            panel.QueueCard.Visibility = Visibility.Visible;
-            panel.SetExpanded(true);
-            var nativeWindow = Environment.GetEnvironmentVariable("TBL_TEST_NATIVE_LAYOUT") == "1";
-            if (nativeWindow)
-            {
-                // Exercise layout rounding at the desktop's true DPI, without taking focus.
-                panel.ShowActivated = false;
-                panel.Opacity = 0;
-                panel.Show();
-                PumpMessages(TimeSpan.FromMilliseconds(80));
-            }
-            controller.SetVisible(true);
-            foreach (var index in new[] { 16, 17, 521, songs.Length - 1, 13, 0 })
-            {
-                var active = songs[index];
-                var track = ExtensionTrack(source) with { Title = active.Title, Artist = active.Artist, SongId = active.Id };
-                panel.UpdateTrack(track, true, null, null, false, PlayerSourceBadgeResolver.Resolve(source, new AppSettings()));
-                panel.UpdatePlayerExtensions(ExtensionContext(track, PlaybackOrder.RepeatList, true, true));
-                panel.PresentQueue(queue, track);
-                Layout();
-                var scroll = (ScrollViewer)panel.QueueList.Template.FindName("RowsScroll", panel.QueueList);
-                var bar = (System.Windows.Controls.Primitives.ScrollBar)scroll.Template.FindName("PART_VerticalScrollBar", scroll);
-                CheckFrame();
-                scroll.ScrollToVerticalOffset(Math.Max(0, index - 4));
-                Layout();
-                CheckFrame();
-                Assert.Equal((double)Math.Max(0, index - 4), scroll.VerticalOffset, 3);
-                Assert.Equal(5, scroll.ViewportHeight, 3);
-                scroll.ScrollToVerticalOffset(Math.Min(index + 2, songs.Length - 5));
-                Layout();
-                CheckFrame();
-                Assert.Equal((double)Math.Min(index + 2, songs.Length - 5), scroll.VerticalOffset, 3);
-
-                void Layout()
-                {
-                    var size = new System.Windows.Size(panel.Width, panel.Height);
-                    if (!nativeWindow)
-                    {
-                        panel.VisualRoot.Measure(size);
-                        panel.VisualRoot.Arrange(new Rect(size));
-                    }
-                    panel.VisualRoot.UpdateLayout();
-                    PumpMessages(TimeSpan.FromMilliseconds(20));
-                    panel.VisualRoot.UpdateLayout();
-                }
-                void CheckFrame()
-                {
-                    var root = panel.VisualRoot;
-                    Rect Bounds(FrameworkElement e) => new(e.TranslatePoint(default, root), e.RenderSize);
-                    var queueBounds = Bounds(panel.QueueCard);
-                    var player = Bounds(panel.Surface);
-                    var tools = Bounds(panel.PlayerExtensions);
-                    var state = $"track={index + 1} queue={queueBounds} player={player} tools={tools} bar={Bounds(bar)}";
-                    Assert.True(Math.Abs(queueBounds.Width - 408) < .05 && Math.Abs(player.X) < .05 &&
-                        Math.Abs(tools.X - 368) < .05 && Math.Abs(tools.Right - 408) < .05, state);
-                    Assert.Equal(Visibility.Visible, bar.Visibility);
-                    Assert.True(queueBounds.Contains(Bounds(bar)) && bar.ActualWidth is >= 9 and <= 11, state);
-                    var rail = (System.Windows.Controls.Primitives.Track)bar.Template.FindName("PART_Track", bar);
-                    Assert.True(rail.Thumb.ActualHeight >= 20 && rail.Thumb.ActualWidth >= 8, state);
-                    Assert.True(Bounds(panel.QueueHeadings).Bottom <= Bounds(panel.QueueList).Top + 0.1, state);
-                    foreach (var label in new[] { panel.QueueNumberHeading, panel.QueueSongHeading, panel.QueueArtistHeading, panel.QueueTimeHeading })
-                        Assert.True(queueBounds.Contains(Bounds(label)) && label.ActualHeight > 10 && !string.IsNullOrEmpty(label.Text), state);
-                    foreach (var button in new[] {panel.OpenPlayerButton, panel.FavoriteStatus, panel.PlaybackOrderButton,
-                        panel.OpenPlayerSettingsButton})
-                        Assert.True(tools.Contains(Bounds(button)) && button.ActualWidth >= 28, state);
-                    foreach (var button in new[] { panel.SearchQueue, panel.LocateQueue, panel.ExpandQueue })
-                        Assert.True(queueBounds.Contains(Bounds(button)), state);
-                    Assert.True(Bounds(panel.QueueList).Bottom <= queueBounds.Bottom - 6, state);
-                    Assert.True(Bounds(panel.SeekSlider).Right < player.Right, state);
-                }
-            }
-        });
     }
 
     [Fact]
@@ -262,7 +60,7 @@ public sealed partial class FloatingPanelInputTests
         Assert.False(QueueRemoval.CanRemove(new("QQMusic", [valid]), valid));
         Assert.True(QueueRemoval.CanRemove(new("Netease", [valid, valid with { Number = 2, Id = "12" }]), valid));
         var unsupported = await QueueRemoval.ExecuteAsync(new("QQMusic", [valid]), valid,
-            new PlaybackQueueReader(), CancellationToken.None);
+            CancellationToken.None);
         Assert.Equal(QueueActionResult.Unsupported, unsupported.Result);
     }
 
@@ -270,65 +68,13 @@ public sealed partial class FloatingPanelInputTests
     public async Task PlaybackQueueProbeRegisteredActionWithoutChangingTheQueue()
     {
         if (Environment.GetEnvironmentVariable("TBL_TEST_BETTERNCM_CHECK") != "1") return;
-        var reader = new PlaybackQueueReader();
-        var queue = reader.Read("Netease", CancellationToken.None)!.Value;
+        var queue = PlaybackQueueReader.ReadNetease(CancellationToken.None)!.Value;
         var sample = queue.Songs.First(row => QueueRemoval.CanRemove(queue, row));
         var result = await NeteaseQueueBridge.ExchangeAsync(NeteaseQueueBridge.DirectoryPath, queue,
             sample, NeteaseQueueBridge.Command.CheckRemove, CancellationToken.None);
         Assert.Equal(NeteaseQueueBridge.Reply.Ready, result);
-        Assert.True(queue.Songs.SequenceEqual(reader.Read("Netease", CancellationToken.None)!.Value.Songs));
+        Assert.True(queue.Songs.SequenceEqual(PlaybackQueueReader.ReadNetease(CancellationToken.None)!.Value.Songs));
     }
-
-    [Theory]
-    [InlineData("Netease")]
-    [InlineData("QQMusic")]
-    public void PlaybackQueueRemoveUsesTheOriginalFilteredRowAndNeverOpensAPlayer(string source)
-    {
-        RunSta(() =>
-        {
-            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
-            using var panel = new LyricsControlPanelWindow(_ => { }, _ => { });
-            QueueSong[] songs = [new(1,"1","Song","A",200),new(2,"2","Other","B",230),
-                new(3,"3","Song","C",190),new(4,"4","Song","D",187)];
-            var initial = new PlaybackQueue(source, songs);
-            var updated = new PlaybackQueue(source, [songs[0], songs[1], songs[3] with { Number = 3 }]);
-            var track = ExtensionTrack(source) with { SongId = "1", Title = "Song", Artist = "A" };
-            panel.UpdateTrack(track, true, null, null, false, PlayerSourceBadgeResolver.Resolve(source, new AppSettings()));
-            panel.PresentQueue(initial, track);
-            panel.SearchQueue.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            panel.QueueFilter.Text = "Song";
-            panel.PressQueueRow(songs[2], 1);
-            Assert.Equal(1, panel.QueueList.SelectedIndex);
-            var menu = panel.BuildQueueMenu(songs[2], initial);
-            var remove = (MenuItem)menu.Items[3];
-            var calls = new System.Collections.Concurrent.ConcurrentQueue<QueueSong>();
-            panel.RemoveQueueItem = (queue, row, _, _) =>
-            {
-                calls.Enqueue(row);
-                return Task.FromResult<(QueueActionResult, PlaybackQueue?)>((QueueActionResult.Removed, updated));
-            };
-            remove.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            remove.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            Assert.Equal(source == "Netease", remove.IsEnabled);
-            if (source == "QQMusic")
-            {
-                Assert.Empty(calls);
-                Assert.Equal(3, panel.QueueList.Items.Count);
-                Assert.Equal(Visibility.Collapsed, panel.QueueEditStatus.Visibility);
-                return;
-            }
-            for (var i = 0; i < 60 && panel.QueueList.Items.Count == 3; i++) PumpMessages(TimeSpan.FromMilliseconds(15));
-            Assert.Equal(songs[2], Assert.Single(calls));
-            Assert.Equal("Song", panel.QueueFilter.Text);
-            Assert.Equal(Visibility.Visible, panel.SearchBox.Visibility);
-            Assert.Equal(2, panel.QueueList.Items.Count);
-            Assert.Equal("2 / 3", panel.QueueCount.Text);
-            Assert.Equal(updated.Songs[2], panel.QueueList.SelectedItem);
-            Assert.Equal(1, panel.QueueList.Tag);
-            Assert.Equal(Text.T("UI_QueueRemoved"), panel.QueueEditStatus.Text);
-        });
-    }
-
     [Theory]
     [InlineData("Netease")]
     [InlineData("QQMusic")]
@@ -337,15 +83,6 @@ public sealed partial class FloatingPanelInputTests
         QueueSong a = new(1, "1", "Title A", "Band", 181), b = new(2, "2", "Title B", "Band", 210),
             c = new(3, "3", "Title C", "Band", 195);
         var saved = new PlaybackQueue(player, [a, b, c]);
-        var duplicate = new PlaybackQueue(player, [a, b, b with { Number = 3, Id = "4" }]);
-        Assert.True(NativePlaybackQueue.CanTarget(saved, b, saved));
-        Assert.False(NativePlaybackQueue.CanTarget(duplicate, b, duplicate));
-        Assert.False(NativePlaybackQueue.CanTarget(saved, b, new PlaybackQueue(player, [a, c, b])));
-        Assert.False(NativePlaybackQueue.CanTarget(saved, b, null));
-        Assert.True(NativePlaybackQueue.MatchesRow("Title B Tag: VIP Band 03:30", b));
-        Assert.False(NativePlaybackQueue.MatchesRow("Title BB Tag: VIP Band 03:30", b));
-        Assert.False(NativePlaybackQueue.MatchesRow("Title B Tag: VIP Band2 03:30", b));
-        Assert.False(NativePlaybackQueue.MatchesRow("Title B Band 04:30", b));
         Assert.False(QueueRemoval.RemovedOnly(saved, b, saved));
         Assert.False(QueueRemoval.RemovedOnly(saved, b, new PlaybackQueue(player, [a, b])));
         Assert.False(QueueRemoval.RemovedOnly(saved, b, new PlaybackQueue(player, [c, a])));
@@ -396,107 +133,367 @@ public sealed partial class FloatingPanelInputTests
     }
 
     [Theory]
-    [InlineData("Netease", 1.0)]
-    [InlineData("Netease", 1.5)]
-    [InlineData("QQMusic", 1.25)]
-    [InlineData("QQMusic", 2.0)]
-    public void PlaybackQueueLayoutSearchAndCollapse(string source, double scale)
+    [InlineData(1.0)]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    [InlineData(2.0)]
+    public void PlaybackQueueAlignsWithRailAndFlipsAtWorkAreaEdges(double scale)
+    {
+        var work = new Rect(-2560, -300, 2560, 1400);
+        var card = new Rect(-1800, 500, 408 * scale, 124 * scale);
+        var result = PlaybackQueueWindow.Place(card, work, scale);
+        Assert.Equal(card.Right + 8 * scale, result.Left);
+        Assert.Equal(card.Bottom, result.Bottom);
+        card.X = -card.Width;
+        var left = PlaybackQueueWindow.Place(card, work, scale);
+        Assert.Equal(card.Left - 8 * scale, left.Right);
+        Assert.True(work.Contains(left));
+        Assert.True(work.Contains(PlaybackQueueWindow.Place(new Rect(-2500, -295, 408, 124), work, scale)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlaybackQueueOpensAsOwnedWindowAndClosesWithTheRail(bool floating)
     {
         RunSta(() =>
         {
-            var actions = new StubExtensionActions { Status = FavoriteStatus.Liked };
-            var adapter = new TestExtensionAdapter(actions, sourceApp: source,
-                settingsSourceId: AppCompositionRoot.BuiltInPlayerExtensions.Find(source)!.SettingsSourceId);
-            var controller = new PlayerExtensionController(new PlayerExtensionRegistry([adapter]));
-            using var panel = new LyricsControlPanelWindow(_ => { }, _ => { }, controller);
-            panel.ConfigurePlayerExtensions(new AppSettings { ShowPlayerExtensions = true });
-            var songs = Enumerable.Range(1, 924).Select(n =>
-                new QueueSong(n, n.ToString(System.Globalization.CultureInfo.InvariantCulture), "曲目 " + n, "歌手", 215)).ToArray();
-            songs[10] = new(11, "11", "暮色车站", "林屿", 206);
-            songs[11] = new(12, "12", "晚风经过的街道", "夏遥", 248);
-            songs[12] = new(13, "13", "海岸线以北", "林屿 / 白帆", 223);
-            songs[13] = new(14, "14", "雨后的蓝色", "江林", 238);
-            songs[14] = new(15, "15", "下一站，山谷", "远行乐队", 190);
-            var track = ExtensionTrack(source) with { Title = songs[11].Title, Artist = songs[11].Artist, SongId = "12" };
-            panel.UpdateTrack(track, true, null, null, false, PlayerSourceBadgeResolver.Resolve(source, new AppSettings()));
-            panel.UpdatePlayerExtensions(ExtensionContext(track, PlaybackOrder.RepeatList, true, true));
+            var actions = new StubExtensionActions();
+            using var controller = new PlayerExtensionController(new PlayerExtensionRegistry([new TestExtensionAdapter(actions)]));
+            controller.Update(ExtensionContext(ExtensionTrack()));
+            Window host = floating
+                ? new FloatingPlayerExtensionsWindow(controller)
+                {
+                    CreateQueueMaterial = () => new FloatingMaterialFallbackWindow(),
+                    GroupBounds = new Rect(200, 450, 408, 146)
+                }
+                : new LyricsControlPanelWindow(_ => { }, _ => { }, controller);
+            try
+            {
+                host.Show();
+                if (host is FloatingPlayerExtensionsWindow rail) rail.SetPanelVisible(true, immediate: true);
+                var size = host.RenderSize;
+                var button = Assert.IsType<Button>(host.FindName("PlaybackQueueButton"));
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var queue = Assert.Single(host.OwnedWindows.OfType<PlaybackQueueWindow>());
+                WaitForVisibleQueue(queue);
+                Assert.True(controller.State.QueueOpen);
+                Assert.Equal("accent", button.Tag);
+                Assert.Equal(size, host.RenderSize);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.False(controller.State.QueueOpen);
+                Assert.False(queue.IsVisible);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.True(controller.State.QueueOpen);
+                controller.Update(null);
+                Assert.Empty(host.OwnedWindows.OfType<PlaybackQueueWindow>());
+            }
+            finally { host.Close(); }
+        });
+    }
+
+    private sealed class QueueStub(QueueSnapshot snapshot) : IPlaybackQueueCapability
+    {
+        internal TaskCompletionSource<PlayResult> Sent { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<CancellationToken> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal List<QueueSong> Calls { get; } = [];
+        public Task<PlayResult> PlayAsync(PlayerExtensionContext context, QueueSnapshot expected, QueueSong song,
+            CancellationToken token)
+        {
+            Calls.Add(song);
+            Started.SetResult(token);
+            return Sent.Task;
+        }
+
+        public Task<QueueSnapshot?> ReadAsync(PlayerExtensionContext context, CancellationToken token) =>
+            Task.FromResult<QueueSnapshot?>(snapshot);
+    }
+
+    [Fact]
+    public async Task PlaybackQueueRejectsUnsupportedAndStaleCommandsAndCancelsPendingPlay()
+    {
+        var first = new QueueSong(1, "1", "Title", "Artist", 210);
+        var second = new QueueSong(2, "2", "Target", "Artist", 213);
+        var snapshot = new QueueSnapshot(new("Netease", [first, second]), 0, Playable: new HashSet<int> { 2 });
+        var stub = new QueueStub(snapshot);
+        using var controller = new PlaybackQueueController(stub, ExtensionContext(ExtensionTrack()));
+        await controller.RefreshAsync();
+        await controller.ExecuteAsync(snapshot, first, false);
+        await controller.ExecuteAsync(snapshot with { Current = -1 }, second, false);
+        Assert.Empty(stub.Calls);
+        var pending = controller.ExecuteAsync(snapshot, second, false);
+        var token = await stub.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await controller.ExecuteAsync(snapshot, second, false);
+        Assert.Equal(second, Assert.Single(stub.Calls));
+        controller.Dispose();
+        Assert.True(token.IsCancellationRequested);
+        stub.Sent.SetResult(PlayResult.Confirmed);
+        await pending;
+        Assert.Null(controller.Snapshot);
+    }
+
+    [Fact]
+    public void PlaybackQueueClosesOnSessionReplacementOrSwitchOff()
+    {
+        RunSta(() =>
+        {
+            using var panel = CreateExtensionPanel(new StubExtensionActions(), out var controller);
+            var context = ExtensionContext(ExtensionTrack());
+            controller.Update(context);
             controller.SetVisible(true);
-            panel.SeekSlider.IsEnabled = true;
-            panel.SeekSlider.Value = 375;
-            panel.ElapsedText.Text = "1:33";
-            panel.DurationText.Text = "4:08";
-            panel.VisualRoot.Opacity = 1;
-            var background = new SolidColorBrush(NativeWindowTheme.IsLight ? Color.FromRgb(246, 246, 246) : Color.FromRgb(43, 43, 43));
-            panel.Surface.Background = panel.QueueCard.Background = panel.PlayerExtensions.Background = background;
-            panel.QueueCard.Visibility = Visibility.Visible;
-            panel.SetExpanded(true);
-            panel.PresentQueue(new PlaybackQueue(source, songs), track);
-            void Arrange()
+            Assert.Null(controller.Queue);
+            var queue = controller.OpenQueue();
+            Assert.NotNull(queue);
+            var closed = false;
+            queue.Closed += () => closed = true;
+            controller.Update(context with { SessionRevision = 2 });
+            Assert.True(closed);
+            Assert.False(controller.State.QueueOpen);
+            Assert.NotNull(controller.OpenQueue());
+            controller.Configure(new AppSettings { ShowPlayerExtensions = false });
+            Assert.Null(controller.Queue);
+            Assert.Null(controller.OpenQueue());
+        });
+    }
+
+    [Fact]
+    public void PlaybackQueueCompactRowsSearchAndMenusFollowCapabilities()
+    {
+        RunSta(() =>
+        {
+            var songs = Enumerable.Range(1, 24).Select(i => new QueueSong(i, i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                i switch { 11 => "暮色车站", 12 => "晚风经过的街道", 13 => "河岸来信", 14 => "雨后的蓝色", 15 => "下一站，山谷",
+                    16 => "在夏天结束之前再去看一次海", 17 => "海边日记", _ => new string('长', 75) },
+                i switch { 11 => "林屿", 12 => "夏夏", 13 => "林屿 / 白帆", 14 => "江林", 15 => "远行乐队",
+                    16 => "夏夏 / 陈蓝", _ => "星野" }, 180 + i)).ToArray();
+            var snapshot = new QueueSnapshot(new PlaybackQueue("Netease", songs), 11, true,
+                new HashSet<int> { 11, 13 }, new HashSet<int> { 11 });
+            using var controller = new PlaybackQueueController(new QueueStub(snapshot), ExtensionContext(ExtensionTrack()));
+            var window = new PlaybackQueueWindow(controller);
+            try
             {
-                var size = new System.Windows.Size(panel.Width, panel.Height);
-                panel.VisualRoot.InvalidateMeasure();
-                panel.VisualRoot.Measure(size);
-                panel.VisualRoot.Arrange(new Rect(size));
-                panel.VisualRoot.UpdateLayout();
+                window.Surface.Background = (System.Windows.Media.Brush)window.Resources["MenuSurface"];
+                window.ShowActivated = false;
+                window.Show();
+                window.Measure(new System.Windows.Size(360, 288));
+                window.Arrange(new Rect(0, 0, 360, 288));
+                CompleteStartupPanel(window.Dispatcher.InvokeAsync(controller.RefreshAsync).Task.Unwrap());
+                window.UpdateLayout();
+                Assert.Equal(24, window.Songs.Items.Count);
+                var current = Assert.IsType<QueueRow>(window.Songs.SelectedItem);
+                Assert.True(current.Current);
+                Assert.Equal(12, current.Song.Number);
+                Assert.Equal([true, true, false], window.BuildMenu(snapshot, current).Items.Cast<MenuItem>().Select(i => i.IsEnabled));
+                Assert.Equal([false, true, false], window.BuildMenu(snapshot, (QueueRow)window.Songs.Items[1]).Items.Cast<MenuItem>().Select(i => i.IsEnabled));
+                Assert.Equal([true, true, true], window.BuildMenu(snapshot, (QueueRow)window.Songs.Items[10]).Items.Cast<MenuItem>().Select(i => i.IsEnabled));
+                Assert.Equal(360, window.ActualWidth);
+                var scroller = Assert.IsType<ScrollViewer>(window.Songs.Template.FindName("RowsScroll", window.Songs));
+                var presenter = Assert.IsType<ScrollContentPresenter>(scroller.Template.FindName("PART_ScrollContentPresenter", scroller));
+                var scrollBar = Assert.IsType<System.Windows.Controls.Primitives.ScrollBar>(scroller.Template.FindName("PART_VerticalScrollBar", scroller));
+                Assert.Equal(8d, scrollBar.ActualWidth);
+                var presenterRight = presenter.TransformToAncestor(window.Surface).Transform(new System.Windows.Point(presenter.ActualWidth, 0)).X;
+                var scrollBarLeft = scrollBar.TransformToAncestor(window.Surface).Transform(new System.Windows.Point(0, 0)).X;
+                Assert.True(presenterRight <= scrollBarLeft, $"Row presenter right ({presenterRight}) overlaps scrollbar left ({scrollBarLeft}).");
+                if (Environment.GetEnvironmentVariable("TBL_QUEUE_PREVIEW") is { Length: > 0 } output)
+                {
+                    scrollBar.BeginAnimation(UIElement.OpacityProperty, null);
+                    scrollBar.Opacity = 1;
+                    window.UpdateLayout();
+                    var bitmap = new RenderTargetBitmap(540, 432, 144, 144, PixelFormats.Pbgra32);
+                    bitmap.Render(window.Surface);
+                    scrollBar.ClearValue(UIElement.OpacityProperty);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var stream = File.Create(output);
+                    encoder.Save(stream);
+                }
+                window.Search.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.Filter.Text = "来信 白帆";
+                Assert.Equal(13, Assert.Single(window.Songs.Items.Cast<QueueRow>()).Song.Number);
+                window.Filter.Text = "#16";
+                Assert.Equal(16, Assert.Single(window.Songs.Items.Cast<QueueRow>()).Song.Number);
+                window.Back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal(24, window.Songs.Items.Count);
             }
-            Arrange();
-            PumpMessages(TimeSpan.FromMilliseconds(40));
-            Arrange();
-            Assert.Equal(924, panel.QueueList.Items.Count);
-            Assert.Equal(11, panel.QueueList.SelectedIndex);
-            var menu = panel.BuildQueueMenu(songs[12], new PlaybackQueue(source, songs));
-            Assert.Equal(4, menu.Items.Count);
-            Assert.Equal(Text.T("UI_Play"), ((MenuItem)menu.Items[0]).Header);
-            menu.ApplyTemplate();
-            menu.Measure(new System.Windows.Size(320, 200));
-            menu.Arrange(new Rect(menu.DesiredSize));
-            Assert.True(menu.ActualHeight >= 105);
-            Assert.Equal(Text.T(source == "Netease" ? "UI_QueueRemove" : "UI_QueueRemoveDisabled"), ((MenuItem)menu.Items[3]).Header);
-            Assert.Equal(Text.T(source == "Netease" ? "UI_QueueRemoveHint" : "UI_QueueRemoveUnsupported"), ((MenuItem)menu.Items[3]).ToolTip);
-            Assert.Equal(source == "Netease", ((MenuItem)menu.Items[3]).IsEnabled);
-            Assert.Equal(11, panel.QueueList.SelectedIndex);
-            var scroll = (ScrollViewer)panel.QueueList.Template.FindName("RowsScroll", panel.QueueList);
-            Assert.InRange(scroll.VerticalOffset, 9.9, 10.1);
-            Assert.NotNull(panel.QueueList.ItemContainerGenerator.ContainerFromIndex(11));
-            Assert.Null(panel.QueueList.ItemContainerGenerator.ContainerFromIndex(500));
-            var origin = new System.Windows.Point(10, 20);
-            var bottom = panel.GetPlaybackBounds(origin, scale, panel.Height * scale);
-            var row = panel.GetExtensionBounds(origin, scale, panel.Height * scale);
-            var top = panel.GetQueueBounds(origin, scale);
-            Assert.Equal(bottom.Top, row.Top, 4);
-            Assert.Equal(top.Bottom + 8 * scale, bottom.Top, 4);
-            Assert.Equal(top.Right, row.Right, 4);
-            var bitmap = new RenderTargetBitmap((int)(panel.Width * scale), (int)(panel.Height * scale),
-                96 * scale, 96 * scale, PixelFormats.Pbgra32);
-            bitmap.Render(panel.VisualRoot);
-            var pixels = ReadIconPixels(bitmap);
-            var gapStart = (int)Math.Ceiling((panel.QueueCard.Height + 1) * scale);
-            var gapEnd = (int)Math.Floor((panel.QueueCard.Height + 7) * scale);
-            for (var y = gapStart; y < gapEnd; y++)
-                for (var x = 0; x < bitmap.PixelWidth; x++)
-                    Assert.Equal(0, pixels[(y * bitmap.PixelWidth + x) * 4 + 3]);
-            if (Environment.GetEnvironmentVariable("TASKBARLYRICS_PANEL_PREVIEW_DIR") is { Length: > 0 } folder)
+            finally { window.Close(); }
+            Assert.Null(window.Songs.ItemsSource);
+        });
+    }
+
+    [Fact]
+    public void QueueScrollThumbHeightKeepsMinimumWithoutClippingLongLists()
+    {
+        var converter = new QueueScrollThumbHeightConverter();
+        var longThumb = Assert.IsType<double>(converter.Convert([234d, 7d, 517d], typeof(double), null!, System.Globalization.CultureInfo.InvariantCulture));
+        var shortThumb = Assert.IsType<double>(converter.Convert([234d, 7d, 17d], typeof(double), null!, System.Globalization.CultureInfo.InvariantCulture));
+        var invalidThumb = Assert.IsType<double>(converter.Convert([0d, 0d, 0d], typeof(double), null!, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(28d, longThumb);
+        Assert.True(shortThumb > 28d && shortThumb < 234d);
+        Assert.Equal(28d, invalidThumb);
+    }
+
+    [Fact]
+    public void PlaybackQueueScrollSuppressesRowHoverUntilPointerMoves()
+    {
+        RunSta(() =>
+        {
+            var songs = Enumerable.Range(1, 24).Select(i => new QueueSong(i, i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                $"Track {i}", $"Artist {i}", 180 + i)).ToArray();
+            var snapshot = new QueueSnapshot(new PlaybackQueue("Netease", songs), 11, true, new HashSet<int> { 11, 13 });
+            using var controller = new PlaybackQueueController(new QueueStub(snapshot), ExtensionContext(ExtensionTrack()));
+            var window = new PlaybackQueueWindow(controller);
+            try
             {
-                var png = new PngBitmapEncoder();
-                png.Frames.Add(BitmapFrame.Create(bitmap));
-                using var output = File.Create(Path.Combine(folder, $"Queue-{source}-{scale * 100:0}.png"));
-                png.Save(output);
+                window.ShowActivated = false;
+                window.Show();
+                window.Measure(new System.Windows.Size(360, 288));
+                window.Arrange(new Rect(0, 0, 360, 288));
+                CompleteStartupPanel(window.Dispatcher.InvokeAsync(controller.RefreshAsync).Task.Unwrap());
+                window.UpdateLayout();
+                Assert.False(window.SuppressRowHover);
+
+                var scroller = Assert.IsType<ScrollViewer>(window.Songs.Template.FindName("RowsScroll", window.Songs));
+                scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 2);
+                window.UpdateLayout();
+                Assert.True(window.SuppressRowHover);
+
+                var origin = new System.Windows.Point(100, 100);
+                window.BeginScrollHoverSuppression(origin, 1000);
+                // Zero-delta and sub-threshold moves stay suppressed after the grace window.
+                window.HandlePointerMove(origin, 1200);
+                window.HandlePointerMove(new System.Windows.Point(101.5, 100), 1200);
+                Assert.True(window.SuppressRowHover);
+
+                // Small drift during active scroll grace window stays suppressed.
+                window.HandlePointerMove(new System.Windows.Point(104, 100), 1050);
+                Assert.True(window.SuppressRowHover);
+
+                // Deliberate move during active scroll clears suppression.
+                window.HandlePointerMove(new System.Windows.Point(112, 100), 1050);
+                Assert.False(window.SuppressRowHover);
+
+                // Normal move (>= 2 DIP) after grace window clears suppression.
+                window.BeginScrollHoverSuppression(origin, 2000);
+                window.HandlePointerMove(new System.Windows.Point(102, 100), 2200);
+                Assert.False(window.SuppressRowHover);
+
+                // Clicking inside the song list clears suppression immediately.
+                window.BeginScrollHoverSuppression(origin, 3000);
+                window.Songs.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                    { RoutedEvent = Mouse.PreviewMouseDownEvent });
+                Assert.False(window.SuppressRowHover);
+
+                // Dragging the scrollbar thumb keeps hover suppressed even across large moves until drag ends and pointer moves.
+                var scrollBar = Assert.IsType<System.Windows.Controls.Primitives.ScrollBar>(scroller.Template.FindName("PART_VerticalScrollBar", scroller));
+                var track = Assert.IsType<System.Windows.Controls.Primitives.Track>(scrollBar.Template.FindName("PART_Track", scrollBar));
+                var thumb = Assert.IsType<System.Windows.Controls.Primitives.Thumb>(track.Thumb);
+                thumb.RaiseEvent(new System.Windows.Controls.Primitives.DragStartedEventArgs(0, 0));
+                Assert.True(window.SuppressRowHover);
+                window.HandlePointerMove(new System.Windows.Point(350, 220), 4000);
+                Assert.True(window.SuppressRowHover);
+                thumb.RaiseEvent(new System.Windows.Controls.Primitives.DragCompletedEventArgs(0, 40, false));
+                Assert.True(window.SuppressRowHover);
+                var afterOrigin = Mouse.GetPosition(window);
+                window.HandlePointerMove(new System.Windows.Point(afterOrigin.X + 20, afterOrigin.Y), Environment.TickCount64 + 500);
+                Assert.False(window.SuppressRowHover);
             }
-            panel.SearchQueue.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            panel.QueueFilter.Text = "林屿";
-            Assert.Equal(2, panel.QueueList.Items.Count);
-            panel.QueueFilter.Text = "晚风";
-            Assert.Equal(0, panel.QueueList.SelectedIndex);
-            panel.QueueFilter.Text = "missing";
-            Assert.Empty(panel.QueueList.Items);
-            panel.LocateQueue.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Equal(11, panel.QueueList.SelectedIndex);
-            Assert.Equal(Visibility.Collapsed, panel.SearchBox.Visibility);
-            panel.SetExpanded(false);
-            Arrange();
-            Assert.Equal(Visibility.Collapsed, panel.QueueBody.Visibility);
-            Assert.Equal(172, panel.Height);
-            Assert.Equal(panel.Height - 124, panel.Surface.TranslatePoint(default, panel.VisualRoot).Y, 4);
+            finally { window.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    [InlineData(2.0)]
+    public void PlaybackQueuePlacementSupportsResizedHeightAndPanelMinimum(double scale)
+    {
+        var work = new Rect(0, 0, 1920 * scale, 1040 * scale);
+        var taskbarCard = new Rect(500 * scale, 880 * scale, 408 * scale, 124 * scale);
+        var floatingCard = new Rect(500 * scale, 858 * scale, 462 * scale, 146 * scale);
+
+        // Growing upward preserves the bottom anchor with the adjacent panel.
+        var taller = PlaybackQueueWindow.Place(taskbarCard, work, scale, 420);
+        Assert.Equal(Math.Round(420 * scale), taller.Height);
+        Assert.Equal(taskbarCard.Bottom, taller.Bottom);
+
+        // Shrinking below the panel minimum clamps to the panel's own height and aligns top/bottom.
+        var taskbarMin = PlaybackQueueWindow.Place(taskbarCard, work, scale, 80);
+        Assert.Equal(taskbarCard.Height, taskbarMin.Height);
+        Assert.Equal(taskbarCard.Top, taskbarMin.Top);
+        Assert.Equal(taskbarCard.Bottom, taskbarMin.Bottom);
+
+        var floatingMin = PlaybackQueueWindow.Place(floatingCard, work, scale, 80);
+        Assert.Equal(floatingCard.Height, floatingMin.Height);
+        Assert.Equal(floatingCard.Top, floatingMin.Top);
+        Assert.Equal(floatingCard.Bottom, floatingMin.Bottom);
+
+        // Upward drag caps at available headroom above the anchored bottom; downward drag caps at MinHeightPx.
+        var startHeight = Math.Round(288 * scale);
+        var maxUp = PlaybackQueueWindow.ComputeResizedHeightPx(
+            startHeight, 700 * scale, -500 * scale, taskbarCard, work, scale, bottomAnchored: true, taskbarCard.Bottom);
+        Assert.Equal(taskbarCard.Bottom - work.Top, maxUp);
+        var maxDown = PlaybackQueueWindow.ComputeResizedHeightPx(
+            startHeight, 700 * scale, 1200 * scale, floatingCard, work, scale, bottomAnchored: true, floatingCard.Bottom);
+        Assert.Equal(floatingCard.Height, maxDown);
+    }
+
+    [Fact]
+    public void PlaybackQueuePixelScrollAndSmoothWheelAreStepless()
+    {
+        RunSta(() =>
+        {
+            var songs = Enumerable.Range(1, 30).Select(i => new QueueSong(i, i.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                $"Track {i}", $"Artist {i}", 180 + i)).ToArray();
+            var snapshot = new QueueSnapshot(new PlaybackQueue("Netease", songs), 0, true, new HashSet<int> { 1, 2 });
+            using var controller = new PlaybackQueueController(new QueueStub(snapshot), ExtensionContext(ExtensionTrack()));
+            var window = new PlaybackQueueWindow(controller);
+            try
+            {
+                PlaybackQueueWindow.ResetSessionHeight();
+                window.ShowActivated = false;
+                window.Show();
+                window.Measure(new System.Windows.Size(360, 288));
+                window.Arrange(new Rect(0, 0, 360, 288));
+                CompleteStartupPanel(window.Dispatcher.InvokeAsync(controller.RefreshAsync).Task.Unwrap());
+                window.UpdateLayout();
+
+                Assert.True(VirtualizingPanel.GetIsVirtualizing(window.Songs));
+                Assert.Equal(ScrollUnit.Pixel, VirtualizingPanel.GetScrollUnit(window.Songs));
+
+                var scroller = Assert.IsType<ScrollViewer>(window.Songs.Template.FindName("RowsScroll", window.Songs));
+                scroller.ScrollToVerticalOffset(17.5);
+                window.UpdateLayout();
+                // VirtualizingStackPanel rounds sub-pixel offsets to device pixels (18 instead of 0/34 row snaps).
+                Assert.InRange(scroller.VerticalOffset, 16.5, 18.5);
+
+                var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120)
+                {
+                    RoutedEvent = UIElement.PreviewMouseWheelEvent
+                };
+                window.Songs.RaiseEvent(wheel);
+                Assert.True(wheel.Handled);
+                Assert.True(window.SuppressRowHover);
+
+                var start = scroller.VerticalOffset;
+                var target = Math.Min(scroller.ScrollableHeight, start + 76d);
+                Assert.True(window.StepSmoothScroll(0.016));
+                window.UpdateLayout();
+                Assert.InRange(scroller.VerticalOffset, start + 1d, target - 1d);
+
+                var steps = 0;
+                while (window.StepSmoothScroll(0.016) && steps++ < 60)
+                {
+                    window.UpdateLayout();
+                }
+                window.UpdateLayout();
+                Assert.InRange(scroller.VerticalOffset, target - 1d, target + 1d);
+            }
+            finally
+            {
+                window.Close();
+                PlaybackQueueWindow.ResetSessionHeight();
+            }
         });
     }
 }

@@ -3,10 +3,9 @@ using Windows.Media.Control;
 
 namespace TaskbarLyrics.App;
 
-internal sealed class QqMusicFavoriteReader(SmtcMusicSessionProvider? provider) : IFavoriteCapability
+internal sealed class QqMusicFavoriteReader(SmtcMusicSessionProvider? provider, QqMusicPlaylistIndex index) : IFavoriteCapability
 {
     private static readonly TimeSpan ConfirmationVerificationAge = TimeSpan.FromSeconds(1);
-    private readonly QqMusicPlaylistIndex _index = QqMusicPlaylistIndex.CreateDefault();
     private (long Revision, string Source, long Account, long SongId)? _lastObservation;
     private (long Account, long SongId)? _commandTrack;
     private bool _hasCheckedConfirmation;
@@ -82,7 +81,7 @@ internal sealed class QqMusicFavoriteReader(SmtcMusicSessionProvider? provider) 
         var observation = await Task.Run(() =>
         {
             var id = QqMusicCurrentSongReader.Shared.Read(canUseRestoredId, cancellationToken);
-            return _index.ReadForNativeTrack(track, id, maximumVerificationAge, cancellationToken);
+            return index.ReadForNativeTrack(track, id, maximumVerificationAge, cancellationToken);
         }, cancellationToken);
 
         if (observation is not { } match ||

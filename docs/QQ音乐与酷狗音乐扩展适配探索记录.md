@@ -2,11 +2,11 @@
 
 ## 最新实现状态
 
-| 播放器 | 当前曲目 ID 及来源性质 | 收藏列表及来源性质 | 播放模式控制路径 |
+| 播放器 | 当前曲目 ID 及来源性质 | 收藏列表及来源性质 | 播放队列 |
 | --- | --- | --- | --- |
-| 网易云音乐 | 从 SMTC `Genres` 中提取 `NCM-` 后的数字歌曲 ID。属于播放器或插件通过系统会话提供的扩展元数据。 | 只读查询本地 SQLite `webdb.dat`。根据账号定位「我喜欢」，从 `playlistTrackIds.jsonStr` 读取歌曲 ID 集合。 | **已接入。** 通过 `SmtcPlaybackOrderCapability` 操作当前会话，按权限调用 `TryChangeAutoRepeatModeAsync` 或 `TryChangeShuffleActiveAsync`，以 SMTC 回报的模式确认。 |
-| QQ 音乐 | 通过 `QQMusic.dll` 指令特征定位并只读采样播放中或启动恢复的完整 ID。实测覆盖 `21.92` 和 `22.90.10.41.56`。按曲目元数据查询本地库的 ID 回退暂时关闭，内存样本不可用时收藏状态为未知。 | 只读解码本地加密 SQLite `qmlist64.db`。`Cat.Cat_textSongs` 保存「我喜欢」的本地编号，通过 `SongInfo.dwSigID` 关联到 `nWebID` 并缓存 ID 集合。 | **未接入。** 实测可从本地 `ConfigInfoXML1.dat` 的 `List.nPlayMode` 观察模式保存，属于只读探索。面板未注册播放模式能力。 |
-| 酷狗音乐 | 优先通过 `kugou.dll` 指令特征定位当前曲目对象，只读采样进程内存中的 `MixSongID`。内存路径缺少 ID 时，用 `KuGou.ini` 的歌曲哈希和本地 `KGMusicV3.db` 唯一匹配。 | 只读解码本地加密 SQLite `playlistV3.db`。根据 `KuGou.ini` 的当前账号定位「我喜欢」，读取对应歌单表的 `MixSongID`。 | **未接入。** 面板未注册播放模式能力。 |
+| 网易云音乐 | 从 SMTC `Genres` 中提取 `NCM-` 后的数字歌曲 ID。属于播放器或插件通过系统会话提供的扩展元数据。 | 只读查询本地 SQLite `webdb.dat`。根据账号定位「我喜欢」，从 `playlistTrackIds.jsonStr` 读取歌曲 ID 集合。 | 读取本地 `playingList`。切换其他歌曲、移除单曲需要 BetterNCM 队列插件。 |
+| QQ 音乐 | 通过 `QQMusic.dll` 指令特征定位并只读采样播放中或启动恢复的完整 ID。实测覆盖 `21.92` 和 `22.90.10.41.56`。按曲目元数据查询本地库的 ID 回退暂时关闭，内存样本不可用时收藏状态为未知。 | 只读解码本地加密 SQLite `qmlist64.db`。`Cat.Cat_textSongs` 保存「我喜欢」的本地编号，通过 `SongInfo.dwSigID` 关联到 `nWebID` 并缓存 ID 集合。 | 与收藏共用 `qmlist64.db`，读取 `Cat_nCatID = 985`。仅支持一步切换到的曲目，已知随机模式下禁用切换。 |
+| 酷狗音乐 | 优先通过 `kugou.dll` 指令特征定位当前曲目对象，只读采样进程内存中的 `MixSongID`。内存路径缺少 ID 时，用 `KuGou.ini` 的歌曲哈希和本地 `KGMusicV3.db` 唯一匹配。 | 只读解码本地加密 SQLite `playlistV3.db`。根据 `KuGou.ini` 的当前账号定位「我喜欢」，读取对应歌单表的 `MixSongID`。 | 暂无队列适配。 |
 
 实现参见 [网易云适配器](../TaskbarLyrics.App/NeteasePlayerExtensionAdapter.cs)、[QQ 音乐收藏索引](../TaskbarLyrics.App/QqMusicPlaylistIndex.cs)、[酷狗采样与回退](../TaskbarLyrics.App/SmtcMusicSessionProvider.cs) 和 [酷狗收藏索引](../TaskbarLyrics.App/KugouFavoriteIndex.cs)。
 

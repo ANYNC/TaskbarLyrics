@@ -35,6 +35,11 @@ internal partial class FloatingPlayerExtensionsWindow : Window
     private int _lastWidth = int.MinValue;
     private int _lastHeight = int.MinValue;
 
+    internal Func<IFloatingPanelMaterial>? CreateQueueMaterial { get; set; }
+    internal FloatingLyricsControlWindow? PlaybackPanel { get; set; }
+    internal Rect GroupBounds { get; set; }
+    internal bool QueueOpen => _extensions.State.QueueOpen;
+    internal (double Brightness, double Tint, double Blur) QueueAppearance { get; set; }
     internal bool IsClosed { get; private set; }
     internal bool IsPanelVisible { get; private set; }
     internal bool KeepOpenForKeyboard { get; private set; }
@@ -106,7 +111,7 @@ internal partial class FloatingPlayerExtensionsWindow : Window
         VisualRoot.IsHitTestVisible = visible;
         foreach (var control in new System.Windows.Controls.Control[]
         {
-            OpenPlayerButton, FavoriteStatus, PlaybackOrderButton, OpenPlayerSettingsButton
+            OpenPlayerButton, FavoriteStatus, PlaybackQueueButton, OpenPlayerSettingsButton
         }) control.IsTabStop = visible;
         if (_extensionsVisible != visible)
         {
@@ -142,9 +147,9 @@ internal partial class FloatingPlayerExtensionsWindow : Window
     {
         if (IsClosed) return;
         var state = _extensions.State;
-        PlayerExtensionPanelRenderer.ApplyVisibility(state, OpenPlayerButton, PlaybackOrderButton, FavoriteStatus);
+        PlayerExtensionPanelRenderer.ApplyVisibility(state, OpenPlayerButton, PlaybackQueueButton, FavoriteStatus);
         PlayerExtensionPanelRenderer.PaintOpenApp(state, OpenPlayerButton, OpenPlayerIcon);
-        PlayerExtensionPanelRenderer.PaintPlaybackOrder(state, PlaybackOrderButton, PlaybackOrderIcon);
+        PlayerExtensionPanelRenderer.PaintPlaybackQueue(state, PlaybackQueueButton, PlaybackQueueIcon, _light);
         PlayerExtensionPanelRenderer.PaintFavorite(state, this, FavoriteStatus, FavoriteHeart);
     }
 
@@ -163,10 +168,11 @@ internal partial class FloatingPlayerExtensionsWindow : Window
         else if (opened == false) AutomationProperties.SetName(OpenPlayerButton, Text.T("UI_OpenPlayerUnavailable"));
     }
 
-    private void OnPlaybackOrderClick(object sender, RoutedEventArgs e)
+    private void OnPlaybackQueueClick(object sender, RoutedEventArgs e)
     {
-        if (IsPanelVisible && PlaybackOrderButton.IsEnabled)
-            TaskObserver.Observe(_extensions.CycleOrderAsync(), "floating rail playback mode command");
+        if (IsPanelVisible && PlaybackQueueButton.IsEnabled && CreateQueueMaterial is { } create)
+            PlaybackQueueWindow.Toggle(this, _extensions, create, GroupBounds, _light ?? NativeWindowTheme.IsLight,
+                QueueAppearance.Brightness, QueueAppearance.Tint, QueueAppearance.Blur, PlaybackPanel);
     }
 
     private void OnFavoriteClick(object sender, RoutedEventArgs e)
@@ -199,6 +205,7 @@ internal partial class FloatingPlayerExtensionsWindow : Window
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
+            if (QueueOpen) { _extensions.CloseQueue(); return; }
             Dismissed?.Invoke(this, EventArgs.Empty);
             return;
         }
@@ -233,6 +240,7 @@ internal partial class FloatingPlayerExtensionsWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         IsClosed = true;
+        PlaybackPanel = null;
         _extensions.Changed -= OnExtensionsChanged;
         if (_extensionsVisible)
         {

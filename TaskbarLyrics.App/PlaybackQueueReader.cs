@@ -13,22 +13,14 @@ internal sealed record QueueSong(int Number, string Id, string Title, string Art
 
 internal readonly record struct PlaybackQueue(string Source, QueueSong[] Songs)
 {
-    public int Find(TrackInfo? track, QueueSong? requested = null)
+    public int Find(TrackInfo? track)
     {
         if (track is null || track.SourceApp != Source) return -1;
         if (!string.IsNullOrWhiteSpace(track.SongId))
         {
             var byId = Array.FindIndex(Songs, song => song.Id == track.SongId);
-            if (byId >= 0) return byId;
+            return byId >= 0 && Array.FindLastIndex(Songs, song => song.Id == track.SongId) == byId ? byId : -1;
         }
-        // QQ sometimes reports identical metadata for two catalog entries.
-        // Only disambiguate with a verified native row after an explicit play.
-        if (Source == "QQMusic" && requested is not null && string.IsNullOrEmpty(track.SongId) &&
-            !string.IsNullOrWhiteSpace(track.Artist) && track.Duration.TotalSeconds > 0 &&
-            requested.Title.Trim().Equals(track.Title.Trim(), StringComparison.OrdinalIgnoreCase) &&
-            QqMusicPlaylistIndex.ArtistsMatch(track.Artist, requested.Artist) &&
-            Math.Abs(requested.Seconds - track.Duration.TotalSeconds) <= 3 &&
-            Array.IndexOf(Songs, requested) is >= 0 and var requestedIndex) return requestedIndex;
         var byName = -1;
         for (int i = 0; i < Songs.Length; i++)
         {
@@ -47,52 +39,25 @@ internal readonly record struct PlaybackQueue(string Source, QueueSong[] Songs)
 
 // Read the local playing queue only. Do not substitute favorites, history or a
 // previous session's saved playlist when the current source is unavailable.
-internal sealed class PlaybackQueueReader
+internal static class PlaybackQueueReader
 {
     private const int Limit = 20000;
     private static readonly string NetEasePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "NetEase", "CloudMusic", "webdata", "file", "playingList");
-    private static readonly string QqPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "Tencent", "QQMusic", "qmlist64.db");
-    private readonly Lock _gate = new();
-    private (string Source, long Size, DateTime Modified, PlaybackQueue Queue)? _cached;
 
-    internal PlaybackQueue? Read(string source, CancellationToken token)
+    // Confirmation reads must see the client's actual list, even if the file stamp was preserved.
+    internal static PlaybackQueue? ReadNetease(CancellationToken token) => CreateNeteaseReader().Read(token);
+
+    internal static PlaybackQueueCache CreateNeteaseReader(string? path = null, TimeProvider? clock = null)
     {
-        if (source is not ("QQMusic" or "Netease")) return null;
-        lock (_gate)
+        var source = path ?? NetEasePath;
+        return new(() => PlaylistFileStamp.Read(source), token =>
         {
-            token.ThrowIfCancellationRequested();
-            try
-            {
-                var file = new FileInfo(source == "QQMusic" ? QqPath : NetEasePath);
-                if (!file.Exists || file.Length is <= 0 or > 33554432) return null;
-                var modified = file.LastWriteTimeUtc;
-                var size = file.Length;
-                if (_cached is { } cache && cache.Source == source && cache.Size == size &&
-                    cache.Modified == modified) return cache.Queue;
-                PlaybackQueue? queue;
-                if (source == "QQMusic")
-                    queue = new QqMusicPlaylistIndex(file.FullName).ReadQueue(token);
-                else
-                {
-                    using var stream = File.Open(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                    queue = FromNetEase(stream, token);
-                }
-                file.Refresh();
-                if (queue is not { } snapshot || !file.Exists || file.LastWriteTimeUtc != modified || file.Length != size)
-                    return null;
-                _cached = (source, size, modified, snapshot);
-                return snapshot;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException or
-                JsonException or InvalidOperationException or FormatException or OverflowException)
-            {
-                return null;
-            }
-        }
+            using var stream = File.Open(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (stream.Length is <= 0 or > 33554432) return null;
+            return FromNetEase(stream, token);
+        }, clock, path: source);
     }
 
     internal static PlaybackQueue? FromNetEase(Stream stream, CancellationToken token)

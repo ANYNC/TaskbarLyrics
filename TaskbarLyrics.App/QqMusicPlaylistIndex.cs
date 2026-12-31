@@ -63,12 +63,8 @@ internal sealed class QqMusicPlaylistIndex(string databasePath, TimeProvider? ti
     private T? ReadLocalIndex<T>(Func<SqliteConnection, T?> query, CancellationToken token) where T : struct =>
         PlayerPlaylistSnapshot.Read(databasePath, QqMusicPlaylistDatabase.TryDecode, query, token);
 
-    internal PlaybackQueue? ReadQueue(CancellationToken token)
-    {
-        if (ReadCommittedStamp() is not { } stamp) return null;
-        var queue = ReadLocalIndex<PlaybackQueue>(db => PlaybackQueueReader.FromQq(db, token), token);
-        return ReadCommittedStamp() == stamp ? queue : null;
-    }
+    internal PlaybackQueueCache CreateQueueReader() => new(ReadCommittedStamp,
+        token => ReadLocalIndex<PlaybackQueue>(db => PlaybackQueueReader.FromQq(db, token), token), _clock, _gate, databasePath, sqlite: true);
 
     private QqMusicFavoriteObservation? ForgetPlaylist()
     {
@@ -76,11 +72,10 @@ internal sealed class QqMusicPlaylistIndex(string databasePath, TimeProvider? ti
         return null;
     }
 
-    private FileStamp? ReadCommittedStamp()
+    private PlaylistFileStamp? ReadCommittedStamp()
     {
-        var file = new FileInfo(databasePath);
-        if (!file.Exists || HasPendingPages(databasePath + "-journal") || HasPendingPages(databasePath + "-wal")) return null;
-        return new(file.LastWriteTimeUtc, file.CreationTimeUtc, file.Length);
+        if (HasPendingPages(databasePath + "-journal") || HasPendingPages(databasePath + "-wal")) return null;
+        return PlaylistFileStamp.Read(databasePath);
     }
 
     private static bool HasPendingPages(string path)
@@ -212,13 +207,11 @@ internal sealed class QqMusicPlaylistIndex(string databasePath, TimeProvider? ti
     }
 
     // Published sets are immutable after construction.
-    private sealed record CachedPlaylist(FileStamp Stamp, long VerifiedAt, FavoriteIds Favorites,
+    private sealed record CachedPlaylist(PlaylistFileStamp Stamp, long VerifiedAt, FavoriteIds Favorites,
         TrackInfo LastTrack, long? LastNativeId, QqMusicFavoriteObservation? LastObservation)
     {
         internal QqMusicFavoriteObservation? Lookup(TrackInfo track, long? verifiedNativeId = null) =>
             Favorites.LookupNative(verifiedNativeId) ??
             (LastTrack == track && LastNativeId == verifiedNativeId ? LastObservation : null);
     }
-
-    private readonly record struct FileStamp(DateTime LastWriteTime, DateTime CreationTime, long Length);
 }

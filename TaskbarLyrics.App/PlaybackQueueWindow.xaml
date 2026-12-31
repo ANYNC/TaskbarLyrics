@@ -1,0 +1,418 @@
+<Window x:Class="TaskbarLyrics.App.PlaybackQueueWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:TaskbarLyrics.App"
+        Title="{local:Translate Text='UI_QueueTitle'}" WindowStyle="None" ResizeMode="NoResize"
+        ShowInTaskbar="False" AllowsTransparency="True" Background="Transparent"
+        Width="360" Height="288" UseLayoutRounding="True"
+        PreviewKeyDown="OnQueueKey">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="PlaybackControlStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <local:QueueScrollThumbHeightConverter x:Key="QueueScrollThumbHeight"/>
+            <!-- Lucide 24px paths, shared by the toolbar, row actions and menu. -->
+            <Geometry x:Key="Search">M21 21l-4.34-4.34 M19 11a8 8 0 1 0 -16 0a8 8 0 1 0 16 0</Geometry>
+            <Geometry x:Key="LocateFixed">M2 12H5 M19 12H22 M12 2V5 M12 19V22 M19 12a7 7 0 1 0 -14 0a7 7 0 1 0 14 0 M15 12a3 3 0 1 0 -6 0a3 3 0 1 0 6 0</Geometry>
+            <Geometry x:Key="ArrowLeft">M12 19L5 12 12 5 M19 12H5</Geometry>
+            <Geometry x:Key="X">M18 6L6 18 M6 6L18 18</Geometry>
+            <Geometry x:Key="Play">M6 3L20 12 6 21Z</Geometry>
+            <Geometry x:Key="Ellipsis">M6 12a1 1 0 1 0 -2 0a1 1 0 1 0 2 0 M13 12a1 1 0 1 0 -2 0a1 1 0 1 0 2 0 M20 12a1 1 0 1 0 -2 0a1 1 0 1 0 2 0</Geometry>
+            <Geometry x:Key="Copy">M10 8H20Q22 8 22 10V20Q22 22 20 22H10Q8 22 8 20V10Q8 8 10 8Z M4 16Q2 16 2 14V4Q2 2 4 2H14Q16 2 16 4</Geometry>
+            <Geometry x:Key="Trash2">M3 6h18 M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6 M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2 M10 10v8 M14 10v8</Geometry>
+            <DataTemplate x:Key="ToolbarGlyph">
+                <Viewbox Width="15" Height="15">
+                    <Canvas Width="24" Height="24">
+                        <Path Data="{Binding}" Stroke="{Binding RelativeSource={RelativeSource AncestorType=ContentPresenter}, Path=(TextElement.Foreground)}"
+                              StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                    </Canvas>
+                </Viewbox>
+            </DataTemplate>
+            <DataTemplate x:Key="HeaderGlyph">
+                <Viewbox Width="16" Height="16">
+                    <Canvas Width="24" Height="24">
+                        <Path Data="{Binding}" Stroke="{Binding RelativeSource={RelativeSource AncestorType=ContentPresenter}, Path=(TextElement.Foreground)}"
+                              StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                    </Canvas>
+                </Viewbox>
+            </DataTemplate>
+            <DataTemplate x:Key="RowGlyph">
+                <Viewbox Width="14" Height="14">
+                    <Canvas Width="24" Height="24">
+                        <Path Data="{Binding}" Stroke="{Binding RelativeSource={RelativeSource AncestorType=ContentPresenter}, Path=(TextElement.Foreground)}"
+                              StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                    </Canvas>
+                </Viewbox>
+            </DataTemplate>
+            <DataTemplate x:Key="MoreGlyph">
+                <Viewbox Width="15" Height="15">
+                    <Canvas Width="24" Height="24">
+                        <Path Data="{Binding}" Stroke="{Binding RelativeSource={RelativeSource AncestorType=ContentPresenter}, Path=(TextElement.Foreground)}"
+                              StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                    </Canvas>
+                </Viewbox>
+            </DataTemplate>
+            <DataTemplate x:Key="ClearGlyph">
+                <Viewbox Width="12" Height="12">
+                    <Canvas Width="24" Height="24">
+                        <Path Data="{Binding}" Stroke="{Binding RelativeSource={RelativeSource AncestorType=ContentPresenter}, Path=(TextElement.Foreground)}"
+                              StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                    </Canvas>
+                </Viewbox>
+            </DataTemplate>
+            <Style x:Key="Action" TargetType="Button" BasedOn="{StaticResource ExtensionRailButton}">
+                <Setter Property="ContentTemplate" Value="{StaticResource ToolbarGlyph}"/>
+                <Setter Property="Width" Value="30"/>
+                <Setter Property="Height" Value="30"/>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource Hover}"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="RowAction" TargetType="Button" BasedOn="{StaticResource ExtensionRailButton}">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="{DynamicResource PanelSubtle}"/>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Foreground" Value="{DynamicResource PanelForeground}"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Setter Property="Foreground" Value="{DynamicResource PanelForeground}"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+            <ControlTemplate x:Key="QueuePopup" TargetType="ContextMenu">
+                <Border x:Name="PopupFrame" Margin="6" Padding="{TemplateBinding Padding}" BorderThickness="{TemplateBinding BorderThickness}"
+                        Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        CornerRadius="9" SnapsToDevicePixels="True">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="12" ShadowDepth="3" Direction="270" Opacity="0.26" Color="#000000"/>
+                    </Border.Effect>
+                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
+                        <Setter TargetName="PopupFrame" Property="Effect" Value="{x:Null}"/>
+                    </DataTrigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+            <Style x:Key="QueueMenuItem" TargetType="MenuItem">
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="MenuItem">
+                            <Border x:Name="Item" Padding="10,0" Background="Transparent" CornerRadius="6">
+                                <Grid VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <ContentPresenter ContentSource="Icon" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                    <ContentPresenter ContentSource="Header" Grid.Column="1" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Item" Property="Opacity" Value="0.45"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style TargetType="ListBoxItem">
+                <Setter Property="Height" Value="34"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Foreground" Value="{DynamicResource PanelForeground}"/>
+                <Setter Property="AutomationProperties.Name" Value="{Binding Label}"/>
+                <EventSetter Event="PreviewMouseRightButtonUp" Handler="OnRowMenu"/>
+                <EventSetter Event="MouseDoubleClick" Handler="OnDoubleClick"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Grid>
+                                <Border x:Name="Row" Background="Transparent" CornerRadius="7" Padding="5,0,3,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="32"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="40"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="Number" Text="{Binding Song.Number}" FontSize="11"
+                                                   Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource PanelSubtle}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <StackPanel x:Name="Playing" Orientation="Horizontal" Height="11"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                    Visibility="Collapsed" SnapsToDevicePixels="True">
+                                            <Rectangle Width="2" Height="6" RadiusX="1" RadiusY="1" VerticalAlignment="Bottom"
+                                                       Margin="0,0,2,0" Fill="{DynamicResource CurrentForeground}"/>
+                                            <Rectangle Width="2" Height="11" RadiusX="1" RadiusY="1" VerticalAlignment="Bottom"
+                                                       Margin="0,0,2,0" Fill="{DynamicResource CurrentForeground}"/>
+                                            <Rectangle Width="2" Height="8" RadiusX="1" RadiusY="1" VerticalAlignment="Bottom"
+                                                       Fill="{DynamicResource CurrentForeground}"/>
+                                        </StackPanel>
+                                        <Button x:Name="PlayButton" Style="{StaticResource RowAction}" Width="26" Height="26" Click="OnPlay"
+                                                Visibility="Collapsed" AutomationProperties.Name="{local:Translate Text='UI_Play'}" ContentTemplate="{x:Null}">
+                                            <Viewbox Width="12" Height="12" Margin="1,0,0,0">
+                                                <Canvas Width="16" Height="16">
+                                                    <Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                          Data="M4.2,2.4 C3.5,2.0 2.7,2.5 2.7,3.3 V12.7 C2.7,13.5 3.5,14.0 4.2,13.6 L12.4,8.9 C13.1,8.5 13.1,7.5 12.4,7.1 Z"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+                                        <TextBlock Grid.Column="1" FontSize="13" TextTrimming="CharacterEllipsis"
+                                                   Margin="0,0,6,0" VerticalAlignment="Center"><Run x:Name="SongTitle" Text="{Binding Song.Title, Mode=OneWay}"/><Run x:Name="ArtistSep" Text="{Binding ArtistSeparator, Mode=OneWay}" FontSize="11.5" Foreground="{DynamicResource SeparatorSubtle}"/><Run x:Name="Artist" Text="{Binding Song.Artist, Mode=OneWay}" FontSize="12" Foreground="{DynamicResource ArtistSubtle}"/></TextBlock>
+                                        <TextBlock x:Name="Duration" Grid.Column="2" Text="{Binding Song.Time}" FontSize="11"
+                                                   Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource PanelSubtle}"
+                                                   VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,4,0"/>
+                                        <Button Grid.Column="2" x:Name="More" Content="{StaticResource Ellipsis}" ContentTemplate="{StaticResource MoreGlyph}"
+                                                Style="{StaticResource RowAction}" Width="28" Height="28" HorizontalAlignment="Right"
+                                                Visibility="Collapsed" AutomationProperties.Name="{local:Translate Text='UI_QueueActions'}" Click="OnMore"/>
+                                    </Grid>
+                                </Border>
+                                <Border x:Name="FocusRing" CornerRadius="7" BorderThickness="1" BorderBrush="Transparent" IsHitTestVisible="False"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/>
+                                </Trigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                        <Condition Binding="{Binding SuppressRowHover, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="False"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/>
+                                    <Setter TargetName="Duration" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="More" Property="Visibility" Value="Visible"/>
+                                </MultiDataTrigger>
+                                <DataTrigger Binding="{Binding Current}" Value="True">
+                                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource Highlight}"/>
+                                    <Setter TargetName="Number" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="Playing" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="SongTitle" Property="Foreground" Value="{DynamicResource CurrentForeground}"/>
+                                    <Setter TargetName="SongTitle" Property="FontWeight" Value="SemiBold"/>
+                                    <Setter TargetName="Artist" Property="Foreground" Value="{DynamicResource CurrentArtistSubtle}"/>
+                                    <Setter TargetName="Duration" Property="Foreground" Value="{DynamicResource CurrentSubtle}"/>
+                                </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                        <Condition Binding="{Binding Playable}" Value="True"/>
+                                        <Condition Binding="{Binding SuppressRowHover, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="False"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter TargetName="Number" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="Playing" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="PlayButton" Property="Visibility" Value="Visible"/>
+                                </MultiDataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                        <Condition Binding="{Binding ShowKeyboardFocus, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="True"/>
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource PanelSubtle}"/>
+                                </MultiDataTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Border x:Name="Surface" Background="#01000000" CornerRadius="12" Padding="0,0,0,8" TextElement.Foreground="{DynamicResource PanelForeground}">
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="12"/><RowDefinition Height="32"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <Thumb x:Name="ResizeGrip" Grid.Row="0" Height="12" Cursor="SizeNS" Focusable="False"
+                   DragStarted="OnResizeDragStarted" DragDelta="OnResizeDragDelta" DragCompleted="OnResizeDragCompleted"
+                   PreviewMouseLeftButtonDown="OnResizeGripMouseDown"
+                   AutomationProperties.Name="{local:Translate Text='UI_QueueTitle'}">
+                <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="Transparent">
+                            <Border x:Name="GripPill" Width="32" Height="3.5" CornerRadius="1.75"
+                                    Margin="0,2,0,0" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    Background="{DynamicResource ResizeGrip}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="GripPill" Property="Background" Value="{DynamicResource ResizeGripHover}"/>
+                                <Setter TargetName="GripPill" Property="Width" Value="40"/>
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="GripPill" Property="Background" Value="{DynamicResource ResizeGripHover}"/>
+                                <Setter TargetName="GripPill" Property="Width" Value="44"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Thumb.Template>
+            </Thumb>
+            <DockPanel Grid.Row="1" Margin="10,0,10,0" LastChildFill="True">
+                <Button x:Name="Back" Style="{StaticResource Action}" Width="28" Height="28" Margin="5,0,0,0" Content="{StaticResource ArrowLeft}"
+                        Visibility="Collapsed" Click="OnBack" AutomationProperties.Name="{local:Translate Text='UI_Cancel'}"/>
+                <Button x:Name="Locate" DockPanel.Dock="Right" Style="{StaticResource Action}" Content="{StaticResource LocateFixed}"
+                        Click="OnLocate" AutomationProperties.Name="{local:Translate Text='UI_QueueLocate'}"/>
+                <Button x:Name="Search" DockPanel.Dock="Right" Style="{StaticResource Action}" Margin="0,0,2,0" Content="{StaticResource Search}"
+                        Click="OnSearch" AutomationProperties.Name="{local:Translate Text='UI_QueueFilter'}"/>
+                <Grid x:Name="Heading" VerticalAlignment="Center" Margin="5,0,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <ContentControl x:Name="Music" ContentTemplate="{StaticResource HeaderGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    Foreground="{DynamicResource PanelForeground}" Focusable="False"/>
+                    <TextBlock Grid.Column="1" Text="{local:Translate Text='UI_QueueTitle'}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </Grid>
+                <Border x:Name="CountBadge" DockPanel.Dock="Left" Height="18" CornerRadius="9" Padding="6,0" Margin="7,0,0,0"
+                        Background="{DynamicResource Hover}" VerticalAlignment="Center" HorizontalAlignment="Left">
+                    <TextBlock x:Name="Count" FontSize="11" Typography.NumeralAlignment="Tabular"
+                               Foreground="{DynamicResource PanelSubtle}" VerticalAlignment="Center"/>
+                </Border>
+                <Border x:Name="SearchField" Visibility="Collapsed" Height="28" CornerRadius="7"
+                        Background="{DynamicResource InputSurface}" Padding="8,0,4,0" Margin="4,0,6,0" VerticalAlignment="Center">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="Hint" VerticalAlignment="Center" FontSize="12" Text="{local:Translate Text='UI_QueueFilter'}"
+                                   Foreground="{DynamicResource PanelSubtle}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
+                        <TextBox x:Name="Filter" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0"
+                                 Foreground="{DynamicResource PanelForeground}" CaretBrush="{DynamicResource PanelForeground}"
+                                 FontSize="12" TextChanged="OnFilter" AutomationProperties.Name="{local:Translate Text='UI_QueueFilter'}"/>
+                        <Button x:Name="Clear" Grid.Column="1" Style="{StaticResource Action}" Width="20" Height="20"
+                                Content="{StaticResource X}" ContentTemplate="{StaticResource ClearGlyph}"
+                                Visibility="Collapsed" Click="OnClear" AutomationProperties.Name="{local:Translate Text='UI_Clear'}"/>
+                    </Grid>
+                </Border>
+            </DockPanel>
+            <ListBox Grid.Row="2" x:Name="Songs" Margin="0,2,0,0" Background="Transparent" BorderThickness="0" Padding="0"
+                     FocusVisualStyle="{x:Null}"
+                     VirtualizingPanel.IsVirtualizing="True"
+                     VirtualizingPanel.VirtualizationMode="Recycling"
+                     VirtualizingPanel.ScrollUnit="Pixel"
+                     VirtualizingPanel.CacheLength="1,1"
+                     VirtualizingPanel.CacheLengthUnit="Page"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{local:Translate Text='UI_QueueTitle'}">
+                <ListBox.Template>
+                    <ControlTemplate TargetType="ListBox">
+                        <ScrollViewer x:Name="RowsScroll" CanContentScroll="True" Focusable="False"
+                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ScrollViewer.Template>
+                                <ControlTemplate TargetType="ScrollViewer">
+                                    <Grid Background="Transparent">
+                                        <ScrollContentPresenter x:Name="PART_ScrollContentPresenter"
+                                                                Margin="10,0,10,0"
+                                                                CanContentScroll="{TemplateBinding CanContentScroll}"
+                                                                Content="{TemplateBinding Content}"
+                                                                ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                                        <ScrollBar x:Name="PART_VerticalScrollBar"
+                                                   HorizontalAlignment="Right"
+                                                   Margin="0,6,1,6"
+                                                   Width="8"
+                                                   MinWidth="0"
+                                                   Orientation="Vertical"
+                                                   Focusable="False"
+                                                   MouseEnter="OnScrollbarMouseEnter"
+                                                   MouseLeave="OnScrollbarMouseLeave"
+                                                   Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"
+                                                   Maximum="{TemplateBinding ScrollableHeight}"
+                                                   ViewportSize="{TemplateBinding ViewportHeight}"
+                                                   Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}">
+                                            <ScrollBar.Style>
+                                                <Style TargetType="ScrollBar">
+                                                    <Setter Property="Opacity" Value="0"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsScrollbarVisible, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="True">
+                                                            <DataTrigger.EnterActions>
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14"/>
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </DataTrigger.EnterActions>
+                                                            <DataTrigger.ExitActions>
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.28"/>
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </DataTrigger.ExitActions>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ScrollBar.Style>
+                                            <ScrollBar.Template>
+                                                <ControlTemplate TargetType="ScrollBar">
+                                                    <Grid Background="Transparent">
+                                                        <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True"
+                                                               Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                                                               Value="{TemplateBinding Value}" ViewportSize="NaN">
+                                                            <Track.DecreaseRepeatButton>
+                                                                <RepeatButton Command="ScrollBar.PageUpCommand" MinWidth="0" Focusable="False" Opacity="0"/>
+                                                            </Track.DecreaseRepeatButton>
+                                                            <Track.Thumb>
+                                                                <Thumb MinWidth="0" DragStarted="OnThumbDragStarted" DragCompleted="OnThumbDragCompleted">
+                                                                    <Thumb.Height>
+                                                                        <MultiBinding Converter="{StaticResource QueueScrollThumbHeight}">
+                                                                            <Binding Path="ActualHeight" ElementName="PART_Track"/>
+                                                                            <Binding Path="ViewportSize" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                                            <Binding Path="Maximum" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                                        </MultiBinding>
+                                                                    </Thumb.Height>
+                                                                    <Thumb.Template>
+                                                                        <ControlTemplate TargetType="Thumb">
+                                                                            <Border Background="Transparent">
+                                                                                <Border CornerRadius="1.75" Width="3.5" HorizontalAlignment="Center">
+                                                                                    <Border.Style>
+                                                                                        <Style TargetType="Border">
+                                                                                            <Setter Property="Background" Value="{DynamicResource ScrollbarThumb}"/>
+                                                                                            <Style.Triggers>
+                                                                                                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="True">
+                                                                                                    <Setter Property="Background" Value="{DynamicResource ScrollbarThumbHover}"/>
+                                                                                                </DataTrigger>
+                                                                                                <DataTrigger Binding="{Binding IsDragging, RelativeSource={RelativeSource AncestorType=Thumb}}" Value="True">
+                                                                                                    <Setter Property="Background" Value="{DynamicResource ScrollbarThumbHover}"/>
+                                                                                                </DataTrigger>
+                                                                                            </Style.Triggers>
+                                                                                        </Style>
+                                                                                    </Border.Style>
+                                                                                </Border>
+                                                                            </Border>
+                                                                        </ControlTemplate>
+                                                                    </Thumb.Template>
+                                                                </Thumb>
+                                                            </Track.Thumb>
+                                                            <Track.IncreaseRepeatButton>
+                                                                <RepeatButton Command="ScrollBar.PageDownCommand" MinWidth="0" Focusable="False" Opacity="0"/>
+                                                            </Track.IncreaseRepeatButton>
+                                                        </Track>
+                                                    </Grid>
+                                                </ControlTemplate>
+                                            </ScrollBar.Template>
+                                        </ScrollBar>
+                                    </Grid>
+                                </ControlTemplate>
+                            </ScrollViewer.Template>
+                            <ItemsPresenter/>
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </ListBox.Template>
+            </ListBox>
+            <StackPanel Grid.Row="2" x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Visibility="Collapsed" IsHitTestVisible="False">
+                <ContentControl x:Name="EmptyIcon" HorizontalAlignment="Center" Opacity="0.38"
+                                Foreground="{DynamicResource PanelSubtle}" Focusable="False">
+                    <ContentControl.ContentTemplate>
+                        <DataTemplate>
+                            <Viewbox Width="20" Height="20">
+                                <Canvas Width="24" Height="24">
+                                    <Path Data="{Binding}" Stroke="{Binding RelativeSource={RelativeSource AncestorType=ContentPresenter}, Path=(TextElement.Foreground)}"
+                                          StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                        </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                </ContentControl>
+                <TextBlock x:Name="Empty" Margin="0,8,0,0" FontSize="12.5" TextAlignment="Center"
+                           Foreground="{DynamicResource PanelSubtle}"/>
+            </StackPanel>
+            <Border Grid.Row="2" x:Name="Feedback" CornerRadius="7" Background="{DynamicResource MenuSurface}"
+                    BorderBrush="{DynamicResource MenuBorder}" BorderThickness="1" Visibility="Collapsed"
+                    Padding="10,6" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsHitTestVisible="False">
+                <TextBlock x:Name="Message" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

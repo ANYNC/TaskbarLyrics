@@ -2485,7 +2485,7 @@
         typeof profile.sourceApp === "string" && typeof profile.settingsSourceId === "string" &&
         Array.isArray(profile.capabilities)).map(profile => ({
           ...profile,
-          capabilities: profile.capabilities.filter(item => item && ["openApp", "playbackOrder", "favorite"].includes(item.id))
+          capabilities: profile.capabilities.filter(item => item && ["openApp", "playbackQueue", "favorite"].includes(item.id))
         })) : [];
       pendingRangePreviews.clear();
       liveRangeValues.clear();

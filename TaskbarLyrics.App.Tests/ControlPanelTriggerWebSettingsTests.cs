@@ -60,7 +60,7 @@ public sealed class ControlPanelTriggerWebSettingsTests
                     Update("neteaseFavoriteShortcutEnabled", "invalid");
                     Assert.True(settings.NeteaseFavoriteShortcutEnabled);
                     Update("neteaseOpenPlayerEnabled", false);
-                    Update("neteasePlaybackOrderEnabled", false);
+                    settings.NeteasePlaybackOrderEnabled = false; // The retired switch survives settings round trips.
                     Update("neteaseFavoriteShortcut", "shift+ctrl+k");
                     Update("neteaseFavoriteShortcut", "Win+L");
                     Assert.Equal("Ctrl+Shift+K", settings.NeteaseFavoriteShortcut);

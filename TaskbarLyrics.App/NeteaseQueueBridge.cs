@@ -9,10 +9,27 @@ namespace TaskbarLyrics.App;
 internal static class NeteaseQueueBridge
 {
     internal enum Command { Play, CheckRemove, Remove }
-    internal enum Reply { Sent, Changed, Ready, Removed, Unconfirmed, Offline }
+    internal enum Reply { PlayOnly, Sent, Changed, Ready, Removed, Unconfirmed, Offline, Ambiguous }
     internal static readonly string DirectoryPath = Path.Combine(
         Path.GetPathRoot(Environment.SystemDirectory)!, "betterncm", "plugins_dev", "TaskbarLyricsQueue");
     private static readonly SemaphoreSlim Writer = new(1, 1);
+
+    internal static async Task<Reply> ProbeAsync(PlaybackQueue queue, CancellationToken token)
+    {
+        if (!File.Exists(Path.Combine(DirectoryPath, "manifest.json"))) return Reply.Offline;
+        var target = queue.Songs.GroupBy(song => song.Id).FirstOrDefault(group => group.Count() == 1)?.First();
+        if (target is null) return Reply.Ambiguous;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromMilliseconds(1250));
+        try
+        {
+            await Writer.WaitAsync(deadline.Token);
+            try { return await ExchangeAsync(DirectoryPath, queue, target, Command.CheckRemove, deadline.Token); }
+            finally { Writer.Release(); }
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return Reply.Offline; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Reply.Offline; }
+    }
 
     internal static async Task<PlayResult> SendAsync(PlaybackQueue queue, QueueSong target, CancellationToken token)
     {
@@ -42,7 +59,7 @@ internal static class NeteaseQueueBridge
         queue.Songs.Count(s => s.Id == target.Id) == 1;
 
     internal static async Task<Reply> RemoveAsync(PlaybackQueue queue, QueueSong target,
-        PlaybackQueueReader reader, CancellationToken token)
+        CancellationToken token)
     {
         if (queue.Source != "Netease" || !ContainsOnlyOnce(queue, target)) return Reply.Changed;
         if (!File.Exists(Path.Combine(DirectoryPath, "manifest.json"))) return Reply.Offline;
@@ -51,7 +68,7 @@ internal static class NeteaseQueueBridge
         {
             // Recheck after waiting for other actions. A menu can outlive a
             // shuffle, reorder, source change, or a deletion in the client.
-            if (reader.Read(queue.Source, token) is not { } live || !live.Songs.SequenceEqual(queue.Songs))
+            if (PlaybackQueueReader.ReadNetease(token) is not { } live || !live.Songs.SequenceEqual(queue.Songs))
                 return Reply.Changed;
             return await ExchangeAsync(DirectoryPath, queue, target, Command.Remove, token);
         }
@@ -108,6 +125,7 @@ internal static class NeteaseQueueBridge
                     return status.GetString() switch
                     {
                         "sent" when action == Command.Play => Reply.Sent,
+                        "ready" when action == Command.CheckRemove => Reply.PlayOnly,
                         "registered" when action == Command.CheckRemove => Reply.Ready,
                         "removed" when action == Command.Remove => Reply.Removed,
                         "unconfirmed" when action == Command.Remove => Reply.Unconfirmed,

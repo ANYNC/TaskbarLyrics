@@ -18,7 +18,7 @@ public sealed class PlayerExtensionRegistryTests
 
         using var controller = new PlayerExtensionController(registry);
         controller.Configure(new AppSettings { ShowPlayerExtensions = true });
-        controller.Update(new(new TrackInfo("test", "Title", "Artist", "", "Fake", TimeSpan.Zero), "session", 1, null, false, false));
+        controller.Update(new(new TrackInfo("test", "Title", "Artist", "", "Fake", TimeSpan.Zero), "session", 1, null));
         controller.SetVisible(true);
         Assert.Equal(0, factories);
         Assert.True(await controller.OpenAppAsync());
@@ -35,7 +35,7 @@ public sealed class PlayerExtensionRegistryTests
 
         var registry = new PlayerExtensionRegistry([new TestAdapter(() => { })]);
         using var controller = new PlayerExtensionController(registry);
-        controller.Update(new(new TrackInfo("test", "Title", "Artist", "", "Fake", TimeSpan.Zero), "session", 1, null, false, false));
+        controller.Update(new(new TrackInfo("test", "Title", "Artist", "", "Fake", TimeSpan.Zero), "session", 1, null));
 
         controller.Configure(new AppSettings
         {
@@ -109,14 +109,14 @@ public sealed class PlayerExtensionRegistryTests
 
         using var controller = new PlayerExtensionController(registry);
         var context = new PlayerExtensionContext(new TrackInfo("id", "Song", "Artist", "", "Kugou", TimeSpan.Zero),
-            "KuGou.exe", 1, PlaybackOrder.Sequential, true, true);
+            "KuGou.exe", 1, PlaybackOrder.Sequential);
         controller.Update(context);
         controller.SetVisible(true);
         Assert.Equal("kugou", controller.State.SettingsSourceId);
         Assert.True(controller.State.CanOpenApp);
-        Assert.False(controller.State.PlaybackOrderSupported);
-        Assert.False(controller.State.ShowPlaybackOrder);
-        Assert.False(controller.State.CanChangeOrder);
+        Assert.False(controller.State.PlaybackQueueSupported);
+        Assert.False(controller.State.ShowPlaybackQueue);
+        Assert.False(controller.State.CanOpenQueue);
         Assert.True(controller.State.FavoriteSupported);
         Assert.True(controller.State.ShowFavorite);
         Assert.False(controller.State.CanToggleFavorite);
@@ -132,7 +132,7 @@ public sealed class PlayerExtensionRegistryTests
         var clock = new FavoriteClock();
         using var controller = new PlayerExtensionController(registry, clock: clock);
         var context = new PlayerExtensionContext(new TrackInfo("test", "Song", "Artist", "", "Fake", TimeSpan.Zero),
-            "session", 1, null, false, false, 42);
+            "session", 1, null, 42);
         controller.Update(context);
         Assert.Equal(0, factories);
         Assert.Equal(0, favorite.Reads);
@@ -165,6 +165,7 @@ public sealed class PlayerExtensionRegistryTests
         var profile = Assert.Single(registry.Profiles, candidate => candidate.SettingsSourceId == "qqmusic");
         Assert.Collection(profile.Capabilities,
             open => Assert.Equal("openApp", open.Id),
+            queue => Assert.Equal("playbackQueue", queue.Id),
             favorite =>
             {
                 Assert.Equal("favorite", favorite.Id);
@@ -173,14 +174,14 @@ public sealed class PlayerExtensionRegistryTests
                 Assert.True(favorite.Shortcut?.AddOnly);
             });
         Assert.NotNull(adapter.OpenApp);
-        Assert.Null(adapter.PlaybackOrder);
+        Assert.NotNull(adapter.PlaybackQueue);
         using var controller = new PlayerExtensionController(registry);
         controller.Update(new(new TrackInfo("id", "Song", "Artist", "", "QQMusic", TimeSpan.Zero),
-            "QQMusic.exe", 1, PlaybackOrder.Sequential, true, true));
+            "QQMusic.exe", 1, PlaybackOrder.Sequential));
         Assert.True(controller.State.ShowFavorite);
         Assert.True(controller.State.CanOpenApp);
-        Assert.False(controller.State.PlaybackOrderSupported);
-        Assert.False(controller.State.CanChangeOrder);
+        Assert.True(controller.State.PlaybackQueueSupported);
+        Assert.True(controller.State.CanOpenQueue);
         Assert.False(controller.State.IsFavoriteReadOnly);
         Assert.False(controller.State.CanToggleFavorite);
         Assert.Equal(FavoriteStatus.Unknown, controller.State.Favorite);
@@ -199,7 +200,6 @@ public sealed class PlayerExtensionRegistryTests
             create();
             return new OpenPlayer();
         });
-        public PlayerExtensionCapability<IPlaybackOrderCapability>? PlaybackOrder => null;
         public PlayerExtensionCapability<IFavoriteCapability>? Favorite => favorite is null ? null : new(_ =>
         {
             create();

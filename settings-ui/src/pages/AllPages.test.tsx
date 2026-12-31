@@ -245,7 +245,7 @@ const neteaseExtensionProfile = {
   settingsSourceId: "netease",
   capabilities: [
     { id: "openApp", settingKey: "neteaseOpenPlayerEnabled" },
-    { id: "playbackOrder", settingKey: "neteasePlaybackOrderEnabled" },
+    { id: "playbackQueue" },
     { id: "favorite", settingKey: "neteaseFavoriteShortcutEnabled", shortcut: {
       settingKey: "neteaseFavoriteShortcut", defaultValue: "Ctrl+Alt+L", hintKey: "UI_NeteaseFavoriteRequirement",
     } },
@@ -1060,7 +1060,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
       window.settingsApp?.receive({ version: 1, type: "settingsState", payload: {
         settings: { enableSpotify: true },
         playerExtensionProfiles: [{ sourceApp: "Spotify", settingsSourceId: "spotify", capabilities: [
-          { id: "openApp" }, { id: "playbackOrder" }, { id: "unknown" },
+          { id: "openApp" }, { id: "playbackQueue" }, { id: "unknown" },
         ] }],
       } });
     });
@@ -1096,6 +1096,7 @@ describe("shadcn/ui Settings Pages Integration", () => {
         settings: { [enableKey]: true, [settingKey]: "Ctrl+Alt+K" },
         playerExtensionProfiles: [{ sourceApp, settingsSourceId: sourceId, capabilities: [
           { id: "openApp" },
+          ...(sourceApp === "QQMusic" ? [{ id: "playbackQueue" }] : []),
           { id: "favorite", shortcut: { settingKey, defaultValue, hintKey, addOnly: true } },
         ] }],
       } });
@@ -1106,9 +1107,9 @@ describe("shadcn/ui Settings Pages Integration", () => {
 
     const extensions = within(await screen.findByRole("dialog")).getByRole("region", { name: "UI_PlayerExtensions" });
     expect(extensions.querySelector('[data-extension-capability="openApp"]')).toHaveAttribute("data-supported", "true");
-    const playbackOrderTile = extensions.querySelector('[data-extension-capability="playbackOrder"]');
-    expect(playbackOrderTile).toHaveAttribute("data-supported", "false");
-    expect(playbackOrderTile).toHaveTextContent("UI_CapabilityUnsupported");
+    const playbackQueueTile = extensions.querySelector('[data-extension-capability="playbackQueue"]');
+    expect(playbackQueueTile).toHaveAttribute("data-supported", String(sourceApp === "QQMusic"));
+    expect(playbackQueueTile).toHaveTextContent(sourceApp === "QQMusic" ? "UI_CapabilitySupported" : "UI_CapabilityUnsupported");
     const favoriteTile = extensions.querySelector('[data-extension-capability="favorite"]');
     expect(favoriteTile).toHaveAttribute("data-supported", "true");
     expect(favoriteTile).toHaveTextContent("UI_FavoriteAddOnly");

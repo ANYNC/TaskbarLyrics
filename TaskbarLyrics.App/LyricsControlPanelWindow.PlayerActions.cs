@@ -26,26 +26,25 @@ public partial class LyricsControlPanelWindow
     private void PaintPlayerExtensions()
     {
         var state = _extensions.State;
-        PlayerExtensionPanelRenderer.ApplyVisibility(state, OpenPlayerButton, PlaybackOrderButton, FavoriteStatus);
+        PlayerExtensionPanelRenderer.ApplyVisibility(state, OpenPlayerButton, PlaybackQueueButton, FavoriteStatus);
         var visibility = state.IsVisible ? Visibility.Visible : Visibility.Collapsed;
         if (PlayerExtensions.Visibility != visibility)
         {
             PlayerExtensions.Visibility = visibility;
             Width = Surface.Width + (state.IsVisible ? PlayerExtensions.Width + PlayerExtensions.Margin.Left : 0);
-            UpdateQueueVisibility();
             if (CanInteract) UpdateOpenPlacement();
         }
 
         PaintOpenApp();
-        PaintPlaybackOrder();
+        PaintPlaybackQueue();
         PaintFavorite();
     }
 
     private void PaintOpenApp() =>
         PlayerExtensionPanelRenderer.PaintOpenApp(_extensions.State, OpenPlayerButton, OpenPlayerIcon);
 
-    private void PaintPlaybackOrder() =>
-        PlayerExtensionPanelRenderer.PaintPlaybackOrder(_extensions.State, PlaybackOrderButton, PlaybackOrderIcon);
+    private void PaintPlaybackQueue() =>
+        PlayerExtensionPanelRenderer.PaintPlaybackQueue(_extensions.State, PlaybackQueueButton, PlaybackQueueIcon);
 
     private void PaintFavorite() =>
         PlayerExtensionPanelRenderer.PaintFavorite(_extensions.State, this, FavoriteStatus, FavoriteHeart);
@@ -65,10 +64,12 @@ public partial class LyricsControlPanelWindow
         else if (opened == false) AutomationProperties.SetName(OpenPlayerButton, Text.T("UI_OpenPlayerUnavailable"));
     }
 
-    private void OnPlaybackOrderClick(object sender, RoutedEventArgs e)
+    private void OnPlaybackQueueClick(object sender, RoutedEventArgs e)
     {
-        if (CanInteract && PlaybackOrderButton.IsEnabled)
-            TaskObserver.Observe(_extensions.CycleOrderAsync(), "playback mode command");
+        if (CanInteract && PlaybackQueueButton.IsEnabled)
+            PlaybackQueueWindow.Toggle(this, _extensions, CreateMaterial, NativeWindowInteraction.GetScreenBounds(this),
+                NativeWindowTheme.IsLight, _materialBrightness, _materialTintOpacity, _materialBlurAmount,
+                onGroupDeactivated: DismissOnGroupDeactivation);
     }
 
     private void OnFavoriteClick(object sender, RoutedEventArgs e)

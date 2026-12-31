@@ -2,7 +2,7 @@ import type { SourceCatalogItem } from "@/lib/sourceCatalog";
 
 export const playerExtensionLabels = {
   openApp: "UI_OpenApp",
-  playbackOrder: "UI_PlayerPlaybackOrder",
+  playbackQueue: "UI_QueueTitle",
   favorite: "UI_PlayerFavorite",
 } as const;
 

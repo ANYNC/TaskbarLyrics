@@ -22,7 +22,8 @@ internal readonly record struct MonitorPlaybackSnapshot(
     bool? PreferOfficialDirect,
     int MatchScoreMinimum,
     int MatchScorePreferred,
-    string AppVersion);
+    string AppVersion,
+    PlaybackOrder? Order = null);
 
 internal sealed record SmtcMonitorPayloadPair(object Meta, object Tick);
 
@@ -194,9 +195,7 @@ public partial class SmtcTimelineMonitorWindow : Window
         var extension = playback.ExtensionState;
         var extensionCapabilities = BuildExtensionCapabilities(extension);
         var favoriteStatus = FormatFavoriteStatus(extension, playback.ExtensionPanelVisible);
-        var playbackOrder = extension?.PlaybackOrderSupported == true
-            ? extension.Order?.ToString() ?? "Unknown"
-            : "Unsupported";
+        var playbackOrder = playback.Order?.ToString() ?? "Unknown";
         var officialLookupState = FormatOfficialLookupState(lyric, playback.PreferOfficialDirect);
         var officialDetail = lyric.OfficialFallbackReason != OfficialLyricFallbackReason.None
             ? officialFailureDetail
@@ -372,7 +371,7 @@ public partial class SmtcTimelineMonitorWindow : Window
 
         var items = new List<string>(3);
         if (state.OpenAppSupported) items.Add(state.ShowOpenApp ? "Open(On)" : "Open(Off)");
-        if (state.PlaybackOrderSupported) items.Add(state.ShowPlaybackOrder ? "Order(On)" : "Order(Off)");
+        if (state.PlaybackQueueSupported) items.Add(state.ShowPlaybackQueue ? "Queue(On)" : "Queue(Off)");
         if (state.FavoriteSupported) items.Add(state.ShowFavorite ? "Favorite(On)" : "Favorite(Off)");
         return items.Count == 0 ? "None" : string.Join(", ", items);
     }

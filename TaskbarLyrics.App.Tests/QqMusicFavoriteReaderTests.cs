@@ -181,6 +181,32 @@ public sealed class QqMusicFavoriteReaderTests : IDisposable
         Assert.Null(index.TryPeek(Track));
     }
 
+    [Fact]
+    public void PlaybackQueueSharesTheDatabaseButMaintainsSeparateLifetimeAndChecksPendingPages()
+    {
+        using var database = CreateDatabase();
+        Execute(database, """
+            INSERT INTO Cat VALUES (7, '我喜欢', 1, 0, '1792'), (7, '播放队列', 985, 0, '1793,1792,1793');
+            INSERT INTO SongInfo VALUES (1792, 8822205819, 1, 'Song', 'Artist, Guest', 'Album', 251);
+            INSERT INTO SongInfo VALUES (1793, 8822205820, 1, 'Other', 'Artist', 'Album', 240);
+            """);
+        var path = Path.Combine(_profile, "qmlist64.db");
+        var index = new QqMusicPlaylistIndex(path);
+        Assert.Equal(FavoriteStatus.Liked, index.Read(Track, default)?.Status);
+        var reader = index.CreateQueueReader();
+        var original = reader.Read(default)!.Value;
+        Assert.Equal(["Other", "Song", "Other"], original.Songs.Select(s => s.Title));
+        Assert.Same(original.Songs, reader.Read(default)!.Value.Songs);
+        Assert.NotSame(original.Songs, index.CreateQueueReader().Read(default)!.Value.Songs);
+        Assert.Equal(FavoriteStatus.Liked, index.TryPeek(Track)?.Status);
+        File.WriteAllBytes(path + "-wal", [1]);
+        Assert.Null(reader.Read(default));
+        File.Delete(path + "-wal");
+        Assert.NotSame(original.Songs, reader.Read(default)!.Value.Songs);
+        Execute(database, "UPDATE Cat SET Cat_textSongs = '1792' WHERE Cat_nCatID = 985;");
+        Assert.Equal("Song", Assert.Single(reader.Read(default, force: true)!.Value.Songs).Title);
+    }
+
     private SqliteConnection CreateDatabase()
     {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder

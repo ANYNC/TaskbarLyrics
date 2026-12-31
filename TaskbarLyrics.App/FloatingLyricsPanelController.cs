@@ -237,7 +237,13 @@ internal sealed class FloatingLyricsPanelController : IDisposable
         var light = GetLightPalette(target);
         target.Panel?.SetPalette(light);
         target.Material?.Configure(light, _brightness, _tintOpacity, _blurAmount);
-        target.ExtensionWindow?.SetPalette(light);
+        if (target.ExtensionWindow is { } rail)
+        {
+            rail.SetPalette(light);
+            rail.QueueAppearance = (_brightness, _tintOpacity, _blurAmount);
+            if (rail.QueueOpen)
+                PlaybackQueueWindow.UpdateAppearance(rail, light, _brightness, _tintOpacity, _blurAmount);
+        }
         target.ExtensionMaterial?.Configure(light, _brightness, _tintOpacity, _blurAmount);
     }
 
@@ -543,8 +549,11 @@ internal sealed class FloatingLyricsPanelController : IDisposable
                 {
                     createdExtension = true;
                     target.ExtensionWindow = _createExtensions!();
+                    target.ExtensionWindow.CreateQueueMaterial = CreateMaterial;
                     target.ExtensionWindow.ExtensionsVisibilityChanged += PanelExtensionsVisibilityChanged;
                 }
+                target.ExtensionWindow.PlaybackPanel = target.Panel;
+                target.ExtensionWindow.GroupBounds = Rect.Union(cardBounds, rail.RailBounds);
                 target.ExtensionWindow.Prepare(target.Window, rail.RailBounds);
                 if (createdExtension || target.ExtensionWindow.IsPanelVisible != remainVisible)
                     target.ExtensionWindow.SetPanelVisible(remainVisible, immediate: true);
@@ -661,7 +670,7 @@ internal sealed class FloatingLyricsPanelController : IDisposable
         if (pointer is null) return;
         if (_active is not null && (hovered == _active ||
             _active.Panel is { IsActive: true, KeepOpenForKeyboard: true } ||
-            _active.ExtensionWindow is { IsActive: true, KeepOpenForKeyboard: true }))
+            _active.ExtensionWindow is { QueueOpen: true } or { IsActive: true, KeepOpenForKeyboard: true }))
         { _leftAt = 0; return; }
         if (_active is not null && (GetAsyncKeyState(1) & 0x8000) != 0) return;
         if (_active is not null)

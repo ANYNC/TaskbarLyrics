@@ -758,7 +758,7 @@ public partial class MainWindow : Window, IDisposable
                 selection.PreferOfficialDirect,
                 _currentSettings.GetLyricMatchScoreThreshold(),
                 _currentSettings.GetLyricMatchPreferredScoreThreshold(),
-                appVersion);
+                appVersion, _playerExtensionContext?.Order);
         });
         monitorWindow.Closed += OnSmtcTimelineMonitorClosed;
         _smtcTimelineMonitorWindow = monitorWindow;
@@ -846,7 +846,7 @@ public partial class MainWindow : Window, IDisposable
             _currentPlaybackPosition = snapshot.Position;
             _playerExtensionContext = _currentTrack is null ? null : new PlayerExtensionContext(
                 _currentTrack, snapshot.SourceAppUserModelId, snapshot.SessionRevision, snapshot.Order,
-                snapshot.CanChangeOrder, snapshot.CanChangeShuffle, snapshot.NativeTrackId);
+                snapshot.NativeTrackId, snapshot.IsPlaying, snapshot.CanSeek);
             _canSeek = snapshot.CanSeek;
             var visibilityTransition = _lyricsContentVisibilityState.ObservePlaybackInput(
                 inputKind,

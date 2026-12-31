@@ -6,7 +6,6 @@ internal sealed class KugouPlayerExtensionAdapter : IPlayerExtensionAdapter
     public string SourceApp => "Kugou";
     public string SettingsSourceId => "kugou";
     public PlayerExtensionCapability<IOpenPlayerCapability>? OpenApp { get; } = new(_ => new OpenPlayer());
-    public PlayerExtensionCapability<IPlaybackOrderCapability>? PlaybackOrder => null;
     public PlayerExtensionCapability<IFavoriteCapability>? Favorite { get; }
 
     internal KugouPlayerExtensionAdapter()

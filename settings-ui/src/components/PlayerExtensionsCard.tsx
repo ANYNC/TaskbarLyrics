@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { AppWindow, ChevronRight, Heart, Pencil, Repeat, RotateCcw } from "lucide-react";
+import { AppWindow, ChevronRight, Heart, Pencil, ListMusic, RotateCcw } from "lucide-react";
 import { HotkeyRecorderButton } from "@/components/HotkeyRecorderButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,8 +13,8 @@ function CapabilityIcon({ id }: { id: PlayerExtensionKind }) {
   switch (id) {
     case "openApp":
       return <AppWindow className="size-[15px] text-foreground/85" strokeWidth={1.7} aria-hidden="true" />;
-    case "playbackOrder":
-      return <Repeat className="size-[15px] text-foreground/85" strokeWidth={1.7} aria-hidden="true" />;
+    case "playbackQueue":
+      return <ListMusic className="size-[15px] text-foreground/85" strokeWidth={1.7} aria-hidden="true" />;
     case "favorite":
       return <Heart className="size-[15px] text-foreground/85" strokeWidth={1.7} aria-hidden="true" />;
   }

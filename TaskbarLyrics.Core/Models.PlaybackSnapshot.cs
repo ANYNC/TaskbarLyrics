@@ -14,8 +14,6 @@ public sealed record PlaybackSnapshot(
     public long SessionRevision { get; init; }
     public uint? NativeTrackId { get; init; }
     public PlaybackOrder? Order { get; init; }
-    public bool CanChangeOrder { get; init; }
-    public bool CanChangeShuffle { get; init; }
 }
 
 public enum PlaybackOrder { Sequential, RepeatTrack, RepeatList, Shuffle }

@@ -29,10 +29,10 @@
                                   Data="M19,14 C20.49,12.54 22,10.79 22,8.5 A5.5,5.5 0 0 0 16.5,3 C14.74,3 13.5,3.5 12,5 C10.5,3.5 9.26,3 7.5,3 A5.5,5.5 0 0 0 2,8.5 C2,10.8 3.5,12.55 5,14 L12,21 Z"/>
                         </Canvas></Viewbox>
                     </Button>
-                    <Button x:Name="PlaybackOrderButton" Width="36" Height="33" Style="{StaticResource ExtensionRailButton}" Click="OnPlaybackOrderClick"
-                            IsEnabled="False" AutomationProperties.Name="{local:Translate Text='UI_PlayerPlaybackOrder'}">
+                    <Button x:Name="PlaybackQueueButton" Width="36" Height="33" Style="{StaticResource ExtensionRailButton}" Click="OnPlaybackQueueClick"
+                            IsEnabled="False" AutomationProperties.Name="{local:Translate Text='UI_QueueTitle'}">
                         <Viewbox Width="20" Height="20"><Canvas Width="24" Height="24">
-                            <Path x:Name="PlaybackOrderIcon" Stroke="{DynamicResource PanelForeground}" StrokeThickness="2"
+                            <Path x:Name="PlaybackQueueIcon" Stroke="{DynamicResource PanelForeground}" StrokeThickness="2"
                                   StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                         </Canvas></Viewbox>
                     </Button>
