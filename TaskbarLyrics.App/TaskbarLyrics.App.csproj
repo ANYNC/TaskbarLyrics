@@ -26,6 +26,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="text.yaml" />
+    <EmbeddedResource Include="..\integrations\BetterNCM\TaskbarLyricsQueue\main.js" LogicalName="TaskbarLyricsQueue.main.js" />
+    <EmbeddedResource Include="..\integrations\BetterNCM\TaskbarLyricsQueue\manifest.json" LogicalName="TaskbarLyricsQueue.manifest.json" />
     <EmbeddedResource Include="$(UpdaterPayload)" LogicalName="TaskbarLyrics.Updater.Payload" Condition="Exists('$(UpdaterPayload)')" />
     <EmbeddedResource Include="text.js" />
     <None Update="Web\**\*">

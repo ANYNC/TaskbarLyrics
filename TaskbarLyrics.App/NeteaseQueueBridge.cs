@@ -8,10 +8,9 @@ namespace TaskbarLyrics.App;
 // URLs, generic dispatch, or remote listener.
 internal static class NeteaseQueueBridge
 {
-    internal enum Command { Play, CheckRemove, Remove }
+    internal enum Command { Play, CheckRemove, Remove, Ping }
     internal enum Reply { PlayOnly, Sent, Changed, Ready, Removed, Unconfirmed, Offline, Ambiguous }
-    internal static readonly string DirectoryPath = Path.Combine(
-        Path.GetPathRoot(Environment.SystemDirectory)!, "betterncm", "plugins_dev", "TaskbarLyricsQueue");
+    internal static readonly string DirectoryPath = new BetterNcmPaths(null, BetterNcmPaths.DataDirectory).Queue;
     private static readonly SemaphoreSlim Writer = new(1, 1);
 
     internal static async Task<Reply> ProbeAsync(PlaybackQueue queue, CancellationToken token)
@@ -100,6 +99,32 @@ internal static class NeteaseQueueBridge
                 index = Array.IndexOf(queue.Songs, target),
                 expected = queue.Songs.Select(s => s.Id).ToArray()
             });
+        return await ExchangeCommandAsync(directory, nonce, command, action, token);
+    }
+
+    internal static async Task<bool> PingAsync(string directory, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromMilliseconds(1500));
+        try
+        {
+            if (!await Writer.WaitAsync(0, token)) return false;
+            try
+            {
+                var nonce = Guid.NewGuid().ToString("N");
+                var expires = DateTimeOffset.UtcNow.AddSeconds(2).ToUnixTimeMilliseconds();
+                var request = JsonSerializer.Serialize(new { version = 3, mode = "ping", nonce, expires });
+                return await ExchangeCommandAsync(directory, nonce, request, Command.Ping, timeout.Token) == Reply.Ready;
+            }
+            finally { Writer.Release(); }
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static async Task<Reply> ExchangeCommandAsync(string directory, string nonce, string command,
+        Command action, CancellationToken token)
+    {
         var request = Path.Combine(directory, "request.json");
         var pending = Path.Combine(directory, nonce + ".tmp");
         var reply = Path.Combine(directory, "reply.json");
@@ -124,6 +149,7 @@ internal static class NeteaseQueueBridge
                         status.ValueKind != JsonValueKind.String) continue;
                     return status.GetString() switch
                     {
+                        "pong" when action == Command.Ping => Reply.Ready,
                         "sent" when action == Command.Play => Reply.Sent,
                         "ready" when action == Command.CheckRemove => Reply.PlayOnly,
                         "registered" when action == Command.CheckRemove => Reply.Ready,

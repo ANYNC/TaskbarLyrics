@@ -111,3 +111,10 @@ test("随机顺序按原始条目标识移除，不修改其他条目的排列",
   assert.equal(out.status,"removed");
   assert.deepEqual(out.rows.map(r=>r.id),["3","1"]);
 });
+
+test("队列插件可独立响应握手且不触发播放", async () => {
+  const result = await execute({req:{version:3,mode:"ping",count:0,id:null}});
+  assert.equal(result.status,"pong");
+  assert.deepEqual(result.actions,[]);
+  assert.equal((await execute({req:{version:3,mode:"ping",expires:1}})).status,undefined);
+});

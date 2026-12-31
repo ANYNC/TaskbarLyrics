@@ -34,8 +34,9 @@
   const idOf = row => String(row?.track?.id ?? row?.trackId ?? row?.resourceId ?? "");
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
   const decimalId = id => typeof id === "string" && /^[1-9][0-9]{0,18}$/.test(id);
-  const valid = req => req && typeof req.nonce === "string" && /^[0-9a-f]{32}$/.test(req.nonce) &&
-    Number.isSafeInteger(req.expires) && req.expires > Date.now() && req.expires <= Date.now() + 6000 &&
+  const fresh = req => req && typeof req.nonce === "string" && /^[0-9a-f]{32}$/.test(req.nonce) &&
+    Number.isSafeInteger(req.expires) && req.expires > Date.now() && req.expires <= Date.now() + 6000;
+  const valid = req =>
     Number.isSafeInteger(req.count) && req.count > 0 && req.count <= 20000 &&
     decimalId(req.id) &&
     ((req.version === 1 && (req.mode === "play" || req.mode === "check")) ||
@@ -126,11 +127,13 @@
       try {
         if (!(await fs.exists(request))) return;
         const req = await read();
-        if (!valid(req) || handled.has(req.nonce)) return;
+        if (!fresh(req) || handled.has(req.nonce)) return;
+        const ping = req.version === 3 && req.mode === "ping";
+        if (!ping && !valid(req)) return;
         for (const [key, expires] of handled) if (expires < Date.now()) handled.delete(key);
         handled.set(req.nonce, req.expires);
         let status;
-        try { status = await select(req, async () => (await read()).nonce === req.nonce); }
+        try { status = ping ? "pong" : await select(req, async () => (await read()).nonce === req.nonce); }
         catch { status = "unsupported"; }
         const reply = JSON.stringify({ nonce: req.nonce, status });
         await fs.writeFile(dir + "reply.json", new Blob([reply]));

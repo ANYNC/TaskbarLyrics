@@ -38,6 +38,8 @@ internal interface IAppCompositionRoot : IDisposable
 
 internal sealed class AppCompositionRoot : IAppCompositionRoot
 {
+    internal static BetterNcmSetup CreatePluginSetup() => new();
+
     internal static PlayerExtensionRegistry BuiltInPlayerExtensions { get; } = new([
         new NeteasePlayerExtensionAdapter(),
         new KugouPlayerExtensionAdapter(),
